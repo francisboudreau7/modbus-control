@@ -9,6 +9,7 @@
 #include <QSaveFile>
 #include <QStringList>
 
+#include <algorithm>
 #include <cmath>
 
 namespace mbloop {
@@ -92,6 +93,33 @@ bool readSpeedFactor(const QJsonObject &obj, const QString &prefix, double &out,
     return true;
 }
 
+bool readOutlet(const QJsonObject &settings, const QString &settingsPrefix, LoopParams &p,
+                QString *error)
+{
+    QJsonObject obj;
+    bool present = false;
+    if (!readObject(settings, QStringLiteral("outlet"), obj, present, error))
+        return false;
+    if (!present)
+        return true;
+    const QString prefix = settingsPrefix + QStringLiteral("outlet.");
+    if (!checkKeys(obj, {QStringLiteral("mode"), QStringLiteral("flowLpm")}, prefix, error))
+        return false;
+    if (!readRange(obj, QStringLiteral("flowLpm"), prefix, 0, 300, p.outletPumpLpm, error))
+        return false;
+    const QJsonValue mode = obj.value(QStringLiteral("mode"));
+    if (!mode.isUndefined()) {
+        const QString m = mode.isString() ? mode.toString() : QString();
+        if (m != QStringLiteral("valve") && m != QStringLiteral("pump")) {
+            setError(error, QCoreApplication::translate("mbloop::Scenario",
+                                                        "settings.outlet.mode: must be \"valve\" or \"pump\""));
+            return false;
+        }
+        p.outletMode = m == QStringLiteral("pump") ? OutletMode::Pump : OutletMode::Valve;
+    }
+    return true;
+}
+
 bool readSettings(const QJsonObject &root, Scenario &scenario, QString *error)
 {
     QJsonObject obj;
@@ -105,7 +133,7 @@ bool readSettings(const QJsonObject &root, Scenario &scenario, QString *error)
                    {QStringLiteral("pumpSpeedPct"), QStringLiteral("hvOpeningPct"),
                     QStringLiteral("deadTimeS"), QStringLiteral("ltNoisePct"),
                     QStringLiteral("ltDampingS"), QStringLiteral("fcvStrokeS"),
-                    QStringLiteral("speedFactor")},
+                    QStringLiteral("speedFactor"), QStringLiteral("outlet")},
                    prefix, error)) {
         return false;
     }
@@ -119,7 +147,7 @@ bool readSettings(const QJsonObject &root, Scenario &scenario, QString *error)
         || !readSpeedFactor(obj, prefix, scenario.speedFactor, error)) {
         return false;
     }
-    return true;
+    return readOutlet(obj, prefix, p, error);
 }
 
 bool readPid(const QJsonObject &root, Scenario &scenario, QString *error)
@@ -133,12 +161,15 @@ bool readPid(const QJsonObject &root, Scenario &scenario, QString *error)
     const QString prefix = QStringLiteral("pid.");
     if (!checkKeys(obj,
                    {QStringLiteral("mode"), QStringLiteral("kp"), QStringLiteral("tiS"),
-                    QStringLiteral("tdS"), QStringLiteral("action")},
+                    QStringLiteral("tdS"), QStringLiteral("action"), QStringLiteral("relayD"),
+                    QStringLiteral("relayH")},
                    prefix, error)) {
         return false;
     }
     PidSettings &pid = scenario.pid;
-    if (!readRange(obj, QStringLiteral("kp"), prefix, 0, 100, pid.kp, error)
+    if (!readRange(obj, QStringLiteral("relayD"), prefix, 0, 50, scenario.relay.dPct, error)
+        || !readRange(obj, QStringLiteral("relayH"), prefix, 0, 10, scenario.relay.hPct, error)
+        || !readRange(obj, QStringLiteral("kp"), prefix, 0, 100, pid.kp, error)
         || !readRange(obj, QStringLiteral("tiS"), prefix, 0, 3600, pid.tiS, error)
         || !readRange(obj, QStringLiteral("tdS"), prefix, 0, 600, pid.tdS, error)) {
         return false;
@@ -146,11 +177,13 @@ bool readPid(const QJsonObject &root, Scenario &scenario, QString *error)
     const QJsonValue mode = obj.value(QStringLiteral("mode"));
     if (!mode.isUndefined()) {
         const QString m = mode.isString() ? mode.toString() : QString();
-        if (m != QStringLiteral("manual") && m != QStringLiteral("auto")) {
-            setError(error, QCoreApplication::translate("mbloop::Scenario", "pid.mode: must be \"manual\" or \"auto\""));
+        if (m != QStringLiteral("manual") && m != QStringLiteral("auto") && m != QStringLiteral("relay")) {
+            setError(error, QCoreApplication::translate("mbloop::Scenario",
+                                                        "pid.mode: must be \"manual\", \"auto\" or \"relay\""));
             return false;
         }
         scenario.autoMode = m == QStringLiteral("auto");
+        scenario.relayMode = m == QStringLiteral("relay");
     }
     const QJsonValue action = obj.value(QStringLiteral("action"));
     if (!action.isUndefined()) {
@@ -204,19 +237,30 @@ QByteArray scenarioToJson(const Scenario &scenario)
         {QStringLiteral("fcvStrokeS"), p.fcvStrokeS},
         {QStringLiteral("speedFactor"), scenario.speedFactor},
     };
+    if (p.outletMode == OutletMode::Pump) {
+        settings.insert(QStringLiteral("outlet"),
+                        QJsonObject{{QStringLiteral("mode"), QStringLiteral("pump")},
+                                    {QStringLiteral("flowLpm"), p.outletPumpLpm}});
+    }
     QJsonObject root{
         {QStringLiteral("format"), QStringLiteral("modbus-loop-scenario")},
         {QStringLiteral("version"), static_cast<qint64>(kScenarioVersion)},
         {QStringLiteral("settings"), settings},
     };
-    root.insert(QStringLiteral("pid"),
-                QJsonObject{
-                    {QStringLiteral("mode"), scenario.autoMode ? QStringLiteral("auto") : QStringLiteral("manual")},
-                    {QStringLiteral("kp"), scenario.pid.kp},
-                    {QStringLiteral("tiS"), scenario.pid.tiS},
-                    {QStringLiteral("tdS"), scenario.pid.tdS},
-                    {QStringLiteral("action"), scenario.pid.reverse ? QStringLiteral("reverse") : QStringLiteral("direct")},
-                });
+    QJsonObject pid{
+        {QStringLiteral("mode"), scenario.relayMode  ? QStringLiteral("relay")
+                                 : scenario.autoMode ? QStringLiteral("auto")
+                                                     : QStringLiteral("manual")},
+        {QStringLiteral("kp"), scenario.pid.kp},
+        {QStringLiteral("tiS"), scenario.pid.tiS},
+        {QStringLiteral("tdS"), scenario.pid.tdS},
+        {QStringLiteral("action"), scenario.pid.reverse ? QStringLiteral("reverse") : QStringLiteral("direct")},
+    };
+    if (scenario.relayMode || scenario.relay != RelaySettings{}) {
+        pid.insert(QStringLiteral("relayD"), scenario.relay.dPct);
+        pid.insert(QStringLiteral("relayH"), scenario.relay.hPct);
+    }
+    root.insert(QStringLiteral("pid"), pid);
     if (scenario.state) {
         const Scenario::State &s = *scenario.state;
         root.insert(QStringLiteral("state"), QJsonObject{
@@ -320,7 +364,14 @@ void applyScenario(LoopModel &model, const Scenario &scenario)
     model.setParams(scenario.params);
     model.setAuto(false);
     model.setPid(scenario.pid);
-    model.reset(scenario.params, 50.0);
+    model.setRelay(scenario.relay);
+    double resetOut = 50.0;
+    if (scenario.params.outletMode == OutletMode::Pump) {
+        const double balance = LoopModel::balancingOutPct(scenario.params);
+        if (!std::isnan(balance))
+            resetOut = std::clamp(balance, 0.0, 100.0);
+    }
+    model.reset(scenario.params, resetOut);
     if (scenario.state) {
         const Scenario::State &s = *scenario.state;
         model.setLevelM(s.levelPct / 100.0 * loop101::kTankHeightM);
@@ -330,6 +381,7 @@ void applyScenario(LoopModel &model, const Scenario &scenario)
         model.fillPipe();
     }
     model.setAuto(scenario.autoMode); // bumpless: OUT stays as set above
+    model.setRelayOn(scenario.relayMode && !scenario.autoMode); // bias = OUT as set above
 }
 
 } // namespace mbloop

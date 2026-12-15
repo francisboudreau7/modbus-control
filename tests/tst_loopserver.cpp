@@ -118,6 +118,10 @@ private slots:
     void coilRefusals();
     void coilPublishKeepsPendingWrite();
     void controllerCoilSwitchesMode();
+    void relayCoilReadsAndWrites();
+    void relayRegistersReadsAndWrites();
+    void relayRegistersRefusals();
+    void controllerRelayViaModbus();
 };
 
 void TstLoopServer::startAndPort()
@@ -263,9 +267,11 @@ void TstLoopServer::invalidRequests()
     QCOMPARE(errno, kIllegalAddress);
     QCOMPARE(modbus_read_registers(c.ctx(), 0, 3, buf), -1);
     QCOMPARE(errno, kIllegalAddress);
-    QCOMPARE(modbus_read_registers(c.ctx(), 2, 4, buf), -1);
+    QCOMPARE(modbus_read_registers(c.ctx(), 2, 8, buf), -1);
     QCOMPARE(errno, kIllegalAddress);
-    QCOMPARE(modbus_read_registers(c.ctx(), 4, 2, buf), -1);
+    QCOMPARE(modbus_read_registers(c.ctx(), 8, 2, buf), -1);
+    QCOMPARE(errno, kIllegalAddress);
+    QCOMPARE(modbus_read_registers(c.ctx(), 5, 2, buf), -1);
     QCOMPARE(errno, kIllegalAddress);
     // FC06
     QCOMPARE(modbus_write_register(c.ctx(), 2, 0x4000), -1);
@@ -275,13 +281,17 @@ void TstLoopServer::invalidRequests()
     QCOMPARE(errno, kIllegalAddress);
     QCOMPARE(modbus_write_registers(c.ctx(), 1, 2, buf), -1);
     QCOMPARE(errno, kIllegalAddress);
-    QCOMPARE(modbus_write_registers(c.ctx(), 4, 2, buf), -1);
+    QCOMPARE(modbus_write_registers(c.ctx(), 8, 2, buf), -1);
+    QCOMPARE(errno, kIllegalAddress);
+    QCOMPARE(modbus_write_registers(c.ctx(), 5, 2, buf), -1);
+    QCOMPARE(errno, kIllegalAddress);
+    QCOMPARE(modbus_write_registers(c.ctx(), 6, 4, buf), -1); // beyond holding register 7
     QCOMPARE(errno, kIllegalAddress);
     // other function codes
     uint8_t bits[2];
     QCOMPARE(modbus_read_bits(c.ctx(), 0, 2, bits), -1);
     QCOMPARE(errno, kIllegalAddress);
-    QCOMPARE(modbus_write_bit(c.ctx(), 1, 1), -1); // only coil 0 exists
+    QCOMPARE(modbus_write_bit(c.ctx(), 2, 1), -1); // only coils 0 and 1 exist
     QCOMPARE(errno, kIllegalAddress);
     QCOMPARE(modbus_read_input_bits(c.ctx(), 0, 1, bits), -1); // no discrete inputs
     QCOMPARE(errno, kIllegalAddress);
@@ -698,13 +708,15 @@ void TstLoopServer::coilRefusals()
     errno = 0;
     QCOMPARE(modbus_read_bits(c.ctx(), 0, 2, bits), -1);
     QCOMPARE(errno, kIllegalAddress);
-    QCOMPARE(modbus_read_bits(c.ctx(), 1, 1, bits), -1);
+    QCOMPARE(modbus_read_bits(c.ctx(), 2, 1, bits), -1);
     QCOMPARE(errno, kIllegalAddress);
-    QCOMPARE(modbus_write_bit(c.ctx(), 1, 1), -1);
+    QCOMPARE(modbus_read_bits(c.ctx(), 1, 2, bits), -1);
+    QCOMPARE(errno, kIllegalAddress);
+    QCOMPARE(modbus_write_bit(c.ctx(), 2, 1), -1);
     QCOMPARE(errno, kIllegalAddress);
     QCOMPARE(modbus_write_bits(c.ctx(), 0, 2, two), -1);
     QCOMPARE(errno, kIllegalAddress);
-    QCOMPARE(modbus_write_bits(c.ctx(), 1, 1, two), -1);
+    QCOMPARE(modbus_write_bits(c.ctx(), 2, 1, two), -1);
     QCOMPARE(errno, kIllegalAddress);
     QCOMPARE(modbus_read_input_bits(c.ctx(), 0, 1, bits), -1);
     QCOMPARE(errno, kIllegalAddress);
@@ -805,6 +817,243 @@ void TstLoopServer::controllerCoilSwitchesMode()
     ctl.resetState();
     QCOMPARE(modbus_read_bits(c.ctx(), 0, 1, &bit), 1);
     QCOMPARE(int(bit), 1);
+}
+
+void TstLoopServer::relayCoilReadsAndWrites()
+{
+    LoopServer server;
+    QVERIFY(server.start(QStringLiteral("127.0.0.1"), 0));
+    Client c(server.port());
+    QVERIFY(c.connected());
+
+    uint8_t bit = 7;
+    QCOMPARE(modbus_read_bits(c.ctx(), 1, 1, &bit), 1); // default: off
+    QCOMPARE(int(bit), 0);
+    server.publishRelay(true, 10.0f, 0.5f);
+    QCOMPARE(modbus_read_bits(c.ctx(), 1, 1, &bit), 1);
+    QCOMPARE(int(bit), 1);
+    server.publishRelay(false, 10.0f, 0.5f);
+    QVERIFY(!server.takeWrites().relayWritten);
+
+    // FC05 ON: reads back at once, reported once, coil 0 unaffected.
+    QCOMPARE(modbus_write_bit(c.ctx(), 1, 1), 1);
+    QCOMPARE(modbus_read_bits(c.ctx(), 1, 1, &bit), 1);
+    QCOMPARE(int(bit), 1);
+    QCOMPARE(modbus_read_bits(c.ctx(), 0, 1, &bit), 1);
+    QCOMPARE(int(bit), 0);
+    LoopServer::Writes w = server.takeWrites();
+    QVERIFY(w.relayWritten);
+    QVERIFY(w.relayOn);
+    QVERIFY(!w.modeWritten && !w.spWritten && !w.outWritten);
+    QVERIFY(!server.takeWrites().relayWritten);
+
+    // A pending client write wins over the model's older value.
+    server.publishRelay(false, 10.0f, 0.5f);
+    QCOMPARE(modbus_write_bit(c.ctx(), 1, 0), 1);
+    server.publishRelay(true, 10.0f, 0.5f);
+    QCOMPARE(modbus_read_bits(c.ctx(), 1, 1, &bit), 1);
+    QCOMPARE(int(bit), 0);
+    QVERIFY(!server.takeWrites().relayOn);
+
+    // FC15 with one coil.
+    const uint8_t on = 1;
+    QCOMPARE(modbus_write_bits(c.ctx(), 1, 1, &on), 1);
+    w = server.takeWrites();
+    QVERIFY(w.relayWritten && w.relayOn);
+
+    // Accepted also while OUT is closed.
+    server.setOutWritable(false);
+    QCOMPARE(modbus_write_bit(c.ctx(), 1, 0), 1);
+    QVERIFY(server.takeWrites().relayWritten);
+}
+
+void TstLoopServer::relayRegistersReadsAndWrites()
+{
+    LoopServer server;
+    QVERIFY(server.start(QStringLiteral("127.0.0.1"), 0));
+    server.publish(1.0f, 2.0f, 3.0f);
+    Client c(server.port());
+    QVERIFY(c.connected());
+
+    // Defaults d = 10, h = 0.5; the whole map reads in one request.
+    uint16_t r[8] = {};
+    QCOMPARE(modbus_read_registers(c.ctx(), 0, 8, r), 8);
+    QCOMPARE(Client::toFloat(r), 2.0f);
+    QCOMPARE(Client::toFloat(r + 2), 3.0f);
+    QCOMPARE(Client::toFloat(r + 4), 10.0f);
+    QCOMPARE(Client::toFloat(r + 6), 0.5f);
+    server.publishRelay(false, 20.0f, 1.5f);
+    QCOMPARE(modbus_read_registers(c.ctx(), 4, 4, r), 4);
+    QCOMPARE(Client::toFloat(r), 20.0f);
+    QCOMPARE(Client::toFloat(r + 2), 1.5f);
+    QCOMPARE(modbus_read_registers(c.ctx(), 6, 2, r), 2);
+    QCOMPARE(Client::toFloat(r), 1.5f);
+
+    // d alone, then h alone.
+    QCOMPARE(c.writeFloat(4, 15.0f), 2);
+    LoopServer::Writes w = server.takeWrites();
+    QVERIFY(w.relayDWritten && !w.relayHWritten && !w.spWritten && !w.outWritten);
+    QCOMPARE(w.relayD, 15.0f);
+    QCOMPARE(c.writeFloat(6, 2.0f), 2);
+    w = server.takeWrites();
+    QVERIFY(!w.relayDWritten && w.relayHWritten);
+    QCOMPARE(w.relayH, 2.0f);
+    // Bounds are inclusive.
+    QCOMPARE(c.writeFloat(4, 50.0f), 2);
+    QCOMPARE(c.writeFloat(6, 10.0f), 2);
+    QCOMPARE(c.writeFloat(4, 0.0f), 2);
+    server.takeWrites();
+
+    // A pending write wins over a published value.
+    QCOMPARE(c.writeFloat(4, 25.0f), 2);
+    server.publishRelay(false, 5.0f, 0.5f);
+    QCOMPARE(modbus_read_registers(c.ctx(), 4, 2, r), 2);
+    QCOMPARE(Client::toFloat(r), 25.0f);
+    server.takeWrites();
+
+    // All four floats in one FC16.
+    uint16_t all[8];
+    Client::fromFloat(11.0f, all);
+    Client::fromFloat(12.0f, all + 2);
+    Client::fromFloat(13.0f, all + 4);
+    Client::fromFloat(4.0f, all + 6);
+    QCOMPARE(modbus_write_registers(c.ctx(), 0, 8, all), 8);
+    w = server.takeWrites();
+    QVERIFY(w.spWritten && w.outWritten && w.relayDWritten && w.relayHWritten);
+    QCOMPARE(w.sp, 11.0f);
+    QCOMPARE(w.out, 12.0f);
+    QCOMPARE(w.relayD, 13.0f);
+    QCOMPARE(w.relayH, 4.0f);
+    QCOMPARE(modbus_read_registers(c.ctx(), 0, 8, r), 8);
+    QCOMPARE(Client::toFloat(r + 6), 4.0f);
+}
+
+void TstLoopServer::relayRegistersRefusals()
+{
+    LoopServer server;
+    QVERIFY(server.start(QStringLiteral("127.0.0.1"), 0));
+    server.publish(1.0f, 2.0f, 3.0f);
+    Client c(server.port());
+    QVERIFY(c.connected());
+
+    errno = 0;
+    QCOMPARE(c.writeFloat(4, 50.5f), -1); // d above 50
+    QCOMPARE(errno, kIllegalValue);
+    QCOMPARE(c.writeFloat(4, -1.0f), -1);
+    QCOMPARE(errno, kIllegalValue);
+    QCOMPARE(c.writeFloat(6, 10.5f), -1); // h above 10
+    QCOMPARE(errno, kIllegalValue);
+    QCOMPARE(c.writeFloat(6, std::numeric_limits<float>::quiet_NaN()), -1);
+    QCOMPARE(errno, kIllegalValue);
+    QCOMPARE(c.writeFloat(6, std::numeric_limits<float>::infinity()), -1);
+    QCOMPARE(errno, kIllegalValue);
+    // One bad value in a combined write refuses all of it.
+    uint16_t combo[4];
+    Client::fromFloat(30.0f, combo);
+    Client::fromFloat(60.0f, combo + 2); // OUT 30 fine, d 60 not
+    QCOMPARE(modbus_write_registers(c.ctx(), 2, 4, combo), -1);
+    QCOMPARE(errno, kIllegalValue);
+    uint16_t three[6];
+    Client::fromFloat(30.0f, three);
+    Client::fromFloat(30.0f, three + 2);
+    Client::fromFloat(60.0f, three + 4);
+    QCOMPARE(modbus_write_registers(c.ctx(), 0, 6, three), -1);
+    QCOMPARE(errno, kIllegalValue);
+    const LoopServer::Writes w = server.takeWrites();
+    QVERIFY(!w.spWritten && !w.outWritten && !w.relayDWritten && !w.relayHWritten);
+
+    // OUT refused while closed (Relay or Auto), d and h still accepted.
+    server.setOutWritable(false);
+    QCOMPARE(c.writeFloat(2, 40.0f), -1);
+    QCOMPARE(errno, kIllegalValue);
+    QCOMPARE(c.writeFloat(4, 20.0f), 2);
+    QCOMPARE(c.writeFloat(6, 1.0f), 2);
+    uint16_t spOut[4];
+    Client::fromFloat(55.0f, spOut);
+    Client::fromFloat(45.0f, spOut + 2);
+    QCOMPARE(modbus_write_registers(c.ctx(), 0, 4, spOut), -1); // includes OUT: nothing written
+    const LoopServer::Writes w2 = server.takeWrites();
+    QVERIFY(w2.relayDWritten && w2.relayHWritten && !w2.spWritten && !w2.outWritten);
+    // Odd addresses and counts are illegal addresses; FC06 on a relay register too.
+    uint16_t buf[8] = {};
+    QCOMPARE(modbus_read_registers(c.ctx(), 4, 3, buf), -1);
+    QCOMPARE(errno, kIllegalAddress);
+    QCOMPARE(modbus_read_registers(c.ctx(), 7, 2, buf), -1);
+    QCOMPARE(errno, kIllegalAddress);
+    QCOMPARE(modbus_write_register(c.ctx(), 4, 0x4000), -1);
+    QCOMPARE(errno, kIllegalAddress);
+}
+
+void TstLoopServer::controllerRelayViaModbus()
+{
+    LoopController ctl;
+    QString error;
+    QVERIFY2(ctl.startServer(QStringLiteral("127.0.0.1"), 0, &error), qPrintable(error));
+    Client c(ctl.server().port());
+    QVERIFY(c.connected());
+    uint8_t bit = 7;
+    uint16_t r[2];
+
+    // The model's relay settings are published.
+    QCOMPARE(modbus_read_registers(c.ctx(), 4, 2, r), 2);
+    QCOMPARE(Client::toFloat(r), 10.0f);
+    QCOMPARE(modbus_read_registers(c.ctx(), 6, 2, r), 2);
+    QCOMPARE(Client::toFloat(r), 0.5f);
+    QCOMPARE(modbus_read_bits(c.ctx(), 1, 1, &bit), 1);
+    QCOMPARE(int(bit), 0);
+
+    // d and h from a client reach the model.
+    QCOMPARE(c.writeFloat(4, 20.0f), 2);
+    QCOMPARE(c.writeFloat(6, 2.0f), 2);
+    ctl.tickFor(0.05);
+    QCOMPARE(ctl.model().relay().dPct, 20.0);
+    QCOMPARE(ctl.model().relay().hPct, 2.0);
+
+    // Relay on from a client: bias = OUT, OUT closed to clients, mode stays Manual.
+    QCOMPARE(c.writeFloat(2, 35.0f), 2);
+    ctl.tickFor(0.05);
+    QCOMPARE(modbus_write_bit(c.ctx(), 1, 1), 1);
+    ctl.tickFor(0.05);
+    QVERIFY(ctl.model().isRelay());
+    QVERIFY(!ctl.model().isAuto());
+    QCOMPARE(ctl.model().state().relayBiasPct, 35.0);
+    QCOMPARE(modbus_read_bits(c.ctx(), 1, 1, &bit), 1);
+    QCOMPARE(int(bit), 1);
+    errno = 0;
+    QCOMPARE(c.writeFloat(2, 80.0f), -1);
+    QCOMPARE(errno, kIllegalValue);
+    QCOMPARE(c.writeFloat(0, 60.0f), 2); // SP still writable
+    ctl.tickFor(0.05);
+    QCOMPARE(ctl.model().state().spPct, 60.0);
+
+    // Relay off from a client: back to Manual with OUT = bias, OUT writable again.
+    QCOMPARE(modbus_write_bit(c.ctx(), 1, 0), 1);
+    ctl.tickFor(0.05);
+    QVERIFY(!ctl.model().isRelay());
+    QCOMPARE(ctl.model().state().outPct, 35.0);
+    QCOMPARE(c.writeFloat(2, 45.0f), 2);
+    ctl.tickFor(0.05);
+    QCOMPARE(ctl.model().state().outPct, 45.0);
+
+    // The faceplate's switch is published and closes OUT as well.
+    ctl.setRelayOn(true);
+    QCOMPARE(modbus_read_bits(c.ctx(), 1, 1, &bit), 1);
+    QCOMPARE(int(bit), 1);
+    QCOMPARE(c.writeFloat(2, 10.0f), -1);
+    // Auto from the A/M coil ends the relay (OUT stays closed).
+    QCOMPARE(modbus_write_bit(c.ctx(), 0, 0), 1);
+    ctl.tickFor(0.05);
+    QVERIFY(ctl.model().isAuto());
+    QVERIFY(!ctl.model().isRelay());
+    QCOMPARE(modbus_read_bits(c.ctx(), 1, 1, &bit), 1);
+    QCOMPARE(int(bit), 0);
+    QCOMPARE(c.writeFloat(2, 10.0f), -1);
+    // A reset goes back to Manual, OUT open.
+    ctl.setRelayOn(true);
+    QVERIFY(ctl.model().isRelay());
+    ctl.resetState();
+    QVERIFY(!ctl.model().isRelay());
+    QCOMPARE(c.writeFloat(2, 10.0f), 2);
 }
 
 QTEST_GUILESS_MAIN(TstLoopServer)

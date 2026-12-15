@@ -176,20 +176,24 @@ dans les trames sont plus petites de un.
 | LIC-101 SP (consigne) | Registre de maintien (FC03, FC16) | 1-2 | 0-1 | 0 à 100 % |
 | LIC-101 OUT | Registre de maintien (FC03, FC16) | 3-4 | 2-3 | 0 à 100 % |
 | LIC-101 A/M | Bobine (FC01, FC05) | 1 | 0 | 0 = Auto, 1 = Manuel |
+| LIC-101 test à relais | Bobine (FC01, FC05) | 2 | 1 | 0 = arrêt, 1 = relais actif |
+| Relais, amplitude d | Registre de maintien (FC03, FC16) | 5-6 | 4-5 | 0 à 50 % |
+| Relais, hystérésis h | Registre de maintien (FC03, FC16) | 7-8 | 6-7 | 0 à 10 % |
 
 Règles, comme le CM50 :
 
-- Lisez un nombre à virgule flottante avec une requête de 2 registres. Lire les registres de maintien 1-4
+- Lisez un nombre à virgule flottante avec une requête de 2 registres. Lire les registres de maintien 1-8
   en une seule requête fonctionne aussi.
-- L'écriture de SP ou de OUT doit être une requête FC16 sur une paire (début à 1 ou à 3, nombre pair).
-  Une valeur hors de 0 à 100, ou qui n'est pas un nombre, est refusée avec l'exception 3 (valeur de
-  donnée illégale).
+- L'écriture de SP, de OUT, de d ou de h doit être une requête FC16 sur des paires (début à 1, 3, 5 ou 7,
+  nombre pair, dans les registres 1-8). Une valeur hors de sa plage (0 à 100 pour SP et OUT, 0 à 50 pour d,
+  0 à 10 pour h), ou qui n'est pas un nombre, est refusée avec l'exception 3 (valeur de donnée illégale),
+  et rien de la requête n'est écrit.
 - Tout le reste est refusé avec l'exception 2 (adresse de donnée illégale) : FC06, une requête qui
   commence au milieu d'un nombre, un nombre de registres qui coupe un nombre, toute autre adresse, ainsi
   que les entrées discrètes (FC02). Pour la bobine, voir plus bas.
 - SP est mémorisée. En Manual, rien ne l'utilise : elle est seulement affichée sur la face avant et sur
   le schéma. En Auto, c'est la consigne du PID.
-- Quand LIC-101 est en **Auto**, une écriture qui touche OUT (registres 3-4) est refusée avec
+- Quand LIC-101 est en **Auto** ou en **Relais**, une écriture qui touche OUT (registres 3-4) est refusée avec
   l'exception 3 (valeur de donnée illégale) et rien n'est écrit, pas même la SP de la même requête.
   Écrire SP seule (registres 1-2) est accepté. La lecture n'est pas touchée : OUT est calculée par le
   PID et vous la lisez comme avant.
@@ -212,6 +216,14 @@ début.
 - Une écriture de la bobine est toujours acceptée, même en Auto (contrairement à une écriture de OUT). Le
   mode affiché sur la face avant la suit tout de suite, et la bobine se lit selon le mode que la face
   avant affiche.
+
+**La bobine du relais.** La bobine 2 (adresse de protocole 1) démarre et arrête le test à relais de LIC-101 :
+`1` (ON) relais actif, `0` (OFF) relais arrêté. FC01 la lit (une seule bobine : la bobine 1 ou la bobine 2,
+avec un nombre de 1), FC05 l'écrit (`0xFF00` / `0x0000`) et FC15 avec une seule bobine, la bobine 2, est
+accepté aussi. Comme la bobine A/M, elle est acceptée dans tous les modes. Le démarrage prend OUT actuelle
+comme biais ; l'arrêt revient en Manuel avec OUT égale au biais. Tant que le relais est actif, une écriture
+de OUT est refusée comme en Auto. Écrire la bobine 1 à Auto pendant le relais arrête d'abord le relais.
+Les registres 5-8 (d et h) peuvent être écrits en tout temps, même pendant le relais.
 
 Le fichier `examples/loop101.mbproj` contient cette bobine sous forme de l'étiquette **LIC-101 A/M**
 (inscriptible, non tracée). Connectez-vous, double-cliquez sur sa cellule **Valeur** et choisissez `ON`

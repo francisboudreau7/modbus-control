@@ -56,6 +56,9 @@
 #include <QTemporaryDir>
 #include <QToolButton>
 #include <QTableWidget>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
 #include <QtTest>
 
 #include <cmath>
@@ -2472,7 +2475,35 @@ private slots:
             QVERIFY2(QFileInfo::exists(dir.filePath(e.scenarioFile)), qPrintable(e.scenarioFile));
             QString error;
             QVERIFY2(loadProject(dir.filePath(e.projectFile), &error).has_value(), qPrintable(error));
+            QFile scenario(dir.filePath(e.scenarioFile));
+            QVERIFY2(scenario.open(QIODevice::ReadOnly), qPrintable(e.scenarioFile));
+            QJsonParseError parse;
+            const QJsonDocument json = QJsonDocument::fromJson(scenario.readAll(), &parse);
+            QVERIFY2(json.isObject(), qPrintable(e.scenarioFile + QStringLiteral(": ") + parse.errorString()));
+            QCOMPARE(json.object().value(QStringLiteral("format")).toString(),
+                     QStringLiteral("modbus-loop-scenario"));
         }
+    }
+
+    void simulationCatalogHasThePumpedLoop()
+    {
+        const QList<SimulationEntry> entries = builtInSimulations();
+        QCOMPARE(entries.size(), 2);
+        QCOMPARE(entries.at(0).id, QStringLiteral("loop101-step"));
+        const SimulationEntry &e = entries.at(1);
+        QCOMPARE(e.id, QStringLiteral("loop101-pumped"));
+        QCOMPARE(e.name, QStringLiteral("Level loop LIC-101, pumped outlet (integrating)"));
+        QVERIFY(!e.description.isEmpty());
+        QCOMPARE(e.scenarioFile, QStringLiteral("loop101-integrating.mbloop"));
+        QCOMPARE(e.projectFile, entries.at(0).projectFile); // the same project as the step test
+        const QDir dir(AppController::examplesDir());
+        QVERIFY(QFileInfo::exists(dir.filePath(e.scenarioFile)));
+        QFile f(dir.filePath(e.scenarioFile));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QJsonObject outlet = QJsonDocument::fromJson(f.readAll())
+                                       .object().value(QStringLiteral("settings")).toObject()
+                                       .value(QStringLiteral("outlet")).toObject();
+        QCOMPARE(outlet.value(QStringLiteral("mode")).toString(), QStringLiteral("pump"));
     }
 
     void loadSimulationCancelInDialogChangesNothing()

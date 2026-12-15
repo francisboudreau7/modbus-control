@@ -23,6 +23,12 @@ inline constexpr double kNoisePeriodS = 0.100;           ///< LT noise sample pe
 inline constexpr double kPidPeriodS = 0.100;             ///< LIC-101 PID execution period
 } // namespace loop101
 
+/// What drains TK-101 (outlet device).
+enum class OutletMode {
+    Valve, ///< HV-102 hand valve: the outflow depends on the level (self-regulating process)
+    Pump   ///< P-102 constant-flow pump: the outflow does not depend on the level (integrating process)
+};
+
 /// Settings a teacher can change (window sliders, scenario file, command line).
 struct LoopParams {
     double pumpSpeedPct = 100.0;  ///< P-101 speed, 0..100 %
@@ -31,6 +37,8 @@ struct LoopParams {
     double ltNoisePct = 0.05;      ///< LT-101 noise amplitude n: uniform in [-n, +n] %, 0..5
     double ltDampingS = 2.0;      ///< LT-101 first-order damping time constant, 0..60 s (0 = none)
     double fcvStrokeS = 5.0;      ///< FCV-101 full-stroke time, 0..120 s (0 = instant)
+    OutletMode outletMode = OutletMode::Valve; ///< Valve = HV-102 (default), Pump = P-102
+    double outletPumpLpm = 150.0; ///< P-102 flow in L/min, 0..300 (used only with OutletMode::Pump)
     friend bool operator==(const LoopParams &, const LoopParams &) = default;
 };
 
@@ -41,6 +49,15 @@ struct PidSettings {
     double tdS = 0.0;     ///< derivative time, 0..600 s (0 = no derivative action)
     bool reverse = true;  ///< Reverse: e = SP - PV (PV up -> OUT down); Direct: e = PV - SP
     friend bool operator==(const PidSettings &, const PidSettings &) = default;
+};
+
+/// LIC-101 relay test settings (relay feedback / "bang-bang with hysteresis" test, used to find
+/// the critical gain and period of a loop). OUT = bias + d when PV is below SP - h, bias - d when
+/// PV is above SP + h, unchanged in between (Reverse action; Direct action swaps the two).
+struct RelaySettings {
+    double dPct = 10.0; ///< relay amplitude d, 0..50 % OUT
+    double hPct = 0.5;  ///< hysteresis h (half band around SP), 0..10 % PV
+    friend bool operator==(const RelaySettings &, const RelaySettings &) = default;
 };
 
 /// Instantaneous values (for the window, the server and tests). Flows in m^3/s.
@@ -54,10 +71,12 @@ struct LoopState {
     double pumpPressureBar = 0.0;///< P-101 discharge pressure
     double qFcv = 0.0;           ///< flow through FCV-101 now
     double qIn = 0.0;            ///< flow arriving in TK-101 (qFcv delayed by the dead time)
-    double qHv = 0.0;            ///< flow out through HV-102
+    double qHv = 0.0;            ///< flow out through the outlet (HV-102, or P-102 in Pump mode)
     double qOverflow = 0.0;      ///< flow out through the overflow (> 0 only at kOverflowLevelM)
     bool overflowing = false;    ///< qOverflow > 0
     bool autoMode = false;       ///< LIC-101 in Auto (OUT computed by the PID)
+    bool relayMode = false;      ///< LIC-101 in Relay (OUT switched by the relay test); never with autoMode
+    double relayBiasPct = 0.0;   ///< relay bias: OUT when the relay was switched on (meaningful in Relay)
 };
 
 /// 4..20 mA for 0..100 % (not clamped).
@@ -83,6 +102,11 @@ inline double percentToMa(double pct) { return 4.0 + 16.0 * pct / 100.0; }
 ///   filters that reading (exact discretisation L += (target - L) * (1 - exp(-dt / tau)); tau 0:
 ///   L = target), so the damping also smooths the noise (v1.3.2; before, the noise was added after
 ///   the damping); pvPct = clamp(L, 0, 100).
+/// Pumped outlet (OutletMode::Pump): qHv = outletPumpLpm / 60000 m^3/s whatever the level, except
+/// that at level 0 it is limited to what comes in (qHv = min(pump, qIn), the tank cannot go
+/// negative), so dh/dt = (qIn - qPump) / kTankAreaM2 and the level integrates the flow imbalance:
+/// a constant ramp for a constant OUT. The overflow works as above; there is no steady level
+/// except when qIn equals the pump flow (see steadyLevelM).
 /// Steady state (no overflow): h = (kFcvMaxFlowM3s * y * s / (kHvCoefficient * v))^2; with pump
 /// 100 %, HV 50 %: OUT 50 % -> 0.50 m, 30 % -> 0.18 m, 70 % -> 0.98 m. Linearised time constant
 /// tau = 2 * kTankAreaM2 * h / qHv (about 28 s at 0.50 m, 150 L/min). The flows are sized so a step
@@ -95,7 +119,9 @@ public:
 
     /// Resets to the initial state for `params` with OUT = SP = `outPct`: stem = OUT, level at
     /// the steady state for that OUT (clamped to kOverflowLevelM), the dead-time buffer filled
-    /// with the steady qFcv, LT lag at the level, noise cleared to 0, time 0.
+    /// with the steady qFcv, LT lag at the level, noise cleared to 0, time 0. Manual (Auto and
+    /// Relay end). Pump outlet: there is no steady level, so the level starts at 50 % and the
+    /// pump flow is what it is (the level moves unless OUT balances it).
     void reset(const LoopParams &params, double outPct = 50.0);
 
     /// Advances the simulation by `seconds` of simulation time (>= 0) in kStepS steps (the
@@ -131,12 +157,29 @@ public:
     const PidSettings &pid() const;
     void setAuto(bool on);
     bool isAuto() const;
+    /// Relay test. Executed every kPidPeriodS of simulation time while in Relay, with
+    /// pvPct: Reverse action (PidSettings::reverse): PV < SP - h -> OUT = bias + d, PV > SP + h ->
+    /// OUT = bias - d, in between OUT is unchanged; Direct action swaps the two. OUT is clamped
+    /// 0..100. setRelay() clamps to the ranges. setRelayOn(true) takes bias = the current OUT
+    /// (leaving Auto if needed, OUT stays: bumpless); setRelayOn(false) returns to Manual with
+    /// OUT = bias. setAuto(true) while in Relay ends the relay first (Manual, OUT = bias) and then
+    /// enters Auto bumplessly; setAuto(false) does not affect Relay. setOut() is ignored in Relay (like in Auto).
+    void setRelay(const RelaySettings &relay);
+    const RelaySettings &relay() const;
+    void setRelayOn(bool on);
+    bool isRelay() const;
 
     const LoopState &state() const;
 
     /// Steady level in m for these settings and OUT (not clamped to the overflow), for tests and
     /// the reset; +inf when the HV is closed and OUT > 0 and pump > 0; 0 when no inflow.
+    /// OutletMode::Pump: there is a steady state only when the inflow equals the pump flow, and
+    /// then any level is steady: the function returns NaN (no single steady level), and reset()
+    /// starts at 50 % level instead. See balancingOutPct().
     static double steadyLevelM(const LoopParams &params, double outPct);
+    /// OUT in % (not clamped; NaN when the FCV flow at 100 % is 0) whose FCV flow equals the
+    /// outlet flow: the pump flow in Pump mode, the flow of HV-102 at 50 % level in Valve mode.
+    static double balancingOutPct(const LoopParams &params);
 
 private:
     // Implementation-defined; T211 may change the private section freely.
@@ -149,6 +192,7 @@ private:
     int m_noiseSteps = 0; ///< steps since the last noise sample
     std::mt19937 m_rng;
     PidSettings m_pid;
+    RelaySettings m_relay;
     double m_integral = 0.0; ///< PID I term, % OUT
     double m_pvFilt = 0.0;   ///< filtered PV for the derivative
     double m_dPv = 0.0;      ///< d(filtered PV)/dt of the last PID execution, %/s
@@ -158,6 +202,7 @@ private:
     void resizePipe(std::size_t n, double padValue);
     void refreshPv();
     void runPid();
+    void runRelay();
     double pidError() const;
     double pidD() const;
 };

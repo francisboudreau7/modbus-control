@@ -365,8 +365,23 @@ void SchematicView::build()
         stem->setZValue(3);
         auto *bar = m_scene->addLine(x - 22, y - 9, x - 22, y + 9, QPen(kInk, 3));
         bar->setZValue(3);
-        text(QStringLiteral("HV-102"), kTkCx - 100, y - 24, 14, true);
-        text(QString(), kTkCx - 100, y - 6, 12, false, QStringLiteral("hv-value"));
+        m_hvItems << b << stem << bar
+                  << text(QStringLiteral("HV-102"), kTkCx - 100, y - 24, 14, true, QStringLiteral("hv-title"))
+                  << text(QString(), kTkCx - 100, y - 6, 12, false, QStringLiteral("hv-value"));
+
+        // P-102 (Pump outlet): a pump circle with an inner triangle pointing downstream (down).
+        auto *c = m_scene->addEllipse(x - 18, y - 18, 36, 36, QPen(kInk, 2), QColor(255, 255, 255));
+        c->setData(0, QStringLiteral("P-102"));
+        c->setZValue(4);
+        auto *tri = m_scene->addPolygon(
+            QPolygonF({QPointF(x - 9, y - 9), QPointF(x + 9, y - 9), QPointF(x, y + 11)}),
+            QPen(kInk, 1.5), kInk);
+        tri->setZValue(5);
+        m_p102Items << c << tri
+                    << text(QStringLiteral("P-102"), kTkCx - 100, y - 24, 14, true, QStringLiteral("p102-title"))
+                    << text(QString(), kTkCx - 100, y - 6, 12, false, QStringLiteral("p102-value"));
+        for (QGraphicsItem *item : std::as_const(m_p102Items))
+            item->setVisible(false);
     }
 
     // --- LIC-101 and signal lines -----------------------------------------------------------
@@ -416,13 +431,19 @@ void SchematicView::refresh(const LoopController &controller)
     set("lt-value", QStringLiteral("%1 %  %2 mA").arg(pct1(s.pvPct), ma2(s.pvPct)));
     set("fcv-value", tr("OUT %1 %  %2 mA\nPosition %3 %")
                          .arg(pct1(s.outPct), ma2(s.outPct), pct1(s.stemPct)));
+    const bool pumpOutlet = p.outletMode == OutletMode::Pump;
+    for (QGraphicsItem *item : std::as_const(m_hvItems))
+        item->setVisible(!pumpOutlet);
+    for (QGraphicsItem *item : std::as_const(m_p102Items))
+        item->setVisible(pumpOutlet);
     set("hv-value", tr("%1 % open").arg(p.hvOpeningPct, 0, 'f', 0));
+    set("p102-value", tr("%1 L/min").arg(p.outletPumpLpm, 0, 'f', 0));
     set("pump-value", QStringLiteral("%1 %").arg(p.pumpSpeedPct, 0, 'f', 0));
     set("lic-value", QStringLiteral("PV %1 %  SP %2 %  OUT %3 %")
                          .arg(pct1(s.pvPct), pct1(s.spPct), pct1(s.outPct)));
     const QString proc = tr("Level %1 m").arg(s.levelM, 0, 'f', 3) + QLatin1Char('\n')
                          + tr("Qin %1 L/min").arg(s.qIn * 60000.0, 0, 'f', 1) + QLatin1Char('\n')
-                         + tr("Qhv %1 L/min").arg(s.qHv * 60000.0, 0, 'f', 1) + QLatin1Char('\n')
+                         + (pumpOutlet ? tr("Qpump %1 L/min") : tr("Qhv %1 L/min")).arg(s.qHv * 60000.0, 0, 'f', 1) + QLatin1Char('\n')
                          + tr("Overflow %1 L/min").arg(s.qOverflow * 60000.0, 0, 'f', 1)
                          + QLatin1Char('\n') + tr("Pump %1 bar").arg(s.pumpPressureBar, 0, 'f', 2)
                          + QLatin1Char('\n') + tr("Dead time %1 s").arg(p.deadTimeS, 0, 'f', 1);
@@ -498,7 +519,11 @@ Faceplate::Faceplate(LoopController *controller, QWidget *parent)
     m_modeButton->setToolTip(tr("Switch LIC-101 between Manual and Auto (PID)"));
     connect(m_modeButton, &QPushButton::clicked, this, [this] {
         if (m_controller) {
-            m_controller->setAuto(!m_controller->model().isAuto());
+            if (m_controller->model().isRelay()) {
+                m_controller->setRelayOn(false); // back to Manual
+            } else {
+                m_controller->setAuto(!m_controller->model().isAuto());
+            }
         }
         refresh();
     });
@@ -613,6 +638,46 @@ Faceplate::Faceplate(LoopController *controller, QWidget *parent)
     grid->addWidget(m_actionCombo, 3, 1);
     root->addLayout(grid);
 
+    // Relay test: a toggle and the amplitude d and hysteresis h.
+    m_relayButton = new QPushButton(tr("Relay test"), this);
+    m_relayButton->setObjectName(QStringLiteral("relayButton"));
+    m_relayButton->setCheckable(true);
+    m_relayButton->setFocusPolicy(Qt::NoFocus);
+    m_relayButton->setToolTip(tr("Relay feedback test: OUT = bias \u00B1 d around SP with hysteresis h; "
+                                 "bias is the OUT when the test is switched on"));
+    m_relayButton->setStyleSheet(QStringLiteral(
+        "QPushButton:checked { background: #2f78c8; color: #ffffff; border: 1px solid #8fc0f0; }"));
+    root->addWidget(m_relayButton);
+    auto *relayGrid = new QGridLayout;
+    relayGrid->setHorizontalSpacing(6);
+    relayGrid->setVerticalSpacing(4);
+    auto *dCaption = new QLabel(tr("d %"), this);
+    auto *hCaption = new QLabel(tr("h %"), this);
+    for (QLabel *c : {dCaption, hCaption}) {
+        c->setStyleSheet(captionStyle);
+    }
+    m_relayDEdit = new QLineEdit(this);
+    m_relayDEdit->setObjectName(QStringLiteral("relayDEdit"));
+    m_relayDEdit->setToolTip(tr("Relay amplitude d in % OUT, 0..50 (Enter applies)"));
+    m_relayHEdit = new QLineEdit(this);
+    m_relayHEdit->setObjectName(QStringLiteral("relayHEdit"));
+    m_relayHEdit->setToolTip(tr("Relay hysteresis h in %, 0..10 (Enter applies)"));
+    relayGrid->addWidget(dCaption, 0, 0);
+    relayGrid->addWidget(m_relayDEdit, 0, 1);
+    relayGrid->addWidget(hCaption, 1, 0);
+    relayGrid->addWidget(m_relayHEdit, 1, 1);
+    root->addLayout(relayGrid);
+    connect(m_relayButton, &QPushButton::clicked, this, [this](bool on) {
+        if (m_controller) {
+            m_controller->setRelayOn(on);
+        }
+        refresh();
+    });
+    connect(m_relayDEdit, &QLineEdit::returnPressed, this,
+            [this] { applyRelay(m_relayDEdit, &RelaySettings::dPct, 50.0); });
+    connect(m_relayHEdit, &QLineEdit::returnPressed, this,
+            [this] { applyRelay(m_relayHEdit, &RelaySettings::hPct, 10.0); });
+
     connect(m_outEdit, &QLineEdit::returnPressed, this, [this] { applyEdit(true); });
     connect(m_spEdit, &QLineEdit::returnPressed, this, [this] { applyEdit(false); });
     connect(m_kpEdit, &QLineEdit::returnPressed, this,
@@ -623,7 +688,7 @@ Faceplate::Faceplate(LoopController *controller, QWidget *parent)
             [this] { applyTuning(m_tdEdit, &PidSettings::tdS, 600.0); });
     connect(m_actionCombo, &QComboBox::currentIndexChanged, this, [this](int i) { applyAction(i); });
 
-    applyMode(controller && controller->model().isAuto());
+    applyMode(controller && controller->model().isAuto(), controller && controller->model().isRelay());
     refresh();
 }
 
@@ -641,19 +706,37 @@ QString tuningText(double v)
 }
 } // namespace
 
-void Faceplate::applyMode(bool isAuto)
+void Faceplate::applyMode(bool isAuto, bool isRelay)
 {
-    m_modeButton->setText(isAuto ? tr("AUTO") : tr("MAN"));
+    m_modeButton->setText(isRelay ? tr("RELAY") : isAuto ? tr("AUTO") : tr("MAN"));
     m_modeButton->setStyleSheet(QStringLiteral(
         "QPushButton { color: #1d2227; background: %1; border: none; border-radius: 3px;"
         " font: bold 14px 'Consolas'; padding: 1px 8px; min-height: 0px; }"
         "QPushButton:pressed { background: %1; }")
-                                    .arg(isAuto ? QStringLiteral("#3ccf6a")
-                                                : QStringLiteral("#ffb428")));
-    // In Auto the PID computes OUT: the OUT buttons and the OUT edit are disabled.
-    m_outUp->setEnabled(!isAuto);
-    m_outDown->setEnabled(!isAuto);
-    m_outEdit->setEnabled(!isAuto);
+                                    .arg(isRelay  ? QStringLiteral("#4aa8ff")
+                                         : isAuto ? QStringLiteral("#3ccf6a")
+                                                  : QStringLiteral("#ffb428")));
+    // In Auto the PID computes OUT (in Relay the relay does): the OUT buttons and the OUT edit
+    // are disabled.
+    m_outUp->setEnabled(!isAuto && !isRelay);
+    m_outDown->setEnabled(!isAuto && !isRelay);
+    m_outEdit->setEnabled(!isAuto && !isRelay);
+}
+
+void Faceplate::applyRelay(QLineEdit *edit, double RelaySettings::*member, double max)
+{
+    if (!m_controller) {
+        return;
+    }
+    bool ok = false;
+    const double v = parseFieldNumber(edit->text(), &ok);
+    if (ok) {
+        RelaySettings relay = m_controller->model().relay();
+        relay.*member = std::clamp(v, 0.0, max);
+        m_controller->setRelay(relay); // the model clamps too; emits stateChanged()
+    }
+    edit->setText(tuningText(m_controller->model().relay().*member));
+    refresh();
 }
 
 void Faceplate::applyTuning(QLineEdit *edit, double PidSettings::*member, double max)
@@ -750,8 +833,20 @@ void Faceplate::refresh()
     }
 
     const bool isAuto = m_controller->model().isAuto();
-    if (m_modeButton->text() != (isAuto ? tr("AUTO") : tr("MAN"))) {
-        applyMode(isAuto);
+    const bool isRelay = m_controller->model().isRelay();
+    if (m_modeButton->text() != (isRelay ? tr("RELAY") : isAuto ? tr("AUTO") : tr("MAN"))) {
+        applyMode(isAuto, isRelay);
+    }
+    {
+        const QSignalBlocker b(m_relayButton);
+        m_relayButton->setChecked(isRelay);
+    }
+    const RelaySettings &relay = m_controller->model().relay();
+    if (!m_relayDEdit->hasFocus()) {
+        m_relayDEdit->setText(tuningText(relay.dPct));
+    }
+    if (!m_relayHEdit->hasFocus()) {
+        m_relayHEdit->setText(tuningText(relay.hPct));
     }
     const PidSettings &pid = m_controller->model().pid();
     if (!m_kpEdit->hasFocus()) {
@@ -803,7 +898,8 @@ LoopWindow::LoopWindow(LoopController *controller, QWidget *parent)
 
     // Control bar.
     auto *bar = new QHBoxLayout;
-    bar->addWidget(new QLabel(QStringLiteral("HV-102"), central));
+    m_outletLabel = new QLabel(QStringLiteral("HV-102"), central);
+    bar->addWidget(m_outletLabel);
     m_hvSlider = new QSlider(Qt::Horizontal, central);
     m_hvSlider->setObjectName(QStringLiteral("hvSlider"));
     m_hvSlider->setRange(0, 100);
@@ -812,6 +908,15 @@ LoopWindow::LoopWindow(LoopController *controller, QWidget *parent)
     m_hvValue->setMinimumWidth(48);
     bar->addWidget(m_hvSlider, 1);
     bar->addWidget(m_hvValue);
+    // Pump outlet: the flow of P-102 replaces the opening of HV-102 (shown by syncControls).
+    m_outletFlowSlider = new QSlider(Qt::Horizontal, central);
+    m_outletFlowSlider->setObjectName(QStringLiteral("outletFlowSlider"));
+    m_outletFlowSlider->setRange(0, 300);
+    m_outletFlowSlider->setMinimumWidth(110);
+    m_outletFlowValue = new QLabel(central);
+    m_outletFlowValue->setMinimumWidth(48);
+    bar->addWidget(m_outletFlowSlider, 1);
+    bar->addWidget(m_outletFlowValue);
     bar->addSpacing(12);
     bar->addWidget(new QLabel(tr("P-101 speed"), central));
     m_pumpSlider = new QSlider(Qt::Horizontal, central);
@@ -889,6 +994,11 @@ LoopWindow::LoopWindow(LoopController *controller, QWidget *parent)
         m_hvValue->setText(QStringLiteral("%1 %").arg(v));
         refresh();
     });
+    connect(m_outletFlowSlider, &QSlider::valueChanged, this, [this](int v) {
+        m_controller->setOutlet(OutletMode::Pump, v);
+        m_outletFlowValue->setText(QStringLiteral("%1").arg(v));
+        refresh();
+    });
     connect(m_pumpSlider, &QSlider::valueChanged, this, [this](int v) {
         m_controller->setPumpSpeed(v);
         m_pumpValue->setText(QStringLiteral("%1 %").arg(v));
@@ -935,7 +1045,8 @@ struct RegisterRow {
 
 // Narrow literals are UTF-8 (/utf-8). Texts are marked here and translated where they are shown
 // (QCoreApplication::translate with the same context).
-const RegisterRow kRegisterRows[4] = {
+constexpr int kRegisterRowCount = 7;
+const RegisterRow kRegisterRows[kRegisterRowCount] = {
     {QT_TRANSLATE_NOOP("mbloop::LoopWindow", "PV \u2013 LT-101 level, %"),
      QT_TRANSLATE_NOOP("mbloop::LoopWindow", "Input register 1-2"), "IR 0",
      QT_TRANSLATE_NOOP("mbloop::LoopWindow", "float32 ABCD (high word first)"), "FC04",
@@ -953,6 +1064,19 @@ const RegisterRow kRegisterRows[4] = {
      QT_TRANSLATE_NOOP("mbloop::LoopWindow", "bool (0 = Auto, 1 = Manual)"),
      QT_TRANSLATE_NOOP("mbloop::LoopWindow", "FC01 read, FC05 write"),
      QT_TRANSLATE_NOOP("mbloop::LoopWindow", "Read / write (also in AUTO)")},
+    {QT_TRANSLATE_NOOP("mbloop::LoopWindow", "LIC-101 relay test"),
+     QT_TRANSLATE_NOOP("mbloop::LoopWindow", "Coil 2"), "CO 1",
+     QT_TRANSLATE_NOOP("mbloop::LoopWindow", "bool (0 = off, 1 = relay on)"),
+     QT_TRANSLATE_NOOP("mbloop::LoopWindow", "FC01 read, FC05 write"),
+     QT_TRANSLATE_NOOP("mbloop::LoopWindow", "Read / write")},
+    {QT_TRANSLATE_NOOP("mbloop::LoopWindow", "Relay d \u2013 amplitude, % OUT"),
+     QT_TRANSLATE_NOOP("mbloop::LoopWindow", "Holding register 5-6"), "HR 4", "float32 ABCD",
+     QT_TRANSLATE_NOOP("mbloop::LoopWindow", "FC03 read, FC16 write"),
+     QT_TRANSLATE_NOOP("mbloop::LoopWindow", "Read / write (0\u201350)")},
+    {QT_TRANSLATE_NOOP("mbloop::LoopWindow", "Relay h \u2013 hysteresis, %"),
+     QT_TRANSLATE_NOOP("mbloop::LoopWindow", "Holding register 7-8"), "HR 6", "float32 ABCD",
+     QT_TRANSLATE_NOOP("mbloop::LoopWindow", "FC03 read, FC16 write"),
+     QT_TRANSLATE_NOOP("mbloop::LoopWindow", "Read / write (0\u201310)")},
 };
 
 const char *const kModbusNote = QT_TRANSLATE_NOOP(
@@ -992,7 +1116,7 @@ void LoopWindow::buildModbusPanel(QWidget *parent)
     head->addWidget(m_modbusConn, 1);
     lay->addLayout(head);
 
-    m_modbusTable = new QTableWidget(4, 7, m_modbusPanel);
+    m_modbusTable = new QTableWidget(kRegisterRowCount, 7, m_modbusPanel);
     m_modbusTable->setObjectName(QStringLiteral("modbusTable"));
     const QStringList headers{tr("Signal"), tr("Register (Modbus Control, 1-based)"),
                               tr("Address (0-based)"), tr("Type"), tr("Function codes"),
@@ -1013,7 +1137,7 @@ void LoopWindow::buildModbusPanel(QWidget *parent)
     for (int c = 0; c < 7; ++c) {
         m_modbusTable->horizontalHeaderItem(c)->setToolTip(tips.at(c));
     }
-    for (int r = 0; r < 4; ++r) {
+    for (int r = 0; r < kRegisterRowCount; ++r) {
         const RegisterRow &rr = kRegisterRows[r];
         const QString cells[6] = {regText(rr.signal), regText(rr.reg), QString::fromUtf8(rr.addr),
                                   regText(rr.type),   regText(rr.fc),  regText(rr.access)};
@@ -1048,7 +1172,7 @@ void LoopWindow::buildModbusPanel(QWidget *parent)
         "QTableWidget::item { color: #1d2227; }"
         "QHeaderView::section { background: #e3eaf0; color: #24425e; padding: 2px 6px; border: none;"
         " border-right: 1px solid #c4d0da; border-bottom: 1px solid #c4d0da; font: bold 11px 'Segoe UI'; }"));
-    m_modbusTable->setFixedHeight(m_modbusTable->horizontalHeader()->sizeHint().height() + 4 * 20 + 4);
+    m_modbusTable->setFixedHeight(m_modbusTable->horizontalHeader()->sizeHint().height() + kRegisterRowCount * 20 + 4);
     lay->addWidget(m_modbusTable);
 
     m_modbusNote = new QLabel(regText(kModbusNote), m_modbusPanel);
@@ -1067,7 +1191,7 @@ void LoopWindow::showModbusHelp()
                     .arg(m_modbusTable->horizontalHeaderItem(c)->text().toHtmlEscaped());
     }
     html += QStringLiteral("</tr>");
-    for (int r = 0; r < 4; ++r) {
+    for (int r = 0; r < kRegisterRowCount; ++r) {
         html += QStringLiteral("<tr>");
         for (int c = 0; c < 6; ++c) {
             html += QStringLiteral("<td>%1</td>").arg(m_modbusTable->item(r, c)->text().toHtmlEscaped());
@@ -1102,6 +1226,19 @@ void LoopWindow::syncControls()
             m_pumpSlider->setValue(static_cast<int>(std::lround(p.pumpSpeedPct)));
         }
     }
+    const bool pumpOutlet = p.outletMode == OutletMode::Pump;
+    {
+        const QSignalBlocker b(m_outletFlowSlider);
+        if (!m_outletFlowSlider->isSliderDown()) {
+            m_outletFlowSlider->setValue(static_cast<int>(std::lround(p.outletPumpLpm)));
+        }
+    }
+    m_outletFlowValue->setText(QStringLiteral("%1").arg(m_outletFlowSlider->value()));
+    m_outletLabel->setText(pumpOutlet ? tr("Outlet pump flow (L/min)") : QStringLiteral("HV-102"));
+    m_hvSlider->setVisible(!pumpOutlet);
+    m_hvValue->setVisible(!pumpOutlet);
+    m_outletFlowSlider->setVisible(pumpOutlet);
+    m_outletFlowValue->setVisible(pumpOutlet);
     m_hvValue->setText(QStringLiteral("%1 %").arg(m_hvSlider->value()));
     m_pumpValue->setText(QStringLiteral("%1 %").arg(m_pumpSlider->value()));
     {
@@ -1146,9 +1283,13 @@ void LoopWindow::refresh()
         m_modbusTable->item(2, 6)->setText(pct1(st.outPct) + QStringLiteral(" %"));
         m_modbusTable->item(3, 6)->setText(m_controller->model().isAuto() ? tr("0 = Auto")
                                                                            : tr("1 = Manual"));
-        m_modbusTable->item(2, 5)->setText(m_controller->model().isAuto()
-                                               ? tr("Read only (AUTO)")
-                                               : regText(kRegisterRows[2].access));
+        m_modbusTable->item(4, 6)->setText(m_controller->model().isRelay() ? tr("1 = Relay on")
+                                                                           : tr("0 = Off"));
+        m_modbusTable->item(5, 6)->setText(pct1(m_controller->model().relay().dPct) + QStringLiteral(" %"));
+        m_modbusTable->item(6, 6)->setText(pct1(m_controller->model().relay().hPct) + QStringLiteral(" %"));
+        m_modbusTable->item(2, 5)->setText(m_controller->model().isAuto()    ? tr("Read only (AUTO)")
+                                           : m_controller->model().isRelay() ? tr("Read only (RELAY)")
+                                                                             : regText(kRegisterRows[2].access));
     }
     if (!m_serverStatus.isEmpty()) {
         QString msg = m_serverStatus;

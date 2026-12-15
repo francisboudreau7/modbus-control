@@ -124,17 +124,19 @@ Scenario LoopController::currentScenario() const
     s.state = state;
     s.pid = m_model.pid();
     s.autoMode = st.autoMode;
+    s.relayMode = st.relayMode;
+    s.relay = m_model.relay();
     return s;
 }
 
 void LoopController::loadScenario(const Scenario &scenario)
 {
     // Entering Auto: close OUT to clients first (see setAuto), then drop what they had recorded.
-    if (scenario.autoMode)
+    if (scenario.autoMode || scenario.relayMode)
         m_server.setOutWritable(false);
     m_server.takeWrites(); // a client write not yet applied must not override the scenario
     applyScenario(m_model, scenario);
-    m_server.setOutWritable(!m_model.isAuto());
+    updateOutWritable();
     setSpeedFactor(scenario.speedFactor);
     publish();
     emit stateChanged();
@@ -143,7 +145,13 @@ void LoopController::loadScenario(const Scenario &scenario)
 void LoopController::resetState()
 {
     m_server.takeWrites(); // a client write not yet applied must not override the reset
-    m_model.reset(m_model.params(), 50.0); // keeps the PID settings, back to Manual
+    double out = 50.0;
+    if (m_model.params().outletMode == OutletMode::Pump) {
+        const double balance = LoopModel::balancingOutPct(m_model.params());
+        if (!std::isnan(balance))
+            out = std::clamp(balance, 0.0, 100.0);
+    }
+    m_model.reset(m_model.params(), out); // keeps the PID and relay settings, back to Manual
     m_server.setOutWritable(true);
     publish();
     emit stateChanged();
@@ -178,10 +186,23 @@ void LoopController::applyClientWrites()
     if (w.spWritten) {
         m_model.setSp(w.sp);
     }
+    // Relay settings first (a relay switch-on in the same batch then uses them).
+    if (w.relayDWritten || w.relayHWritten) {
+        RelaySettings r = m_model.relay();
+        if (w.relayDWritten)
+            r.dPct = static_cast<double>(w.relayD);
+        if (w.relayHWritten)
+            r.hPct = static_cast<double>(w.relayH);
+        m_model.setRelay(r);
+    }
     // Coil 0 = Manual: the same switch as the faceplate's A/M button (bumpless, OUT writable flag
     // and publishing included).
     if (w.modeWritten && w.manual == m_model.isAuto()) {
         setAuto(!w.manual);
+    }
+    // Coil 1 = relay test on/off.
+    if (w.relayWritten && w.relayOn != m_model.isRelay()) {
+        setRelayOn(w.relayOn);
     }
 }
 
@@ -190,6 +211,13 @@ void LoopController::publish()
     const LoopState &st = m_model.state();
     m_server.publish(static_cast<float>(st.pvPct), static_cast<float>(st.spPct), static_cast<float>(st.outPct));
     m_server.publishManual(!m_model.isAuto());
+    m_server.publishRelay(m_model.isRelay(), static_cast<float>(m_model.relay().dPct),
+                          static_cast<float>(m_model.relay().hPct));
+}
+
+void LoopController::updateOutWritable()
+{
+    m_server.setOutWritable(!m_model.isAuto() && !m_model.isRelay());
 }
 
 void LoopController::setAuto(bool on)
@@ -204,8 +232,37 @@ void LoopController::setAuto(bool on)
     applyClientWrites(); // a pending client write is applied (or refused) in the old mode
     m_model.setAuto(on);
     if (!on)
-        m_server.setOutWritable(true);
+        updateOutWritable();
     publish();
+    emit stateChanged();
+}
+
+void LoopController::setRelayOn(bool on)
+{
+    // Same ordering as setAuto: close OUT first when entering, reopen after when leaving.
+    if (on)
+        m_server.setOutWritable(false);
+    applyClientWrites();
+    m_model.setRelayOn(on);
+    if (!on)
+        updateOutWritable();
+    publish();
+    emit stateChanged();
+}
+
+void LoopController::setRelay(const RelaySettings &relay)
+{
+    m_model.setRelay(relay);
+    publish();
+    emit stateChanged();
+}
+
+void LoopController::setOutlet(OutletMode mode, double pumpLpm)
+{
+    LoopParams p = m_model.params();
+    p.outletMode = mode;
+    p.outletPumpLpm = pumpLpm;
+    m_model.setParams(p);
     emit stateChanged();
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHash>
+#include <QList>
 #include <QMainWindow>
 
 #include <functional>
@@ -25,6 +26,7 @@ namespace mbloop {
 class Faceplate;
 class LoopController;
 struct PidSettings;
+struct RelaySettings;
 class SchematicView;
 
 /// The ISA schematic of level loop 101 (QGraphicsScene, scales with the view; ISA-5.1-style
@@ -36,7 +38,11 @@ class SchematicView;
 ///   and "FC" under it; label "FCV-101" ["FCV-101"];
 /// - TK-101: tall cylinder, water drawn from the bottom to the true level (animated), level
 ///   graduations 0/25/50/75/100 %, the overflow pipe leaving at 99 % ["TK-101"];
-/// - HV-102 at the bottom outlet of TK-101: hand valve (two triangles, T handle) ["HV-102"];
+/// - HV-102 at the bottom outlet of TK-101: hand valve (two triangles, T handle) ["HV-102"] and
+///   its labels "hv-title" ("HV-102") and "hv-value"; with the Pump outlet (LoopParams::outletMode)
+///   P-102 is drawn instead: a pump circle with an inner triangle pointing down ["P-102"], labels
+///   "p102-title" ("P-102") and "p102-value" ("150 L/min"); the items of the other device are
+///   hidden (labelText() of a hidden label is empty);
 /// - overflow line TK-101 -> TK-102 drawn in the "active" colour while LoopState::overflowing
 ///   ["overflow"];
 /// - process lines solid 2 px with flow arrows; instrument signal lines dashed (electric signal,
@@ -73,6 +79,8 @@ private:
     QGraphicsRectItem *m_water101 = nullptr;
     QGraphicsPathItem *m_overflow = nullptr;
     QGraphicsItem *m_processGroup = nullptr;
+    QList<QGraphicsItem *> m_hvItems;   ///< HV-102 symbol (hidden with the Pump outlet)
+    QList<QGraphicsItem *> m_p102Items; ///< P-102 symbol (shown with the Pump outlet only)
 };
 
 /// LIC-101 faceplate, like a panel controller in manual: title "LIC-101", "MAN" mode label, a
@@ -84,6 +92,11 @@ private:
 /// switches LoopController::setAuto; in Auto the OUT buttons and "outEdit" are disabled (SP stays
 /// editable). A "Tuning" section: "kpEdit", "tiEdit" (s), "tdEdit" (s) (QLineEdit, Enter applies,
 /// clamped to PidSettings ranges) and "actionCombo" ("Reverse", "Direct") -> setPid.
+/// Relay test: a "Relay test" toggle button ("relayButton", checked while LIC-101 is in Relay;
+/// toggling calls LoopController::setRelayOn) and "relayDEdit" (d, 0..50 %) / "relayHEdit" (h,
+/// 0..10 %) (QLineEdit, Enter applies, clamped) in the same style as the tuning fields. In Relay
+/// the mode button reads "RELAY" (blue; clicking it returns to Manual) and, as in Auto, the OUT
+/// buttons and "outEdit" are disabled.
 class Faceplate : public QWidget
 {
     Q_OBJECT
@@ -98,7 +111,8 @@ private:
     bool eventFilter(QObject *watched, QEvent *event) override;
     void changeOut(double delta);
     void applyEdit(bool isOut);
-    void applyMode(bool isAuto);
+    void applyMode(bool isAuto, bool isRelay = false);
+    void applyRelay(QLineEdit *edit, double RelaySettings::*member, double max);
     void applyTuning(QLineEdit *edit, double PidSettings::*member, double max);
     void applyAction(int index);
     LoopController *m_controller = nullptr;
@@ -117,11 +131,15 @@ private:
     QLineEdit *m_tiEdit = nullptr;
     QLineEdit *m_tdEdit = nullptr;
     QComboBox *m_actionCombo = nullptr;
+    QPushButton *m_relayButton = nullptr;
+    QLineEdit *m_relayDEdit = nullptr;
+    QLineEdit *m_relayHEdit = nullptr;
     Qt::KeyboardModifiers m_lastModifiers;
 };
 
 /// Main window "Modbus Loop Simulator — Level loop 101": centre SchematicView, right Faceplate,
-/// bottom bar: "HV-102" slider ("hvSlider", 0..100 %), "P-101 speed" slider ("pumpSlider"),
+/// bottom bar: "HV-102" slider ("hvSlider", 0..100 %; with the Pump outlet it is replaced by an
+/// "Outlet pump flow (L/min)" slider "outletFlowSlider", 0..300, with its value label), "P-101 speed" slider ("pumpSlider"),
 /// "Speed" combo ("speedCombo": ×1 ×2 ×5), "Pause"/"Run" toggle ("pauseButton"), simulation
 /// time label "t = 123.4 s", "Show process data" check box ("processDataCheck"). Status bar:
 /// "Modbus server on 127.0.0.1:1601, 1 client" (or the start error). File menu: "Open
@@ -134,7 +152,9 @@ private:
 /// "Server not running: <error>" in red); "modbusTable" (QTableWidget, read-only, 3 rows PV / SP /
 /// OUT, columns Signal, Register (1-based), Address (0-based), Type, Function codes, Access, Value;
 /// the OUT Access cell reads "Read only (AUTO)" in Auto; Value = live PV/SP/OUT, 1 decimal);
-/// "modbusNote" (word-wrapped hint). Help > "Modbus registers..." ("modbusHelpAction") shows the
+/// "modbusNote" (word-wrapped hint). Rows 4-6 (relay test): coil 2 (CO 1), holding registers 5-6
+/// (HR 4) d and 7-8 (HR 6) h, so the table has 7 rows. The OUT Access cell reads "Read only
+/// (RELAY)" in Relay. Help > "Modbus registers..." ("modbusHelpAction") shows the
 /// same table in a message box.
 class LoopWindow : public QMainWindow
 {
@@ -160,6 +180,9 @@ private:
     void saveScenario();
     LoopController *m_controller = nullptr;
     QSlider *m_hvSlider = nullptr;
+    QLabel *m_outletLabel = nullptr;
+    QSlider *m_outletFlowSlider = nullptr;
+    QLabel *m_outletFlowValue = nullptr;
     QSlider *m_pumpSlider = nullptr;
     QLabel *m_hvValue = nullptr;
     QLabel *m_pumpValue = nullptr;

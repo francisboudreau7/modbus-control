@@ -47,14 +47,24 @@ public:
     /// tick, so it behaves exactly like the faceplate's A/M button.
     void setAuto(bool on);
     void setPid(const PidSettings &pid);
+    /// LIC-101 relay test: setRelayOn(true) takes bias = OUT (also from Auto), setRelayOn(false)
+    /// returns to Manual with OUT = bias (LoopModel::setRelayOn); setAuto(true) ends the relay.
+    /// OUT is closed to Modbus clients while Auto or Relay (setOutWritable). The state (coil 1)
+    /// and the d / h settings (holding registers 4-7) are published to the server; a client write
+    /// of coil 1 calls setRelayOn() on the next tick, d / h writes call setRelay().
+    void setRelayOn(bool on);
+    void setRelay(const RelaySettings &relay);
+    /// Outlet device: Valve (HV-102) or Pump (P-102), and the pump flow in L/min.
+    void setOutlet(OutletMode mode, double pumpLpm);
 
     /// Scenario of the current settings and state (state always present).
     Scenario currentScenario() const;
     /// applyScenario + speed factor; emits stateChanged(). Client writes not yet applied are
     /// discarded, so the scenario's SP/OUT win.
     void loadScenario(const Scenario &scenario);
-    /// Back to the initial state with the current settings (OUT = SP = 50 %). Client writes not
-    /// yet applied are discarded.
+    /// Back to the initial state with the current settings (OUT = SP = 50 %; with a Pump outlet
+    /// OUT = SP = the balancing OUT, clamped, so the level holds at 50 %). Client writes not yet
+    /// applied are discarded.
     void resetState();
 
     /// Test seam: advances by `wallSeconds` of wall time as one tick would (ignores the timer).
@@ -70,6 +80,7 @@ private:
     void tick();
     void applyClientWrites(); ///< Modbus writes -> model
     void publish();           ///< model -> Modbus registers
+    void updateOutWritable(); ///< OUT is writable by clients in Manual only (not Auto, not Relay)
     LoopModel m_model;
     LoopServer m_server;
     QTimer *m_timer = nullptr;
