@@ -435,6 +435,8 @@ bool readAnalysisV140(const QJsonObject &obj, AnalysisSettings &out, QString *er
             out.mode = AnalysisMode::OpenLoop;
         } else if (mode == QStringLiteral("closed")) {
             out.mode = AnalysisMode::ClosedLoop;
+        } else if (mode == QStringLiteral("ultimate")) {
+            out.mode = AnalysisMode::Ultimate;
         } else {
             setError(error, QCoreApplication::translate("mb::ProjectIO", "\"analysis.mode\" has unknown value \"%1\" (expected \"open\" or \"closed\")")
                                 .arg(mode));
@@ -513,6 +515,7 @@ bool readAnalysisV140(const QJsonObject &obj, AnalysisSettings &out, QString *er
         if (present) {
             const QString mp = QStringLiteral("analysis.closedLoop.model.");
             if (!readBool(model, QStringLiteral("set"), mp, c.modelSet, error)
+                || !readBool(model, QStringLiteral("integrating"), mp, c.modelIntegrating, error)
                 || !readFiniteNumber(model, QStringLiteral("k"), mp, c.modelK, error)
                 || !readString(model, QStringLiteral("source"), mp, c.modelSource, error)) {
                 return false;
@@ -621,6 +624,213 @@ bool readAnalysisV140(const QJsonObject &obj, AnalysisSettings &out, QString *er
     }
 
     return readBool(obj, QStringLiteral("tangentT632"), prefix, out.tangentT632, error);
+}
+
+QString processTypeName(ProcessType type)
+{
+    return type == ProcessType::Integrating ? QStringLiteral("integrating") : QStringLiteral("self-regulating");
+}
+
+bool parseProcessType(const QString &text, const QString &name, ProcessType &out, QString *error)
+{
+    if (text == QStringLiteral("self-regulating")) {
+        out = ProcessType::SelfRegulating;
+    } else if (text == QStringLiteral("integrating")) {
+        out = ProcessType::Integrating;
+    } else {
+        setError(error, QCoreApplication::translate("mb::ProjectIO", "\"%1\" has unknown value \"%2\" (expected \"self-regulating\" or \"integrating\")")
+                            .arg(name, text));
+        return false;
+    }
+    return true;
+}
+
+bool parseMethodName(const QString &text, ModelMethod &out)
+{
+    if (text == QStringLiteral("0-63.2")) {
+        out = ModelMethod::ZeroTo632;
+    } else if (text == QStringLiteral("smith")) {
+        out = ModelMethod::Smith;
+    } else if (text == QStringLiteral("sundaresan")) {
+        out = ModelMethod::Sundaresan;
+    } else if (text == QStringLiteral("tangent")) {
+        out = ModelMethod::Tangent;
+    } else if (text == QStringLiteral("custom")) {
+        out = ModelMethod::Custom;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+QString ultimateRuleName(UltimateRule rule)
+{
+    switch (rule) {
+    case UltimateRule::ZieglerNichols:
+        break;
+    case UltimateRule::TyreusLuyben:
+        return QStringLiteral("tyreus-luyben");
+    case UltimateRule::SomeOvershoot:
+        return QStringLiteral("some-overshoot");
+    case UltimateRule::NoOvershoot:
+        return QStringLiteral("no-overshoot");
+    }
+    return QStringLiteral("zn");
+}
+
+// One entry of "analysis.kept".
+bool readKeptResult(const QJsonValue &value, int index, KeptResult &k, QString *error)
+{
+    const QString name = QStringLiteral("analysis.kept[%1]").arg(index);
+    if (!value.isObject()) {
+        setError(error, QCoreApplication::translate("mb::ProjectIO", "\"%1\" must be an object").arg(name));
+        return false;
+    }
+    const QJsonObject obj = value.toObject();
+    const QString prefix = name + QLatin1Char('.');
+
+    QString text;
+    if (!readString(obj, QStringLiteral("label"), prefix, k.label, error)
+        || !readString(obj, QStringLiteral("processType"), prefix, text, error)) {
+        return false;
+    }
+    if (obj.contains(QStringLiteral("processType"))
+        && !parseProcessType(text, prefix + QStringLiteral("processType"), k.processType, error)) {
+        return false;
+    }
+    text.clear();
+    if (!readString(obj, QStringLiteral("method"), prefix, text, error))
+        return false;
+    if (obj.contains(QStringLiteral("method")) && !parseMethodName(text, k.method)) {
+        setError(error, QCoreApplication::translate("mb::ProjectIO", "\"%1method\" has unknown value \"%2\" (expected \"0-63.2\", \"smith\", \"sundaresan\", \"tangent\" or \"custom\")")
+                            .arg(prefix, text));
+        return false;
+    }
+    if (!readFiniteNumber(obj, QStringLiteral("c1"), prefix, k.c1, error)
+        || !readFiniteNumber(obj, QStringLiteral("c2"), prefix, k.c2, error)
+        || !readFiniteNumber(obj, QStringLiteral("pvAtStart"), prefix, k.pvAtStart, error)
+        || !readFiniteNumber(obj, QStringLiteral("deltaCo"), prefix, k.deltaCo, error)
+        || !readFiniteNumber(obj, QStringLiteral("deltaPv"), prefix, k.deltaPv, error)
+        || !readFiniteNumber(obj, QStringLiteral("gain"), prefix, k.gain, error)
+        || !readFiniteNumber(obj, QStringLiteral("l"), prefix, k.deadTimeS, error)
+        || !readFiniteNumber(obj, QStringLiteral("t"), prefix, k.timeConstantS, error)) {
+        return false;
+    }
+    if (k.deltaCo == 0.0) {
+        setError(error, QCoreApplication::translate("mb::ProjectIO", "\"%1deltaCo\" must be a nonzero number").arg(prefix));
+        return false;
+    }
+    if (k.gain == 0.0) {
+        setError(error, QCoreApplication::translate("mb::ProjectIO", "\"%1gain\" must be a nonzero number").arg(prefix));
+        return false;
+    }
+    if (k.timeConstantS < 0.0) {
+        setError(error, QCoreApplication::translate("mb::ProjectIO", "\"%1t\" must be a finite number, 0 or more").arg(prefix));
+        return false;
+    }
+    if (!readOptionalNumber(obj, QStringLiteral("fit"), prefix, k.fitPercent, error))
+        return false;
+    if (k.fitPercent && *k.fitPercent < 0.0) {
+        setError(error, QCoreApplication::translate("mb::ProjectIO", "\"%1fit\" must be a finite number, 0 or more, or null").arg(prefix));
+        return false;
+    }
+    return true;
+}
+
+// The v1.4.1 "analysis" keys (all optional): processType, ultimate, kept.
+bool readAnalysisV141(const QJsonObject &obj, AnalysisSettings &out, QString *error)
+{
+    const QString prefix = QStringLiteral("analysis.");
+
+    QString text;
+    if (!readString(obj, QStringLiteral("processType"), prefix, text, error))
+        return false;
+    if (obj.contains(QStringLiteral("processType"))
+        && !parseProcessType(text, QStringLiteral("analysis.processType"), out.processType, error)) {
+        return false;
+    }
+
+    QJsonObject ultimate;
+    bool present = false;
+    if (!readSubObject(obj, QStringLiteral("ultimate"), QStringLiteral("analysis.ultimate"), ultimate, present, error))
+        return false;
+    if (present) {
+        const QString up = QStringLiteral("analysis.ultimate.");
+        UltimateSettings &u = out.ultimate;
+        text.clear();
+        if (!readString(ultimate, QStringLiteral("test"), up, text, error))
+            return false;
+        if (ultimate.contains(QStringLiteral("test"))) {
+            if (text == QStringLiteral("sustained")) {
+                u.test = UltimateTest::SustainedOscillation;
+            } else if (text == QStringLiteral("relay")) {
+                u.test = UltimateTest::Relay;
+            } else {
+                setError(error, QCoreApplication::translate("mb::ProjectIO", "\"analysis.ultimate.test\" has unknown value \"%1\" (expected \"sustained\" or \"relay\")")
+                                    .arg(text));
+                return false;
+            }
+        }
+        if (!readFiniteNumber(ultimate, QStringLiteral("ku"), up, u.kuTyped, error))
+            return false;
+        if (!(u.kuTyped > 0.0)) {
+            setError(error, QCoreApplication::translate("mb::ProjectIO", "\"analysis.ultimate.ku\" must be a finite number above 0"));
+            return false;
+        }
+        if (!readFiniteNumber(ultimate, QStringLiteral("relayD"), up, u.relayAmplitude, error))
+            return false;
+        if (u.relayAmplitude < 0.0) {
+            setError(error, QCoreApplication::translate("mb::ProjectIO", "\"analysis.ultimate.relayD\" must be a finite number, 0 or more"));
+            return false;
+        }
+        if (!readFiniteNumber(ultimate, QStringLiteral("relayH"), up, u.relayHysteresis, error))
+            return false;
+        if (u.relayHysteresis < 0.0) {
+            setError(error, QCoreApplication::translate("mb::ProjectIO", "\"analysis.ultimate.relayH\" must be a finite number, 0 or more"));
+            return false;
+        }
+        text.clear();
+        if (!readString(ultimate, QStringLiteral("rule"), up, text, error))
+            return false;
+        if (ultimate.contains(QStringLiteral("rule"))) {
+            if (text == QStringLiteral("zn")) {
+                u.rule = UltimateRule::ZieglerNichols;
+            } else if (text == QStringLiteral("tyreus-luyben")) {
+                u.rule = UltimateRule::TyreusLuyben;
+            } else if (text == QStringLiteral("some-overshoot")) {
+                u.rule = UltimateRule::SomeOvershoot;
+            } else if (text == QStringLiteral("no-overshoot")) {
+                u.rule = UltimateRule::NoOvershoot;
+            } else {
+                setError(error, QCoreApplication::translate("mb::ProjectIO", "\"analysis.ultimate.rule\" has unknown value \"%1\" (expected \"zn\", \"tyreus-luyben\", \"some-overshoot\" or \"no-overshoot\")")
+                                    .arg(text));
+                return false;
+            }
+        }
+    }
+
+    const QJsonValue kept = obj.value(QStringLiteral("kept"));
+    if (!kept.isUndefined()) {
+        if (!kept.isArray()) {
+            setError(error, QCoreApplication::translate("mb::ProjectIO", "\"analysis.kept\" must be an array of results"));
+            return false;
+        }
+        const QJsonArray array = kept.toArray();
+        if (array.size() > kMaxKeptResults) {
+            setError(error, QCoreApplication::translate("mb::ProjectIO", "\"analysis.kept\" has more than %1 entries")
+                                .arg(kMaxKeptResults));
+            return false;
+        }
+        QList<KeptResult> list;
+        for (int i = 0; i < array.size(); ++i) {
+            KeptResult k;
+            if (!readKeptResult(array.at(i), i, k, error))
+                return false;
+            list.append(k);
+        }
+        out.keptResults = list;
+    }
+    return true;
 }
 
 // Optional "analysis" object. Every key is optional; a missing key keeps the default in `out`.
@@ -876,7 +1086,7 @@ bool readAnalysis(const QJsonObject &root, const QList<Tag> &tags, AnalysisSetti
             return false;
         }
     }
-    return readAnalysisV140(obj, out, error);
+    return readAnalysisV140(obj, out, error) && readAnalysisV141(obj, out, error);
 }
 
 // Optional top-level "hiddenColumns": an array of strings. Missing = compact preset. Duplicates
@@ -1056,6 +1266,7 @@ QByteArray projectToJson(const Project &project)
          }},
         {QStringLiteral("model"), QJsonObject{
              {QStringLiteral("set"), a.closedLoop.modelSet},
+             {QStringLiteral("integrating"), a.closedLoop.modelIntegrating},
              {QStringLiteral("k"), a.closedLoop.modelK},
              {QStringLiteral("l"), a.closedLoop.modelLS},
              {QStringLiteral("t"), a.closedLoop.modelTS},
@@ -1071,8 +1282,39 @@ QByteArray projectToJson(const Project &project)
                                          ? QStringLiteral("repeats")
                                          : QStringLiteral("time")},
     };
+    const QJsonObject ultimate{
+        {QStringLiteral("test"), a.ultimate.test == UltimateTest::Relay ? QStringLiteral("relay")
+                                                                        : QStringLiteral("sustained")},
+        {QStringLiteral("ku"), a.ultimate.kuTyped},
+        {QStringLiteral("relayD"), a.ultimate.relayAmplitude},
+        {QStringLiteral("relayH"), a.ultimate.relayHysteresis},
+        {QStringLiteral("rule"), ultimateRuleName(a.ultimate.rule)},
+    };
+    QJsonArray kept;
+    for (const KeptResult &k : a.keptResults) {
+        kept.append(QJsonObject{
+            {QStringLiteral("label"), k.label},
+            {QStringLiteral("processType"), processTypeName(k.processType)},
+            {QStringLiteral("method"), methodName(k.method)},
+            {QStringLiteral("c1"), k.c1},
+            {QStringLiteral("c2"), k.c2},
+            {QStringLiteral("pvAtStart"), k.pvAtStart},
+            {QStringLiteral("deltaCo"), k.deltaCo},
+            {QStringLiteral("deltaPv"), k.deltaPv},
+            {QStringLiteral("gain"), k.gain},
+            {QStringLiteral("l"), k.deadTimeS},
+            {QStringLiteral("t"), k.timeConstantS},
+            {QStringLiteral("fit"), k.fitPercent ? QJsonValue(*k.fitPercent) : QJsonValue(QJsonValue::Null)},
+        });
+    }
+    const QString modeName = a.mode == AnalysisMode::ClosedLoop ? QStringLiteral("closed")
+                             : a.mode == AnalysisMode::Ultimate ? QStringLiteral("ultimate")
+                                                                : QStringLiteral("open");
     const QJsonObject analysis{
-        {QStringLiteral("mode"), a.mode == AnalysisMode::ClosedLoop ? QStringLiteral("closed") : QStringLiteral("open")},
+        {QStringLiteral("mode"), modeName},
+        {QStringLiteral("processType"), processTypeName(a.processType)},
+        {QStringLiteral("ultimate"), ultimate},
+        {QStringLiteral("kept"), kept},
         {QStringLiteral("spTag"), static_cast<qint64>(a.spTagId)},
         {QStringLiteral("closedLoop"), closedLoop},
         {QStringLiteral("controller"), controller},

@@ -12,8 +12,8 @@ ClosedLoopSeries simulateClosedLoop(const SimulationSetup &setup)
     const double ti = setup.pid.ti.value_or(0.0);
     const double td = setup.pid.td.value_or(0.0);
     const double dt = setup.dtS;
-    const bool valid = m.t > 0.0 && m.l >= 0.0 && dt > 0.0 && setup.durationS > 0.0 && dt <= setup.durationS
-                       && ti >= 0.0 && td >= 0.0 && setup.coMin < setup.coMax && std::isfinite(m.t)
+    const bool valid = (m.integrating || m.t > 0.0) && m.l >= 0.0 && dt > 0.0 && setup.durationS > 0.0 && dt <= setup.durationS
+                       && ti >= 0.0 && td >= 0.0 && setup.coMin < setup.coMax && (m.integrating || std::isfinite(m.t))
                        && std::isfinite(m.l) && std::isfinite(m.k) && std::isfinite(setup.durationS)
                        && std::isfinite(dt) && std::isfinite(setup.pid.kp);
     if (!valid)
@@ -21,7 +21,7 @@ ClosedLoopSeries simulateClosedLoop(const SimulationSetup &setup)
 
     const int n = static_cast<int>(std::llround(setup.durationS / dt)) + 1;
     const int delaySteps = static_cast<int>(std::llround(m.l / dt));
-    const double alpha = 1.0 - std::exp(-dt / m.t);
+    const double alpha = m.integrating ? 0.0 : 1.0 - std::exp(-dt / m.t);
     const double kp = setup.pid.kp;
     const bool setpoint = setup.test == ClosedLoopTest::SetpointStep;
     const double spAfter = setpoint ? setup.pv0 + setup.spStep : setup.pv0;
@@ -68,7 +68,10 @@ ClosedLoopSeries simulateClosedLoop(const SimulationSetup &setup)
 
         const int j = i - delaySteps;
         const double uDelayed = j >= 1 ? out.co[j] : setup.co0;
-        dev += (m.k * (uDelayed + load - setup.co0) - dev) * alpha;
+        if (m.integrating)
+            dev += m.k * (uDelayed + load - setup.co0) * dt;
+        else
+            dev += (m.k * (uDelayed + load - setup.co0) - dev) * alpha;
 
         out.t.append(i * dt);
         out.pv.append(setup.pv0 + dev);

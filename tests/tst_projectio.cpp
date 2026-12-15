@@ -185,6 +185,10 @@ private slots:
     void v140Rejected_data();
     void v140Rejected();
     void v140ExamplesLoad();
+    void v141RoundTrip();
+    void v141DefaultsWhenMissing();
+    void v141Rejected_data();
+    void v141Rejected();
 };
 
 void TstProjectIO::roundTrip()
@@ -2183,6 +2187,184 @@ void TstProjectIO::v140ExamplesLoad()
         const auto again = projectFromJson(projectToJson(*project));
         QVERIFY(again.has_value() && again->analysis == project->analysis);
     }
+}
+
+void TstProjectIO::v141RoundTrip()
+{
+    Project p;
+    AnalysisSettings &a = p.analysis;
+    a.mode = AnalysisMode::Ultimate;
+    a.processType = ProcessType::Integrating;
+    a.closedLoop.modelIntegrating = true;
+    a.ultimate.test = UltimateTest::Relay;
+    a.ultimate.kuTyped = 3.75;
+    a.ultimate.relayAmplitude = 5.5;
+    a.ultimate.relayHysteresis = 0.25;
+    a.ultimate.rule = UltimateRule::TyreusLuyben;
+    KeptResult k1;
+    k1.label = QStringLiteral("Step 1 °C");
+    k1.processType = ProcessType::SelfRegulating;
+    k1.method = ModelMethod::Sundaresan;
+    k1.c1 = 9.5;
+    k1.c2 = 80.25;
+    k1.pvAtStart = 21.5;
+    k1.deltaCo = 10.0;
+    k1.deltaPv = 8.5;
+    k1.gain = 0.85;
+    k1.deadTimeS = 1.5;
+    k1.timeConstantS = 12.25;
+    k1.fitPercent = 1.75;
+    KeptResult k2;
+    k2.label = QStringLiteral("Step 2");
+    k2.processType = ProcessType::Integrating;
+    k2.method = ModelMethod::Tangent;
+    k2.c1 = 100.0;
+    k2.c2 = 200.0;
+    k2.pvAtStart = 30.0;
+    k2.deltaCo = -4.0;
+    k2.deltaPv = 0.0;
+    k2.gain = -0.02;
+    k2.deadTimeS = 2.0;
+    k2.timeConstantS = 0.0;
+    a.keptResults = {k1, k2};
+
+    QString error;
+    auto loaded = projectFromJson(projectToJson(p), &error);
+    QVERIFY2(loaded.has_value(), qPrintable(error));
+    QVERIFY(loaded->analysis == a);
+    QVERIFY(loaded->analysis.mode == AnalysisMode::Ultimate);
+    QVERIFY(loaded->analysis.keptResults.size() == 2);
+    QVERIFY(!loaded->analysis.keptResults[1].fitPercent.has_value());
+
+    // Each mode and process type round-trips; the enum names are the documented ones.
+    for (const auto mode : {AnalysisMode::OpenLoop, AnalysisMode::ClosedLoop, AnalysisMode::Ultimate}) {
+        p.analysis.mode = mode;
+        loaded = projectFromJson(projectToJson(p), &error);
+        QVERIFY2(loaded.has_value(), qPrintable(error));
+        QVERIFY(loaded->analysis.mode == mode);
+    }
+    for (const auto rule : {UltimateRule::ZieglerNichols, UltimateRule::TyreusLuyben, UltimateRule::SomeOvershoot,
+                            UltimateRule::NoOvershoot}) {
+        p.analysis.ultimate.rule = rule;
+        loaded = projectFromJson(projectToJson(p), &error);
+        QVERIFY2(loaded.has_value(), qPrintable(error));
+        QVERIFY(loaded->analysis.ultimate.rule == rule);
+    }
+    const QJsonObject written = QJsonDocument::fromJson(projectToJson(p)).object().value("analysis").toObject();
+    QCOMPARE(written.value("processType").toString(), QStringLiteral("integrating"));
+    QCOMPARE(written.value("ultimate").toObject().value("test").toString(), QStringLiteral("relay"));
+    QCOMPARE(written.value("ultimate").toObject().value("rule").toString(), QStringLiteral("no-overshoot"));
+    QVERIFY(written.value("kept").toArray().size() == 2);
+    QVERIFY(written.value("kept").toArray().at(1).toObject().value("fit").isNull());
+    QCOMPARE(written.value("kept").toArray().at(0).toObject().value("method").toString(), QStringLiteral("sundaresan"));
+    QCOMPARE(written.value("kept").toArray().at(1).toObject().value("processType").toString(), QStringLiteral("integrating"));
+    QVERIFY(written.value("closedLoop").toObject().value("model").toObject().value("integrating").toBool());
+
+    // Fifty kept results are accepted.
+    p.analysis.keptResults.clear();
+    for (int i = 0; i < kMaxKeptResults; ++i) {
+        KeptResult k = k1;
+        k.label = QStringLiteral("Step %1").arg(i + 1);
+        p.analysis.keptResults.append(k);
+    }
+    loaded = projectFromJson(projectToJson(p), &error);
+    QVERIFY2(loaded.has_value(), qPrintable(error));
+    QCOMPARE(loaded->analysis.keptResults.size(), qsizetype(kMaxKeptResults));
+}
+
+void TstProjectIO::v141DefaultsWhenMissing()
+{
+    const AnalysisSettings defaults;
+    // A v1.4.0 style file: none of the new keys.
+    auto loaded = projectFromJson(json(R"({"format":"modbus-control-project","version":1,"analysis":{"mode":"closed","closedLoop":{"model":{"set":true,"k":2}}}})"));
+    QVERIFY(loaded.has_value());
+    QVERIFY(loaded->analysis.mode == AnalysisMode::ClosedLoop);
+    QVERIFY(loaded->analysis.processType == ProcessType::SelfRegulating);
+    QVERIFY(!loaded->analysis.closedLoop.modelIntegrating);
+    QVERIFY(loaded->analysis.ultimate == defaults.ultimate);
+    QVERIFY(loaded->analysis.keptResults.isEmpty());
+    // Empty containers keep the defaults too.
+    loaded = projectFromJson(json(R"({"format":"modbus-control-project","version":1,"analysis":{"ultimate":{},"kept":[]}})"));
+    QVERIFY(loaded.has_value());
+    QVERIFY(loaded->analysis.ultimate == defaults.ultimate);
+    QVERIFY(loaded->analysis.keptResults.isEmpty());
+    QVERIFY(loaded->analysis.processType == defaults.processType);
+    // A kept entry with only the required keys; the rest keep the defaults.
+    loaded = projectFromJson(json(R"({"format":"modbus-control-project","version":1,"analysis":{"kept":[{"deltaCo":5,"gain":1.5}]}})"));
+    QVERIFY(loaded.has_value());
+    QCOMPARE(loaded->analysis.keptResults.size(), qsizetype(1));
+    const KeptResult &k = loaded->analysis.keptResults.first();
+    QVERIFY(k.processType == ProcessType::SelfRegulating);
+    QVERIFY(k.method == ModelMethod::Smith);
+    QCOMPARE(k.deltaCo, 5.0);
+    QCOMPARE(k.gain, 1.5);
+    QVERIFY(!k.fitPercent.has_value());
+    // The keys are always written.
+    const QJsonObject written = QJsonDocument::fromJson(projectToJson(Project{})).object().value("analysis").toObject();
+    for (const char *key : {"processType", "ultimate", "kept"})
+        QVERIFY2(written.contains(QLatin1String(key)), key);
+    for (const char *key : {"test", "ku", "relayD", "relayH", "rule"})
+        QVERIFY2(written.value("ultimate").toObject().contains(QLatin1String(key)), key);
+    QVERIFY(written.value("closedLoop").toObject().value("model").toObject().contains("integrating"));
+    // The mode "ultimate" is read.
+    loaded = projectFromJson(json(R"({"format":"modbus-control-project","version":1,"analysis":{"mode":"ultimate"}})"));
+    QVERIFY(loaded.has_value());
+    QVERIFY(loaded->analysis.mode == AnalysisMode::Ultimate);
+}
+
+void TstProjectIO::v141Rejected_data()
+{
+    QTest::addColumn<QByteArray>("analysis");
+    QTest::addColumn<QString>("message");
+    auto row = [](const char *name, const char *analysis, const char *message) {
+        QTest::newRow(name) << QByteArray(analysis) << QString::fromUtf8(message);
+    };
+    row("processTypeType", R"({"processType":1})", "\"analysis.processType\" must be a string");
+    row("processTypeUnknown", R"({"processType":"tank"})", "\"analysis.processType\" has unknown value \"tank\" (expected \"self-regulating\" or \"integrating\")");
+    row("modelIntegratingType", R"({"closedLoop":{"model":{"integrating":"yes"}}})", "\"analysis.closedLoop.model.integrating\" must be true or false");
+    row("ultimateType", R"({"ultimate":[]})", "\"analysis.ultimate\" must be an object");
+    row("ultimateTestType", R"({"ultimate":{"test":2}})", "\"analysis.ultimate.test\" must be a string");
+    row("ultimateTestUnknown", R"({"ultimate":{"test":"step"}})", "\"analysis.ultimate.test\" has unknown value \"step\" (expected \"sustained\" or \"relay\")");
+    row("ultimateKuZero", R"({"ultimate":{"ku":0}})", "\"analysis.ultimate.ku\" must be a finite number above 0");
+    row("ultimateKuNegative", R"({"ultimate":{"ku":-2}})", "\"analysis.ultimate.ku\" must be a finite number above 0");
+    row("ultimateKuType", R"({"ultimate":{"ku":"2"}})", "\"analysis.ultimate.ku\" must be a number");
+    row("ultimateRelayDNegative", R"({"ultimate":{"relayD":-1}})", "\"analysis.ultimate.relayD\" must be a finite number, 0 or more");
+    row("ultimateRelayHNegative", R"({"ultimate":{"relayH":-0.1}})", "\"analysis.ultimate.relayH\" must be a finite number, 0 or more");
+    row("ultimateRelayHType", R"({"ultimate":{"relayH":null}})", "\"analysis.ultimate.relayH\" must be a number");
+    row("ultimateRuleUnknown", R"({"ultimate":{"rule":"imc"}})", "\"analysis.ultimate.rule\" has unknown value \"imc\" (expected \"zn\", \"tyreus-luyben\", \"some-overshoot\" or \"no-overshoot\")");
+    row("ultimateRuleType", R"({"ultimate":{"rule":true}})", "\"analysis.ultimate.rule\" must be a string");
+    row("keptType", R"({"kept":{}})", "\"analysis.kept\" must be an array of results");
+    row("keptEntryType", R"({"kept":[{"deltaCo":1,"gain":1},3]})", "\"analysis.kept[1]\" must be an object");
+    row("keptLabelType", R"({"kept":[{"label":5,"deltaCo":1,"gain":1}]})", "\"analysis.kept[0].label\" must be a string");
+    row("keptProcessUnknown", R"({"kept":[{"processType":"x","deltaCo":1,"gain":1}]})", "\"analysis.kept[0].processType\" has unknown value \"x\" (expected \"self-regulating\" or \"integrating\")");
+    row("keptMethodUnknown", R"({"kept":[{"method":"zz","deltaCo":1,"gain":1}]})", "\"analysis.kept[0].method\" has unknown value \"zz\" (expected \"0-63.2\", \"smith\", \"sundaresan\", \"tangent\" or \"custom\")");
+    row("keptC1Type", R"({"kept":[{"c1":"1","deltaCo":1,"gain":1}]})", "\"analysis.kept[0].c1\" must be a number");
+    row("keptPvAtStartType", R"({"kept":[{"pvAtStart":null,"deltaCo":1,"gain":1}]})", "\"analysis.kept[0].pvAtStart\" must be a number");
+    row("keptDeltaCoZero", R"({"kept":[{"deltaCo":0,"gain":1}]})", "\"analysis.kept[0].deltaCo\" must be a nonzero number");
+    row("keptDeltaCoMissing", R"({"kept":[{"gain":1}]})", "\"analysis.kept[0].deltaCo\" must be a nonzero number");
+    row("keptGainZero", R"({"kept":[{"deltaCo":1,"gain":0}]})", "\"analysis.kept[0].gain\" must be a nonzero number");
+    row("keptGainSecond", R"({"kept":[{"deltaCo":1,"gain":1},{"deltaCo":1,"gain":0}]})", "\"analysis.kept[1].gain\" must be a nonzero number");
+    row("keptTNegative", R"({"kept":[{"deltaCo":1,"gain":1,"t":-1}]})", "\"analysis.kept[0].t\" must be a finite number, 0 or more");
+    row("keptFitNegative", R"({"kept":[{"deltaCo":1,"gain":1,"fit":-1}]})", "\"analysis.kept[0].fit\" must be a finite number, 0 or more, or null");
+    row("keptFitType", R"({"kept":[{"deltaCo":1,"gain":1,"fit":"x"}]})", "\"analysis.kept[0].fit\" must be a number");
+}
+
+void TstProjectIO::v141Rejected()
+{
+    QFETCH(QByteArray, analysis);
+    QFETCH(QString, message);
+    const QByteArray text = R"({"format":"modbus-control-project","version":1,"analysis":)" + analysis + "}";
+    QString error;
+    QVERIFY(!projectFromJson(text, &error).has_value());
+    QCOMPARE(error, message);
+
+    // More than kMaxKeptResults entries.
+    QByteArray entries;
+    for (int i = 0; i <= kMaxKeptResults; ++i)
+        entries += (i ? "," : "") + QByteArray(R"({"deltaCo":1,"gain":1})");
+    const QByteArray tooMany = R"({"format":"modbus-control-project","version":1,"analysis":{"kept":[)" + entries + "]}}";
+    QVERIFY(!projectFromJson(tooMany, &error).has_value());
+    QCOMPARE(error, QStringLiteral("\"analysis.kept\" has more than 50 entries"));
 }
 
 QTEST_GUILESS_MAIN(TstProjectIO)

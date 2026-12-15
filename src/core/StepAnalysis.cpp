@@ -197,6 +197,61 @@ std::optional<StepResult::TangentLine> steepestTangent(const Series &s, double d
     return best;
 }
 
+/// Least-squares line of the (NaN-free) series: slope and centroid.
+struct LineFit {
+    double slope = 0.0;
+    double meanT = 0.0;
+    double meanV = 0.0;
+};
+
+/// Needs at least 3 samples with distinct times.
+std::optional<LineFit> fitLine(const Series &s)
+{
+    if (s.t.size() < 3) {
+        return std::nullopt;
+    }
+    const double n = double(s.t.size());
+    double mt = 0.0;
+    double mv = 0.0;
+    for (qsizetype i = 0; i < s.t.size(); ++i) {
+        mt += s.t[i];
+        mv += s.v[i];
+    }
+    mt /= n;
+    mv /= n;
+    double sxy = 0.0;
+    double sxx = 0.0;
+    for (qsizetype i = 0; i < s.t.size(); ++i) {
+        sxy += (s.t[i] - mt) * (s.v[i] - mv);
+        sxx += (s.t[i] - mt) * (s.t[i] - mt);
+    }
+    if (!(sxx > 0.0)) {
+        return std::nullopt;
+    }
+    return LineFit{sxy / sxx, mt, mv};
+}
+
+/// Line fitted to the raw samples of `tag` with time in [from, to].
+std::optional<LineFit> fitRawLine(const Recorder &recorder, TagId tag, double from, double to)
+{
+    return fitLine(dropNaN(extractRows(recorder, tag, from, to)));
+}
+
+/// The steepest tangent of the smoothed rows of [t1, t2] (as analyzeStep() does for the Tangent
+/// method), in the direction of `dir`.
+std::optional<StepResult::TangentLine> steepestOfWindow(const Recorder &recorder, TagId tag,
+                                                        double t1, double t2, double smoothingS,
+                                                        double dir)
+{
+    const Series rows = extractRows(recorder, tag, t1, t2);
+    const Series smooth = dropNaN(rows.t, smoothValues(rows.t, rows.v, smoothingS));
+    double interval = 0.0;
+    if (smooth.t.size() >= 2) {
+        interval = (smooth.t.last() - smooth.t.first()) / double(smooth.t.size() - 1);
+    }
+    return steepestTangent(smooth, dir, std::max(smoothingS, 5.0 * interval));
+}
+
 } // namespace
 
 QList<double> smoothValues(const QList<double> &times, const QList<double> &values, double widthS)
@@ -735,6 +790,16 @@ QList<StepCheck> checkStep(const Recorder &recorder, const StepResult &result,
         && result.timeConstant && *result.timeConstant > 0.0) {
         insertInOrder(StepCheck::DeadTimeFromFirstMove);
     }
+    if (settings.processType == ProcessType::SelfRegulating && out.contains(StepCheck::NotSettled)) {
+        const double span = result.t2 - result.t1;
+        const double dir = result.deltaPv > 0.0 ? 1.0 : -1.0;
+        const auto last = fitRawLine(recorder, result.tagId, result.t2 - 0.1 * span, result.t2);
+        const auto steepest = steepestOfWindow(recorder, result.tagId, result.t1, result.t2,
+                                               settings.smoothingS, dir);
+        if (last && steepest && last->slope * dir >= 0.5 * steepest->slope * dir) {
+            insertInOrder(StepCheck::LooksIntegrating);
+        }
+    }
     if (settings.method == ModelMethod::Tangent && !(settings.smoothingS > 0.0)) {
         const double span = result.t2 - result.t1;
         const auto sd = rawStdDev(recorder, result.tagId, result.t1 - 0.1 * span, result.t1);
@@ -747,40 +812,254 @@ QList<StepCheck> checkStep(const Recorder &recorder, const StepResult &result,
 
 } // namespace mb
 
-// ---- v1.4.1 stubs (contracts; implemented by the integrating-process task) ----
 namespace mb {
 
 QList<KeptCheck> checkKept(const QList<KeptResult> &kept)
 {
-    Q_UNUSED(kept);
-    return {};
+    QList<KeptCheck> out;
+
+    bool varies = false;
+    for (const ProcessType type : {ProcessType::SelfRegulating, ProcessType::Integrating}) {
+        double lo = std::numeric_limits<double>::infinity();
+        double hi = 0.0;
+        int count = 0;
+        for (const KeptResult &k : kept) {
+            if (k.processType != type) {
+                continue;
+            }
+            lo = std::min(lo, std::abs(k.gain));
+            hi = std::max(hi, std::abs(k.gain));
+            ++count;
+        }
+        if (count >= 2 && hi > 1.2 * lo) {
+            varies = true;
+        }
+    }
+    if (varies) {
+        out.append(KeptCheck::GainVaries);
+    }
+
+    double pvMin = std::numeric_limits<double>::infinity();
+    double pvMax = -std::numeric_limits<double>::infinity();
+    for (const KeptResult &k : kept) {
+        pvMin = std::min(pvMin, k.pvAtStart);
+        pvMax = std::max(pvMax, k.pvAtStart);
+    }
+    const double pvSpan = pvMax - pvMin;
+    bool differ = false;
+    for (qsizetype i = 0; i < kept.size() && !differ; ++i) {
+        for (qsizetype j = 0; j < kept.size() && !differ; ++j) {
+            const KeptResult &up = kept[i];
+            const KeptResult &down = kept[j];
+            if (!(up.deltaCo > 0.0) || !(down.deltaCo < 0.0) || up.processType != down.processType) {
+                continue;
+            }
+            const double reference = pvSpan > 0.0 ? pvSpan : std::abs(up.deltaPv);
+            if (std::abs(up.pvAtStart - down.pvAtStart) > 0.1 * reference) {
+                continue;
+            }
+            const double ga = std::abs(up.gain);
+            const double gb = std::abs(down.gain);
+            if (std::abs(ga - gb) > 0.2 * std::max(ga, gb)) {
+                differ = true;
+            }
+        }
+    }
+    if (differ) {
+        out.append(KeptCheck::UpDownDiffer);
+    }
+    return out;
 }
 
 double integratingModelValue(const IntegratingResult &result, double t)
 {
-    Q_UNUSED(result);
-    Q_UNUSED(t);
-    return kNaN;
+    if (!result.valid || !result.deadTime) {
+        return kNaN;
+    }
+    const double before = result.levelAtStep + result.slopeBefore * (t - result.stepTime);
+    const double kvDeltaCo = result.slopeAfter - result.slopeBefore;
+    double rampEnd = t;
+    if (result.pulse) {
+        rampEnd = std::min(t, result.pulseEnd + *result.deadTime);
+    }
+    const double run = rampEnd - result.stepTime - *result.deadTime;
+    return run > 0.0 ? before + kvDeltaCo * run : before;
 }
 
 IntegratingResult analyzeIntegrating(const Recorder &recorder, TagId pvTag, double t1, double t2,
                                      const AnalysisSettings &settings)
 {
-    Q_UNUSED(recorder);
-    Q_UNUSED(settings);
     IntegratingResult r;
     r.tagId = pvTag;
-    r.t1 = std::min(t1, t2);
-    r.t2 = std::max(t1, t2);
-    r.error = QStringLiteral("Not implemented");
+    if (std::isnan(t1) || std::isnan(t2)) {
+        r.error = QCoreApplication::translate("mb::StepAnalysis", "Place both cursors");
+        return r;
+    }
+    if (t1 > t2) {
+        std::swap(t1, t2);
+    }
+    r.t1 = t1;
+    r.t2 = t2;
+    if (std::isnan(valueAtTime(recorder, pvTag, t1))) {
+        r.error = QCoreApplication::translate("mb::StepAnalysis", "No data at C1");
+        return r;
+    }
+
+    // The CO step (and a pulse: the CO comes back).
+    r.stepTime = t1;
+    const bool coUsable = settings.deltaCoTagId != 0 && settings.deltaCoTagId != pvTag
+                          && recorder.tagIds().contains(settings.deltaCoTagId);
+    if (coUsable) {
+        const Series co = dropNaN(extractRows(recorder, settings.deltaCoTagId, t1, t2));
+        qsizetype jump = -1;
+        double best = 0.0;
+        for (qsizetype i = 1; i < co.t.size(); ++i) {
+            const double d = std::abs(co.v[i] - co.v[i - 1]);
+            if (d > best) { // ties: the earliest, so a pulse is read from its first edge
+                best = d;
+                jump = i;
+            }
+        }
+        if (jump > 0) {
+            r.stepTime = co.t[jump];
+            const double before = referenceLevel(recorder, settings.deltaCoTagId, t1, settings.reference,
+                                           settings.referenceWindowS)
+                                .value_or(co.v[jump - 1]);
+            const double first = co.v[jump] - co.v[jump - 1];
+            r.deltaCo = co.v[jump] - before;
+            if (*r.deltaCo == 0.0) {
+                r.deltaCo.reset();
+            }
+            for (qsizetype j = jump + 1; j < co.t.size(); ++j) {
+                const double d = co.v[j] - co.v[j - 1];
+                if (d * first < 0.0 && std::abs(co.v[j] - before) <= 0.2 * std::abs(first)) {
+                    r.pulse = true;
+                    r.pulseEnd = co.t[j];
+                    break;
+                }
+            }
+        }
+    } else if (settings.deltaCoTagId == 0 && settings.manualDeltaCo != 0.0
+               && !std::isnan(settings.manualDeltaCo)) {
+        r.deltaCo = settings.manualDeltaCo;
+    }
+
+    const double end = r.pulse ? r.pulseEnd : t2;
+    if (!(end > r.stepTime)) {
+        r.error = QCoreApplication::translate("mb::StepAnalysis",
+                                              "Not enough data after the step to measure the ramp");
+        return r;
+    }
+
+    // Before line.
+    if (const auto before = fitRawLine(recorder, pvTag, t1, r.stepTime)) {
+        r.slopeBefore = before->slope;
+        r.levelAtStep = before->meanV + before->slope * (r.stepTime - before->meanT);
+    } else {
+        r.slopeBefore = 0.0;
+        r.levelAtStep = valueAtTime(recorder, pvTag, r.stepTime);
+    }
+    if (std::isnan(r.levelAtStep)) {
+        r.error = QCoreApplication::translate("mb::StepAnalysis", "No data at C1");
+        return r;
+    }
+
+    // After line: last 40 % of [stepTime, end].
+    const auto after = fitRawLine(recorder, pvTag, r.stepTime + 0.6 * (end - r.stepTime), end);
+    if (!after) {
+        r.error = QCoreApplication::translate("mb::StepAnalysis",
+                                              "Not enough data after the step to measure the ramp");
+        return r;
+    }
+    r.slopeAfter = after->slope;
+    r.afterTime = after->meanT;
+    r.afterValue = after->meanV;
+    if (std::abs(r.slopeAfter) < 1e-12 && std::abs(r.slopeBefore) < 1e-12) {
+        r.error = QCoreApplication::translate("mb::StepAnalysis", "The PV does not ramp after the step");
+        return r;
+    }
+    r.valid = true;
+
+    const double kvDeltaCo = r.slopeAfter - r.slopeBefore;
+    if (r.deltaCo) {
+        r.kv = kvDeltaCo / *r.deltaCo;
+    }
+    if (std::abs(kvDeltaCo) >= 1e-12) {
+        r.deadTime = (r.afterValue - r.levelAtStep - r.slopeAfter * (r.afterTime - r.stepTime))
+                     / (r.slopeBefore - r.slopeAfter);
+    }
+
+    if (r.deadTime) {
+        const Series raw = dropNaN(extractRows(recorder, pvTag, t1, end));
+        double sumSq = 0.0;
+        for (qsizetype i = 0; i < raw.t.size(); ++i) {
+            const double e = raw.v[i] - integratingModelValue(r, raw.t[i]);
+            sumSq += e * e;
+        }
+        if (!raw.t.isEmpty()) {
+            const double rms = std::sqrt(sumSq / double(raw.t.size()));
+            r.fitRms = rms;
+            const double endValue = valueAtTime(recorder, pvTag, end);
+            const double denom = std::abs(endValue - r.levelAtStep);
+            if (!std::isnan(denom) && denom > 0.0) {
+                r.fitRmsPercent = rms / denom * 100.0;
+            }
+        }
+    }
     return r;
 }
 
 QList<IntegratingCheck> checkIntegrating(const Recorder &recorder, const IntegratingResult &result)
 {
-    Q_UNUSED(recorder);
-    Q_UNUSED(result);
-    return {};
+    QList<IntegratingCheck> out;
+    if (!result.valid) {
+        return out;
+    }
+    if (!result.deltaCo) {
+        out.append(IntegratingCheck::NoDeltaCo);
+    }
+    if (!result.deadTime) {
+        out.append(IntegratingCheck::NoModel);
+    }
+    if (result.deadTime && *result.deadTime < 0.0) {
+        out.append(IntegratingCheck::NegativeDeadTime);
+    }
+
+    if (!result.pulse) {
+        const double span = result.t2 - result.stepTime;
+        const double width = 0.1 * span;
+        const double sign = (result.slopeAfter - result.slopeBefore) >= 0.0 ? 1.0 : -1.0;
+        if (span > 0.0) {
+            double largest = 0.0;
+            std::optional<double> last;
+            constexpr int kWindows = 90;
+            for (int j = 0; j <= kWindows; ++j) {
+                const double from = result.stepTime + j * 0.01 * span;
+                const auto line = fitRawLine(recorder, result.tagId, from, from + width);
+                if (!line) {
+                    continue;
+                }
+                const double d = (line->slope - result.slopeBefore) * sign;
+                largest = std::max(largest, d);
+                if (j == kWindows) {
+                    last = d;
+                }
+            }
+            // Ignore round-off: the PV slope must have changed by a real amount somewhere.
+            const double scale = std::abs(result.slopeBefore) + std::abs(result.slopeAfter);
+            if (last && largest > 1e-6 * scale && *last < 0.3 * largest) {
+                out.append(IntegratingCheck::LooksSelfRegulating);
+            }
+        }
+    }
+
+    if (std::abs(result.slopeBefore) > 0.1 * std::abs(result.slopeAfter)) {
+        out.append(IntegratingCheck::RampBeforeStep);
+    }
+    if (result.fitRmsPercent && fitQuality(*result.fitRmsPercent) == FitQuality::Poor) {
+        out.append(IntegratingCheck::FitPoor);
+    }
+    return out;
 }
 
 } // namespace mb

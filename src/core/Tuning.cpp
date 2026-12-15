@@ -111,16 +111,39 @@ QList<TuningRow> tune(double K, double L, double T, TuningRule rule, double lamb
 
 } // namespace mb
 
-// ---- v1.4.1 stub (contract; implemented by the integrating-process task) ----
 namespace mb {
 
 QList<TuningRow> tuneIntegrating(double Kv, double L, TuningRule rule, double lambda)
 {
-    Q_UNUSED(Kv);
-    Q_UNUSED(L);
-    Q_UNUSED(rule);
-    Q_UNUSED(lambda);
-    return {};
+    if (Kv == 0.0 || !std::isfinite(Kv) || L <= 0.0 || !std::isfinite(L)) {
+        return {};
+    }
+    const double lam = effectiveLambda(L, lambda);
+    QList<TuningRow> rows;
+    switch (rule) {
+    case TuningRule::ZieglerNichols:
+        rows.append(makeRow(ControllerKind::P, 1.0 / (Kv * L)));
+        rows.append(makeRow(ControllerKind::PI, 0.9 / (Kv * L), L / 0.3));
+        rows.append(makeRow(ControllerKind::PID, 1.2 / (Kv * L), 2.0 * L, 0.5 * L));
+        break;
+    case TuningRule::CohenCoon:
+        rows.append(unavailableRow(ControllerKind::P));
+        rows.append(unavailableRow(ControllerKind::PI));
+        rows.append(unavailableRow(ControllerKind::PID));
+        break;
+    case TuningRule::ImcLambda:
+        rows.append(makeRow(ControllerKind::P, 1.0 / (Kv * (lam + L))));
+        rows.append(makeRow(ControllerKind::PI, (2.0 * lam + L) / (Kv * (lam + L) * (lam + L)),
+                            2.0 * lam + L));
+        rows.append(unavailableRow(ControllerKind::PID));
+        break;
+    case TuningRule::Simc:
+        rows.append(makeRow(ControllerKind::P, 1.0 / (Kv * (lam + L))));
+        rows.append(makeRow(ControllerKind::PI, 1.0 / (Kv * (lam + L)), 4.0 * (lam + L)));
+        rows.append(unavailableRow(ControllerKind::PID));
+        break;
+    }
+    return rows;
 }
 
 } // namespace mb

@@ -67,6 +67,11 @@ private slots:
     void sampleCountAndTimes();
     void deterministicAndFast();
     void zieglerNicholsVersusImc();
+    void integratingOpenLoopRamp();
+    void integratingPOnlyNoOffset();
+    void integratingDeadTime();
+    void integratingLoadNeedsIntegral();
+    void integratingIgnoresT();
 };
 
 void TstClosedLoopSim::openLoopSanity()
@@ -346,6 +351,93 @@ void TstClosedLoopSim::zieglerNicholsVersusImc()
     QVERIFY(znSettle > 0.0);
     QVERIFY(std::abs(imc.pv.last() - 60.0) < 0.1);
     QVERIFY(std::abs(zn.pv.last() - 60.0) < 0.1);
+}
+
+void TstClosedLoopSim::integratingOpenLoopRamp()
+{
+    // Open loop (Kp 0) with a load step: dy/dt = Kv load, a straight ramp.
+    SimulationSetup s = baseSetup();
+    s.model = {0.5, 0.0, 1.0, true};
+    s.pid.kp = 0.0;
+    s.test = ClosedLoopTest::Disturbance;
+    s.loadStep = 2.0;
+    s.durationS = 50.0;
+    const ClosedLoopSeries r = simulateClosedLoop(s);
+    QVERIFY(!r.t.isEmpty());
+    QCOMPARE(r.pv.first(), 50.0);
+    QVERIFY(std::abs(r.pv.last() - (50.0 + 0.5 * 2.0 * 50.0)) < 1e-6);
+    QVERIFY(std::abs(r.pv[100] - (50.0 + 0.5 * 2.0 * 10.0)) < 1e-6);
+    // A tiny Kp changes nothing visible on a setpoint step: the PV hardly moves.
+    s.test = ClosedLoopTest::SetpointStep;
+    s.loadStep = 0.0;
+    s.pid.kp = 1e-9;
+    s.durationS = 10.0;
+    const ClosedLoopSeries tiny = simulateClosedLoop(s);
+    QVERIFY(std::abs(tiny.pv.last() - 50.0) < 1e-6);
+}
+
+void TstClosedLoopSim::integratingPOnlyNoOffset()
+{
+    // P-only on an integrating process: no steady-state error for a setpoint step; the time
+    // constant of the loop is 1 / (Kv Kp) = 10 s.
+    SimulationSetup s = baseSetup();
+    s.model = {0.5, 0.0, 1.0, true};
+    s.pid.kp = 0.2;
+    s.durationS = 200.0;
+    const ClosedLoopSeries r = simulateClosedLoop(s);
+    QVERIFY(std::abs(r.pv.last() - 60.0) < 1e-3);
+    QVERIFY(std::abs(r.co.last() - 50.0) < 1e-3); // the output returns to the balancing value
+    // First-order approach: after one loop time constant 63.2 % of the step is done (Euler dt 0.1).
+    QVERIFY(std::abs((r.pv[100] - 50.0) / 10.0 - (1.0 - std::exp(-1.0))) < 0.01);
+    QVERIFY(overshootPct(r, 10.0) < 0.1);
+}
+
+void TstClosedLoopSim::integratingDeadTime()
+{
+    SimulationSetup s = baseSetup();
+    s.model = {0.5, 3.0, 1.0, true};
+    s.pid.kp = 0.1;
+    s.durationS = 300.0;
+    const ClosedLoopSeries r = simulateClosedLoop(s);
+    // Nothing moves before the dead time (30 samples) has passed.
+    for (int i = 0; i <= 30; ++i)
+        QCOMPARE(r.pv[i], 50.0);
+    QVERIFY(r.pv[40] > 50.0);
+    QVERIFY(std::abs(r.pv.last() - 60.0) < 1e-2);
+}
+
+void TstClosedLoopSim::integratingLoadNeedsIntegral()
+{
+    SimulationSetup s = baseSetup();
+    s.model = {0.5, 0.0, 1.0, true};
+    s.test = ClosedLoopTest::Disturbance;
+    s.loadStep = 2.0;
+    s.pid.kp = 1.0;
+    s.durationS = 300.0;
+    // P-only: the offset settles at load / Kp (the output absorbs the load: Kp e = -load).
+    const ClosedLoopSeries p = simulateClosedLoop(s);
+    QVERIFY(std::abs((p.pv.last() - 50.0) - 2.0 / 1.0) < 1e-3);
+    // With integral action the PV comes back to the setpoint.
+    s.pid.ti = 20.0;
+    const ClosedLoopSeries pi = simulateClosedLoop(s);
+    QVERIFY(std::abs(pi.pv.last() - 50.0) < 1e-3);
+    QVERIFY(std::abs(pi.co.last() - 48.0) < 1e-3);
+}
+
+void TstClosedLoopSim::integratingIgnoresT()
+{
+    // T is not validated for an integrating model; a self-regulating one still needs T > 0.
+    SimulationSetup s = baseSetup();
+    s.model = {0.5, 0.0, 0.0, true};
+    s.pid.kp = 0.2;
+    QVERIFY(!simulateClosedLoop(s).t.isEmpty());
+    s.model.t = -5.0;
+    QVERIFY(!simulateClosedLoop(s).t.isEmpty());
+    s.model.integrating = false;
+    QVERIFY(simulateClosedLoop(s).t.isEmpty());
+    // L < 0 is still invalid.
+    s.model = {0.5, -1.0, 1.0, true};
+    QVERIFY(simulateClosedLoop(s).t.isEmpty());
 }
 
 QTEST_GUILESS_MAIN(TstClosedLoopSim)
