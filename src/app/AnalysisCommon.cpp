@@ -14,6 +14,7 @@
 #include <QTableWidget>
 #include <QTableWidgetItem>
 
+#include <algorithm>
 #include <cmath>
 
 namespace mb::analysis {
@@ -371,6 +372,44 @@ void setupTable(QTableWidget *t)
     t->setEditTriggers(QAbstractItemView::NoEditTriggers);
     t->setSelectionMode(QAbstractItemView::ExtendedSelection);
     installCopyShortcut(t);
+}
+
+QString tableToHtml(const QTableWidget *table)
+{
+    if (!table || table->columnCount() == 0)
+        return {};
+    const bool rowHeaders = table->rowCount() > 0 && table->verticalHeaderItem(0) != nullptr;
+    auto esc = [](const QString &s) { return s.toHtmlEscaped(); };
+    QString html = QStringLiteral("<table border=\"1\" cellspacing=\"0\" cellpadding=\"3\">\n<tr>");
+    if (rowHeaders)
+        html += QStringLiteral("<th></th>");
+    for (int c = 0; c < table->columnCount(); ++c) {
+        const QTableWidgetItem *h = table->horizontalHeaderItem(c);
+        html += QStringLiteral("<th>") + esc(h ? h->text() : QString()) + QStringLiteral("</th>");
+    }
+    html += QStringLiteral("</tr>\n");
+    for (int r = 0; r < table->rowCount(); ++r) {
+        html += QStringLiteral("<tr>");
+        if (rowHeaders) {
+            const QTableWidgetItem *h = table->verticalHeaderItem(r);
+            html += QStringLiteral("<th>") + esc(h ? h->text() : QString()) + QStringLiteral("</th>");
+        }
+        for (int c = 0; c < table->columnCount();) {
+            const int span = std::max(1, table->columnSpan(r, c));
+            const QTableWidgetItem *item = table->item(r, c);
+            const bool numeric = item && (item->textAlignment() & Qt::AlignRight);
+            html += QStringLiteral("<td");
+            if (span > 1)
+                html += QStringLiteral(" colspan=\"%1\"").arg(span);
+            if (numeric)
+                html += QStringLiteral(" align=\"right\"");
+            html += u'>' + esc(item ? item->text() : QString()) + QStringLiteral("</td>");
+            c += span;
+        }
+        html += QStringLiteral("</tr>\n");
+    }
+    html += QStringLiteral("</table>");
+    return html;
 }
 
 } // namespace mb::analysis

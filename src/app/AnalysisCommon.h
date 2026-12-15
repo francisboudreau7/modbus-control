@@ -117,6 +117,10 @@ QDoubleSpinBox *makePrecisionSpin(const char *name, double lo, double hi, double
 void fitTableHeight(QTableWidget *t);
 /// Read-only, extended selection, Ctrl+C.
 void setupTable(QTableWidget *t);
+/// The table as an HTML <table> for the lab report: a header row (column headers, with an empty
+/// first cell when the rows have header items), the cells as escaped text, row headers as <th>,
+/// a cell that spans several columns as colspan. Empty string for a table without columns.
+QString tableToHtml(const QTableWidget *table);
 
 } // namespace analysis
 } // namespace mb
