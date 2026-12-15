@@ -18,7 +18,8 @@ SP: you then enter the tuning you calculated from the step test and see the clos
 Contents: [Starting it](#starting-it), [The P&ID](#the-pid), [The physics](#the-physics),
 [Modbus registers](#modbus-registers), [The window](#the-window), [The PID controller](#the-pid-controller),
 [Scenario files](#scenario-files), [Exercise: step test](#exercise-step-test-with-modbus-control),
-[Exercise: closed loop](#exercise-closed-loop).
+[Exercise: closed loop](#exercise-closed-loop), [Exercise: integrating level](#exercise-integrating-level),
+[Exercise: relay test](#exercise-relay-test).
 
 ## Starting it
 
@@ -72,7 +73,8 @@ error is shown in the status bar and the window stays open.
 ### From Modbus Control
 
 To start a simulation without the command line, choose **Simulation > Load simulation...** in Modbus
-Control, select "Level loop LIC-101, step test" and press **Load**. Modbus Control starts the simulator
+Control, select "Level loop LIC-101, step test" (or "Level loop LIC-101, pumped outlet (integrating)")
+and press **Load**. Modbus Control starts the simulator
 with that scenario, loads the matching tags and connects by itself, so you can go straight to the
 exercises below. Closing Modbus Control also closes the simulator it opened. See
 [Loading a simulation](USER_GUIDE.md#loading-a-simulation) for the details.
@@ -252,7 +254,8 @@ The registers 5-8 (d and h) can be written at any time, also while the relay run
   function codes, the access and the current value. The Access of OUT reads "Read only (AUTO)" in Auto. **Help > Modbus
   registers...** shows the same table in a dialog.
 - **Sliders** (bottom bar): **HV-102** opening (0 to 100 %) and **P-101 speed** (0 to 100 %). Moving
-  HV-102 is the load disturbance of the loop.
+  HV-102 is the load disturbance of the loop. With a pumped outlet, the HV-102 slider is replaced by
+  **Outlet pump flow (L/min)** (0 to 300), and moving it is the load disturbance.
 - **Speed**: ×1, ×2 or ×5. ×1 is real time: the times that Modbus Control shows are the process
   times. At ×2 or ×5 the process runs faster than the clock: multiply the times of Modbus Control by the
   speed to get process times. The time **t** under the schematic is process time.
@@ -316,6 +319,11 @@ cycle give the ultimate gain Ku = 4d / (π a) and period Tu. In Relay the OUT bu
 are disabled, and Modbus writes to OUT are refused. Click the mode button (or switch the test off) to
 return to Manual with OUT equal to the bias; switching to Auto ends the relay too.
 
+The relay switches OUT only when PV is outside the band SP ± h. If PV is already inside it when you
+start (for example PV = SP in a steady state), nothing happens and OUT stays at the bias. Move SP a
+little more than h away from PV first, for example SP = 52 % with PV at 50 %, and then switch the relay
+on. The oscillation starts at once and is steady from the first cycle.
+
 ## Scenario files
 
 A scenario (`.mbloop`) is a JSON file with the settings, and optionally the state to start from. All
@@ -328,8 +336,8 @@ key.
 | `pumpSpeedPct` | 0 to 100 | 100 |
 | `hvOpeningPct` | 0 to 100 | 50 |
 | `deadTimeS` | 0 to 30 | 2 |
-| `ltNoisePct` | 0 to 5 | 0.2 |
-| `ltDampingS` | 0 to 60 | 1 |
+| `ltNoisePct` | 0 to 5 | 0.05 |
+| `ltDampingS` | 0 to 60 | 2 |
 | `fcvStrokeS` | 0 to 120 | 5 |
 | `speedFactor` | 1, 2 or 5 | 1 |
 | `outlet` | object: `mode` (`"valve"` or `"pump"`) and `flowLpm` (0 to 300) | valve, 150 |
@@ -517,3 +525,132 @@ calms down, but the damping also adds a lag to the loop. This is why most level 
 **Other things to try.** Add Td (for example Td = L / 2) and look at the noise on OUT. Make the dead
 time longer in a scenario file and see how the same tuning behaves. Try a setpoint of 80 %: at that
 level the process is slower and its gain is higher, so a tuning made at 50 % is less stable.
+
+## Exercise: integrating level
+
+With a pumped outlet the level is an integrator. You measure its gain Kv and its dead time L, tune a PI
+controller with the IMC / lambda rule, check the tuning with the prediction, and then try it in Auto.
+See [Integrating process](USER_GUIDE.md#integrating-process) in the User Guide for the panel.
+
+**1. Load it.** In Modbus Control, choose **Simulation > Load simulation...**, select "Level loop LIC-101,
+pumped outlet (integrating)" and press **Load**. The pump P-102 draws 150 L/min whatever the level, and
+OUT = 50 % brings 150 L/min, so the level holds at 50 % and does not move. If it has drifted, choose **File
+> Reset** in the simulator. Wait 10 s: PV is flat.
+
+**2. Do a pulse test.** In the **Quick write** dock click **B: 60** to step OUT from 50 to 60 %. After about
+30 s click **A: 50** to bring OUT back. The level starts to rise after about 4 s, at a constant rate, and
+stops when OUT is back at 50 %. A step that you do not undo would run the level up to the overflow
+in about 70 s, so the pulse is the safe way to measure an integrating process.
+
+**3. Measure it.** Open the **Analysis** dock, **Open loop** area. In **3. Model**, set **Process type** to
+**Integrating**. The project already has LT-101 PV as the PV and LIC-101 OUT as the CO. Place C1 about 10 s
+before the step and C2 about 15 s after OUT came back, with **Place cursors**. Read the results:
+
+| Row | Value (about) | Why |
+|---|---|---|
+| Slope before | 0 %/s | The flows were equal. |
+| Slope after | 0.71 %/s | A step of +10 % of OUT is +30 L/min. The tank area is 0.0707 m², so the level rises at 0.0005 m³/s ÷ 0.0707 m² = 0.0071 m/s. |
+| ΔCO | 10 % | The first jump of the pulse. |
+| Kv | 0.071 %/s/% | 0.71 %/s ÷ 10 %. |
+| L | 4.2 s | The pipe dead time of 2 s, plus half of the 0.5 s stroke of FCV-101 (0.25 s), plus the 2 s damping of LT-101. |
+| Fit error | Good (below 1 %) | The ramp model is a straight line. |
+
+The checks list should be empty. The panel recognises the pulse by itself. If you only step OUT and
+do not come back, the same Kv and L come out, but the level keeps rising: stop it before 99 %.
+
+**4. Tune.** In **4. Tuning**, choose **IMC / lambda** and leave λ on **Auto (= L)**. The PI row gives about
+Kp 2.5 and Ti 12.7 s. Try the other rules and a larger λ. These are the PI rows with the measured results
+in Auto, for a setpoint step from 50 to 60 % (the overshoot as a percentage of the 10 % step, the
+settling time in a 2 % band):
+
+| Rule | Kp (about) | Ti (about) | Predicted | Measured in Auto |
+|---|---|---|---|---|
+| IMC / lambda, λ = Auto (= L) | 2.5 | 12.7 s | 83 % overshoot, 65 s | 71 % overshoot, 57 s |
+| IMC / lambda, λ = 13 s | 1.5 | 30 s | 29 %, 76 s | 29 %, 76 s |
+| SIMC, λ = Auto (= L) | 1.7 | 34 s | 28 %, 83 s | 27 %, 86 s |
+| Ziegler-Nichols | 3.0 | 14 s | 92 %, 79 s | 75 %, 60 s |
+
+The overshoot is large. This is how a PI controller behaves on an integrating process: while the level
+is below SP the integral term keeps adding up, and it can only be unwound by an error of the other sign.
+A larger λ is gentler. Cohen-Coon has no rule for an integrating process.
+
+**5. Predict, then try.** In the **Closed loop** area, in **5. Prediction**, tick **Predict from the
+open-loop model**. The **Model** line reads Kv and L (about 0.071 %/s/% and 4.2 s). Type the Kp and Ti of
+the rule, or use **Take tuning**. The **Predicted** column and the dashed curves show what the model
+expects. Then, in the simulator, choose **File > Reset** (level 50 %, OUT 50 %, in Manual). On the
+faceplate type Kp and Ti (Td stays 0) and click **MAN** to go to **AUTO**. Write 60 to **LIC-101 SP**
+and measure the step in the **Closed loop** area (see [Exercise: closed loop](#exercise-closed-loop)).
+The prediction and the measurement are close for λ = 13 s and a bit apart for the aggressive tunings,
+for which the small lags that the model ignores (the valve stroke and the damping of LT-101) matter more.
+
+**6. Load disturbance.** With the loop in Auto at SP = 50 %, move **Outlet pump flow** from 150 to
+165 L/min. The outlet draws 15 L/min more, so PV falls and the controller opens the valve. With
+IMC / lambda and λ = L, PV dips by about 2 % after about 11 s, and comes back to SP within about 60 s. OUT
+ends at 55 % (165 L/min needs 55 %). Measure it with the **Disturbance** test and a load step of −5 (the
+bigger outlet acts like 5 % less OUT, since 1 % of OUT is 3 L/min): the prediction gives a dip of about
+2.4 %. With λ = 13 s the dip is larger (about 3 %) and the recovery slower (about 85 s). A controller on
+an integrating process is tuned for how well it rejects the load, with λ as the compromise.
+
+**Other things to try.** Place C2 while the level is still ramping (before OUT comes back) and choose
+**Self-regulating**: the check "The PV is still ramping at C2: is this an integrating process? Choose
+Integrating in Process type." appears. Do the pulse downwards (OUT 40 % for about 30 s) and click **Keep
+this result** after each pulse: Kv and L come out the same, because the ramp does not depend on the level
+(unlike the self-regulating tank, whose gain changes with the level), and the Kept results checks stay
+quiet. Change the outlet pump flow and the OUT that balances it changes with it.
+
+## Exercise: relay test
+
+The relay test finds the ultimate gain Ku and the ultimate period Pu of a loop without taking it to
+the edge of instability. You measure them on LIC-101 in the Ultimate test area, and compare the two
+closed-loop tuning rules in Auto. See [Ultimate test](USER_GUIDE.md#ultimate-test) in the User Guide
+for the panel. Use the "Level loop LIC-101, step test" simulation.
+
+**1. Start from a steady level.** Load the simulation (or choose **File > Reset** in the simulator). PV is
+50 % and OUT is 50 %, in Manual. Write 52 to **LIC-101 SP**, so that PV is more than h away from SP: the
+relay does nothing while PV is within SP ± h.
+
+**2. Switch the relay on.** On the faceplate, check d = 10 % and h = 0.5 %, and click **Relay test**. The mode
+button shows **RELAY**. The present OUT (50 %) becomes the bias. OUT now switches between 60 % and
+40 % and PV oscillates around SP, with a period of about 19 s and a swing of PV from about 49.4 to
+54.2 %. The oscillation is steady from the first cycle. Let it run for 5 or more cycles (about 100 s), so
+that you can leave out the start. To follow the loop on the Trend, plot PV and OUT on the same axis.
+
+**3. Measure it.** In the **Analysis** dock, click **Ultimate test**. In **1. Signals** the PV and the CO are
+already LT-101 PV and LIC-101 OUT. Place C1 and C2 around 4 cycles with **Place cursors**. In **3.
+Test**, choose **Relay test**, leave the **Relay amplitude d** on **From the CO** and type 0.5 in **Hysteresis
+h**. Read the results (about):
+
+| Row | Value | Why |
+|---|---|---|
+| Amplitude a | 2.4 % | Half of the swing of PV. |
+| Relay amplitude d | 10 % | Half of the swing of OUT (60 % minus 40 %). |
+| Pu | 19 s | The mean time between peaks. |
+| Ku | 5.4 %/% | 4 × 10 / (π √(2.4² − 0.5²)). |
+| Cycles | 4 or more | A check asks for at least 3. |
+
+**4. How good is Ku?** The relay estimate is approximate. The describing function uses the first harmonic
+of the oscillation, and the PV of this tank, which is dominated by its lag, is close to a triangle. The
+estimate is typically 10 to 20 % low. Here it is lower, about a third, because of the hysteresis and the
+valve and transmitter lags. For comparison, with a P-only controller this loop starts to oscillate
+steadily at about Kp 8.5, with a period of about 14 s. So the relay values are on the safe side: they
+give gentler settings than the true Ku and Pu would.
+
+**5. Tune.** In **5. Tuning**, compare the rules. The PI rows give (about):
+
+| Rule | Kp | Ti | Measured in Auto, SP 50 to 60 % |
+|---|---|---|---|
+| Ziegler-Nichols (closed loop) | 2.4 | 16 s | 35 % overshoot, settles in 29 s |
+| Tyreus-Luyben | 1.7 | 42 s | no overshoot, settles in 68 s |
+
+The PID rows are Ziegler-Nichols 3.2, 9.5 s and 2.4 s, and Tyreus-Luyben 2.5, 42 s and 3.0 s (Kp, Ti and Td).
+
+**6. Try them in Auto.** Click the mode button to leave the relay (OUT returns to the bias, in Manual) and
+write SP = 50 %. Wait until PV is steady at 50 %. Type Kp and Ti on the faceplate and click **MAN**
+to go to **AUTO**, then write 60 to **LIC-101 SP** and measure the step in the **Closed loop** area. The
+Ziegler-Nichols PI overshoots and settles quickly, the Tyreus-Luyben PI does not overshoot and is
+slow. Tyreus-Luyben was designed for this: the same Ku and Pu, a gentler rule.
+
+**Other things to try.** Change d to 5 % (and h to 0.25 %): the amplitude falls to about half and Ku comes
+out about the same (about 5.9 %/%). Set h to 0: Ku comes out higher (about 6.6 %/%), so the hysteresis is
+part of the estimate. Switch the relay on and off from Modbus Control with coil 2 (see
+[Modbus registers](#modbus-registers)), and write d and h in holding registers 5 to 8.
