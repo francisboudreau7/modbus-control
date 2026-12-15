@@ -104,6 +104,7 @@ electric signals.
 | Pipe | The line from FCV-101 to TK-101. It adds a pure dead time of 2 s. | Solid line with arrows. |
 | TK-101 | Process tank, diameter 0.30 m, height 1 m. The level is the controlled variable. | Tall cylinder with graduations 0, 25, 50, 75 and 100 %. |
 | HV-102 | Hand valve at the bottom outlet of TK-101. It is the load: you change it by hand (default 50 % open). | Hand valve (two triangles) with a T handle. |
+| P-102 | Alternative outlet: a constant-flow pump instead of HV-102 (a scenario with `"outlet": {"mode": "pump"}`, see [Pumped outlet](#pumped-outlet-integrating-level)). | Pump circle with a triangle pointing down, in place of HV-102. |
 | Overflow | A pipe at 99 % of the height that returns the excess water to TK-102. The level cannot go above 99 %. | Line from the top of TK-101 to TK-102, drawn in colour while water flows. |
 | LT-101 | Level transmitter: 0 to 1 m = 0 to 100 % = 4 to 20 mA. It has 2 s damping and a noise of ±0.05 %. Its output is the regulator input (PV). | Circle (field instrument). |
 | LIC-101 | Level indicating controller. It is the Modbus server. It shows PV, SP and OUT. | Circle with a horizontal line (panel instrument). |
@@ -156,6 +157,23 @@ This is about 28 s at a level of 50 % (0.50 m and 150 L/min). It is about 17 s a
 34 s at 72 %. The flows are large for such a small tank on purpose: a step settles in about 2.5 minutes,
 in real time. The higher the level, the slower the loop.
 
+## Pumped outlet (integrating level)
+
+With the default outlet the level is self-regulating: the more water in the tank, the more flows out
+through HV-102, so the level settles by itself. A scenario can replace HV-102 by the pump **P-102**
+that draws a constant flow whatever the level (`"outlet": {"mode": "pump", "flowLpm": 150}`). Then
+
+dh/dt = (Qin − Qpump) / A
+
+and the level is an **integrator**: if the inflow differs from the pump flow, the level ramps at a
+constant rate until the tank is empty (the level stays at 0 and the pump gives only what comes in) or
+full (the overflow takes the excess). There is no steady level except when the flows are equal, so OUT
+must be controlled. With the pump at 100 % speed and a pump flow of 150 L/min, OUT = 50 % holds the
+level. In the window, the **HV-102** slider is replaced by **Outlet pump flow (L/min)** (0 to 300), and
+the schematic shows P-102 instead of HV-102. **Reset** then sets OUT to the value that balances the
+pump, so the level holds at 50 %. [examples/loop101-integrating.mbloop](../examples/loop101-integrating.mbloop)
+starts this way; in Modbus Control choose **Level loop LIC-101, pumped outlet (integrating)**.
+
 ## Modbus registers
 
 The server answers any unit id. Values are `float32` in `ABCD` order (high word first). The
@@ -168,18 +186,23 @@ shows them (**Address base 1**). The protocol addresses in the frames are one le
 | LIC-101 SP | Holding register (FC03, FC16) | 1-2 | 0-1 | 0 to 100 % |
 | LIC-101 OUT | Holding register (FC03, FC16) | 3-4 | 2-3 | 0 to 100 % |
 | LIC-101 A/M | Coil (FC01, FC05) | 1 | 0 | 0 = Auto, 1 = Manual |
+| LIC-101 relay test | Coil (FC01, FC05) | 2 | 1 | 0 = off, 1 = relay on |
+| Relay amplitude d | Holding register (FC03, FC16) | 5-6 | 4-5 | 0 to 50 % |
+| Relay hysteresis h | Holding register (FC03, FC16) | 7-8 | 6-7 | 0 to 10 % |
 
 Rules, like the CM50:
 
-- Read a float with one request of 2 registers. Reading holding registers 1-4 in one request also works.
-- A write of SP or OUT must be a FC16 request on a pair (start at 1 or 3, an even count). A value
-  outside 0 to 100, or a value that is not a number, is refused with exception 3 (illegal data value).
+- Read a float with one request of 2 registers. Reading holding registers 1-8 in one request also works.
+- A write of SP, OUT, d or h must be a FC16 request on pairs (start at an odd register number 1, 3, 5 or 7,
+  an even count, within registers 1-8). A value outside its range (0 to 100 for SP and OUT, 0 to 50 for d,
+  0 to 10 for h), or a value that is not a number, is refused with exception 3 (illegal data value) and
+  nothing of the request is written.
 - Anything else is refused with exception 2 (illegal data address): FC06, a request that starts in the
   middle of a float, a count that splits a float, any other address, and the discrete inputs (FC02).
   For the coil see below.
 - SP is stored. In Manual nothing uses it: it is only shown on the faceplate and on the schematic. In
   Auto it is the setpoint of the PID.
-- While LIC-101 is in **Auto**, a write that includes OUT (registers 3-4) is refused with exception 3
+- While LIC-101 is in **Auto** or **Relay**, a write that includes OUT (registers 3-4) is refused with exception 3
   (illegal data value) and nothing is written, not even the SP of the same request. Writing SP alone
   (registers 1-2) is accepted. Reading is not affected: OUT is computed by the PID and you read it
   as before.
@@ -199,6 +222,14 @@ In Manual, a written OUT takes effect at once on FCV-101 (the stem then moves at
   [The PID controller](#the-pid-controller)). Writing the mode already in force changes nothing.
 - A coil write is always accepted, also in Auto (unlike a write of OUT). The mode shown on the faceplate
   follows it at once, and the coil reads the mode the faceplate shows.
+
+**The relay coil.** Coil 2 (protocol address 1) starts and stops the relay test of LIC-101 (see
+[The relay test](#the-relay-test)): `1` (ON) is relay on, `0` (OFF) relay off. FC01 reads it (exactly one
+coil: coil 1 or coil 2, a count of 1), FC05 writes it (`0xFF00` / `0x0000`) and FC15 with one coil at
+coil 2 is accepted too. Like the A/M coil it is accepted in every mode. Switching it on takes the present
+OUT as the bias; switching it off returns to Manual with OUT equal to the bias. While the relay is on, a
+write of OUT is refused as in Auto. Writing coil 1 to Auto while the relay is on ends the relay first.
+The registers 5-8 (d and h) can be written at any time, also while the relay runs.
 
 `examples/loop101.mbproj` has this coil as the tag **LIC-101 A/M** (writable, not plotted). Connect, double-click its **Value** cell and choose `ON` (Manual) or `OFF` (Auto).
 
@@ -268,6 +299,23 @@ u = Kp × (e + 1/Ti × ∫e dt + Td × de/dt)
 - Anti-windup: the integral is frozen while OUT is at 0 or 100 % and the error would push it further.
 - OUT is limited to 0 to 100 %. The FCV-101 stem still follows OUT at the stroke speed.
 
+## The relay test
+
+The **Relay test** button of the faceplate (or coil 2) puts LIC-101 in **RELAY** mode (blue), for the
+relay feedback test that finds the critical gain and period of a loop. When it is switched on, the
+present OUT becomes the **bias**. Then, every 0.1 s of simulation time:
+
+- if PV < SP − h, OUT = bias + d;
+- if PV > SP + h, OUT = bias − d;
+- in between OUT does not change (hysteresis).
+
+This is for the default Reverse action; with Direct action the two cases are swapped. **d** (amplitude,
+0 to 50 %, default 10) and **h** (hysteresis, 0 to 10 %, default 0.5) are the two fields under the
+button, or holding registers 5-8. PV oscillates around SP, and the amplitude and period of that limit
+cycle give the ultimate gain Ku = 4d / (π a) and period Tu. In Relay the OUT buttons and the OUT box
+are disabled, and Modbus writes to OUT are refused. Click the mode button (or switch the test off) to
+return to Manual with OUT equal to the bias; switching to Auto ends the relay too.
+
 ## Scenario files
 
 A scenario (`.mbloop`) is a JSON file with the settings, and optionally the state to start from. All
@@ -284,9 +332,13 @@ key.
 | `ltDampingS` | 0 to 60 | 1 |
 | `fcvStrokeS` | 0 to 120 | 5 |
 | `speedFactor` | 1, 2 or 5 | 1 |
+| `outlet` | object: `mode` (`"valve"` or `"pump"`) and `flowLpm` (0 to 300) | valve, 150 |
 
-The optional `pid` object holds the controller: `mode` (`"manual"` or `"auto"`), `kp` (0 to 100), `tiS`
-(0 to 3600), `tdS` (0 to 600) and `action` (`"reverse"` or `"direct"`). The defaults are those of the
+`outlet` is written only when the mode is `"pump"`.
+
+The optional `pid` object holds the controller: `mode` (`"manual"`, `"auto"` or `"relay"`), `kp` (0 to 100), `tiS`
+(0 to 3600), `tdS` (0 to 600), `action` (`"reverse"` or `"direct"`) and the relay test settings `relayD`
+(0 to 50) and `relayH` (0 to 10), written only when they are not the defaults or the mode is `"relay"`. The defaults are those of the
 table in [The PID controller](#the-pid-controller). **Save scenario...** always writes it. With
 `"mode": "auto"` the loop starts in Auto, entered bumplessly after the `state` is applied. A scenario
 without `pid` (saved by version 1.3.0) loads with the default PID settings, in Manual.

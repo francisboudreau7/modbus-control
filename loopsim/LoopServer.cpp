@@ -34,9 +34,9 @@ using NativeSocket = int;
 #endif
 
 constexpr int kMaxClients = 60;  // select() on Windows is limited to FD_SETSIZE (64) sockets
-constexpr int kHoldingCount = 4; // SP (0-1), OUT (2-3)
+constexpr int kHoldingCount = 8; // SP (0-1), OUT (2-3), relay d (4-5), relay h (6-7)
 constexpr int kInputCount = 2;   // PV (0-1)
-constexpr int kCoilCount = 1;    // coil 0: Auto (OFF) / Manual (ON)
+constexpr int kCoilCount = 2;    // coil 0: Auto (OFF) / Manual (ON); coil 1: relay test
 
 NativeSocket native(int fd)
 {
@@ -110,7 +110,7 @@ float decodeFloat(const unsigned char *bytes)
 
 bool validPair(unsigned address, unsigned count, unsigned registers)
 {
-    return (address == 0 || address == 2) && (count == 2 || count == 4) && address + count <= registers;
+    return address % 2 == 0 && count >= 2 && count % 2 == 0 && address + count <= registers;
 }
 
 /// Result of checking one request before libmodbus answers it.
@@ -122,6 +122,12 @@ struct Verdict {
     float out = 0.0f;
     bool modeWrite = false;
     bool manual = false;
+    bool relayWrite = false;
+    bool relayOn = false;
+    bool dWrite = false;
+    float d = 0.0f;
+    bool hWrite = false;
+    float h = 0.0f;
 };
 
 /// `pdu` points after the function code, `pduLen` bytes.
@@ -139,32 +145,38 @@ Verdict checkRequest(unsigned fc, const unsigned char *pdu, int pduLen)
     case MODBUS_FC_READ_COILS:
         if (pduLen < 4) {
             v.exception = MODBUS_EXCEPTION_ILLEGAL_DATA_VALUE;
-        } else if (be16(pdu) != 0 || be16(pdu + 2) != 1) {
+        } else if (be16(pdu) >= unsigned(kCoilCount) || be16(pdu + 2) != 1) {
             v.exception = MODBUS_EXCEPTION_ILLEGAL_DATA_ADDRESS;
         }
         break;
     case MODBUS_FC_WRITE_SINGLE_COIL:
         if (pduLen < 4) {
             v.exception = MODBUS_EXCEPTION_ILLEGAL_DATA_VALUE;
-        } else if (be16(pdu) != 0) {
+        } else if (be16(pdu) >= unsigned(kCoilCount)) {
             v.exception = MODBUS_EXCEPTION_ILLEGAL_DATA_ADDRESS;
         } else if (be16(pdu + 2) != 0xFF00u && be16(pdu + 2) != 0u) {
             v.exception = MODBUS_EXCEPTION_ILLEGAL_DATA_VALUE;
-        } else {
+        } else if (be16(pdu) == 0) {
             v.modeWrite = true;
             v.manual = be16(pdu + 2) == 0xFF00u;
+        } else {
+            v.relayWrite = true;
+            v.relayOn = be16(pdu + 2) == 0xFF00u;
         }
         break;
     case MODBUS_FC_WRITE_MULTIPLE_COILS:
         if (pduLen < 4) {
             v.exception = MODBUS_EXCEPTION_ILLEGAL_DATA_VALUE;
-        } else if (be16(pdu) != 0 || be16(pdu + 2) != 1) {
+        } else if (be16(pdu) >= unsigned(kCoilCount) || be16(pdu + 2) != 1) {
             v.exception = MODBUS_EXCEPTION_ILLEGAL_DATA_ADDRESS;
         } else if (pduLen < 6 || pdu[4] != 1) {
             v.exception = MODBUS_EXCEPTION_ILLEGAL_DATA_VALUE;
-        } else {
+        } else if (be16(pdu) == 0) {
             v.modeWrite = true;
             v.manual = (pdu[5] & 1u) != 0;
+        } else {
+            v.relayWrite = true;
+            v.relayOn = (pdu[5] & 1u) != 0;
         }
         break;
     case MODBUS_FC_READ_HOLDING_REGISTERS:
@@ -192,16 +204,24 @@ Verdict checkRequest(unsigned fc, const unsigned char *pdu, int pduLen)
         const unsigned char *data = pdu + 5;
         for (unsigned i = 0; i < count / 2; ++i) {
             const float value = decodeFloat(data + i * 4);
-            if (!std::isfinite(value) || value < 0.0f || value > 100.0f) {
+            const unsigned reg = address + i * 2;
+            const float limit = reg == 4 ? 50.0f : (reg == 6 ? 10.0f : 100.0f);
+            if (!std::isfinite(value) || value < 0.0f || value > limit) {
                 v.exception = MODBUS_EXCEPTION_ILLEGAL_DATA_VALUE;
                 return v;
             }
-            if (address + i * 2 == 0) {
+            if (reg == 0) {
                 v.spWrite = true;
                 v.sp = value;
-            } else {
+            } else if (reg == 2) {
                 v.outWrite = true;
                 v.out = value;
+            } else if (reg == 4) {
+                v.dWrite = true;
+                v.d = value;
+            } else {
+                v.hWrite = true;
+                v.h = value;
             }
         }
         break;
@@ -376,6 +396,17 @@ void LoopServer::publishManual(bool manual)
     }
 }
 
+void LoopServer::publishRelay(bool on, float d, float h)
+{
+    std::lock_guard lock(m_mutex);
+    if (!m_writes.relayWritten)
+        m_relayOn = on;
+    if (!m_writes.relayDWritten)
+        m_relayD = d;
+    if (!m_writes.relayHWritten)
+        m_relayH = h;
+}
+
 void LoopServer::publish(float pv, float sp, float out)
 {
     std::lock_guard lock(m_mutex);
@@ -506,7 +537,25 @@ void LoopServer::run()
                         m_writes.modeWritten = true;
                         m_writes.manual = verdict.manual;
                     }
+                    if (verdict.relayWrite) {
+                        m_relayOn = verdict.relayOn;
+                        m_writes.relayWritten = true;
+                        m_writes.relayOn = verdict.relayOn;
+                    }
+                    if (verdict.dWrite) {
+                        m_relayD = verdict.d;
+                        m_writes.relayDWritten = true;
+                        m_writes.relayD = verdict.d;
+                    }
+                    if (verdict.hWrite) {
+                        m_relayH = verdict.h;
+                        m_writes.relayHWritten = true;
+                        m_writes.relayH = verdict.h;
+                    }
                     m_mapping->tab_bits[0] = m_manual ? 1 : 0;
+                    m_mapping->tab_bits[1] = m_relayOn ? 1 : 0;
+                    encodeFloat(m_relayD, m_mapping->tab_registers + 4);
+                    encodeFloat(m_relayH, m_mapping->tab_registers + 6);
                     encodeFloat(m_regs.pv, m_mapping->tab_input_registers);
                     encodeFloat(m_regs.sp, m_mapping->tab_registers);
                     encodeFloat(m_regs.out, m_mapping->tab_registers + 2);

@@ -4,6 +4,9 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <utility>
+#include <vector>
+
 using namespace mbloop;
 
 namespace {
@@ -60,6 +63,12 @@ private slots:
     void pidErrors_data();
     void pidErrors();
     void applyScenarioSetsPidAndAuto();
+    void outletRoundTripAndDefaults();
+    void outletErrors_data();
+    void outletErrors();
+    void relayRoundTripAndErrors();
+    void applyScenarioPumpedOutletAndRelay();
+    void shippedIntegratingExampleLoads();
 };
 
 void TstScenario::roundTripWithoutState()
@@ -357,6 +366,163 @@ void TstScenario::applyScenarioSetsPidAndAuto()
     s.autoMode = false;
     applyScenario(model, s);
     QVERIFY(!model.isAuto());
+}
+
+void TstScenario::outletRoundTripAndDefaults()
+{
+    // Valve outlet: no "outlet" key written, as before.
+    Scenario valve = sampleScenario();
+    QVERIFY(!scenarioToJson(valve).contains("outlet"));
+    QVERIFY(!scenarioToJson(valve).contains("relay"));
+
+    Scenario pump = sampleScenario();
+    pump.params.outletMode = OutletMode::Pump;
+    pump.params.outletPumpLpm = 123.5;
+    const QByteArray json = scenarioToJson(pump);
+    QVERIFY(json.contains("\"outlet\""));
+    QVERIFY(json.contains("\"pump\""));
+    QVERIFY(json.contains("\"flowLpm\": 123.5"));
+    QString error;
+    const std::optional<Scenario> back = scenarioFromJson(json, &error);
+    QVERIFY2(back.has_value(), qPrintable(error));
+    QCOMPARE(*back, pump);
+
+    // Mode alone: default flow 150; explicit valve keeps the valve.
+    auto only = scenarioFromJson(doc(QStringLiteral("{\"outlet\":{\"mode\":\"pump\"}}")), &error);
+    QVERIFY2(only.has_value(), qPrintable(error));
+    QVERIFY(only->params.outletMode == OutletMode::Pump);
+    QCOMPARE(only->params.outletPumpLpm, 150.0);
+    only = scenarioFromJson(doc(QStringLiteral("{\"outlet\":{\"mode\":\"valve\"}}")), &error);
+    QVERIFY2(only.has_value(), qPrintable(error));
+    QVERIFY(only->params.outletMode == OutletMode::Valve);
+    // Bounds are inclusive.
+    QVERIFY(scenarioFromJson(doc(QStringLiteral("{\"outlet\":{\"mode\":\"pump\",\"flowLpm\":300}}"))).has_value());
+    QVERIFY(scenarioFromJson(doc(QStringLiteral("{\"outlet\":{\"mode\":\"pump\",\"flowLpm\":0}}"))).has_value());
+}
+
+void TstScenario::outletErrors_data()
+{
+    QTest::addColumn<QString>("outlet");
+    QTest::addColumn<QString>("key");
+    QTest::newRow("not object") << "5" << "outlet";
+    QTest::newRow("bad mode") << "{\"mode\":\"tap\"}" << "settings.outlet.mode";
+    QTest::newRow("mode type") << "{\"mode\":3}" << "settings.outlet.mode";
+    QTest::newRow("flow high") << "{\"mode\":\"pump\",\"flowLpm\":300.5}" << "settings.outlet.flowLpm: must be 0..300";
+    QTest::newRow("flow negative") << "{\"flowLpm\":-1}" << "settings.outlet.flowLpm";
+    QTest::newRow("flow type") << "{\"flowLpm\":\"fast\"}" << "settings.outlet.flowLpm: must be a number";
+    QTest::newRow("unknown key") << "{\"speed\":1}" << "settings.outlet.speed: unknown key";
+}
+
+void TstScenario::outletErrors()
+{
+    QFETCH(QString, outlet);
+    QFETCH(QString, key);
+    QString error;
+    QVERIFY(!scenarioFromJson(doc(QStringLiteral("{\"outlet\":") + outlet + QStringLiteral("}")), &error).has_value());
+    QVERIFY2(error.contains(key), qPrintable(error));
+}
+
+void TstScenario::relayRoundTripAndErrors()
+{
+    Scenario s = sampleScenario();
+    s.relayMode = true;
+    s.relay = RelaySettings{.dPct = 12.5, .hPct = 1.25};
+    QByteArray json = scenarioToJson(s);
+    QVERIFY(json.contains("\"mode\": \"relay\""));
+    QString error;
+    auto back = scenarioFromJson(json, &error);
+    QVERIFY2(back.has_value(), qPrintable(error));
+    QCOMPARE(*back, s);
+    QVERIFY(back->relayMode && !back->autoMode);
+
+    // Manual with non-default relay settings keeps them; defaults are not written.
+    s.relayMode = false;
+    back = scenarioFromJson(scenarioToJson(s), &error);
+    QVERIFY2(back.has_value(), qPrintable(error));
+    QCOMPARE(*back, s);
+    QVERIFY(!scenarioToJson(sampleScenario()).contains("relayD"));
+
+    // Parsing.
+    auto parsed = scenarioFromJson(doc(QStringLiteral("{}"), {}, QStringLiteral("\"pid\":{\"mode\":\"relay\",\"relayD\":50,\"relayH\":10}")), &error);
+    QVERIFY2(parsed.has_value(), qPrintable(error));
+    QVERIFY(parsed->relayMode && !parsed->autoMode);
+    QCOMPARE(parsed->relay.dPct, 50.0);
+    QCOMPARE(parsed->relay.hPct, 10.0);
+    parsed = scenarioFromJson(doc(QStringLiteral("{}"), {}, QStringLiteral("\"pid\":{\"mode\":\"auto\"}")), &error);
+    QVERIFY(parsed && parsed->autoMode && !parsed->relayMode);
+    QCOMPARE(parsed->relay, RelaySettings{});
+
+    // Errors.
+    const std::vector<std::pair<QString, QString>> bad = {
+        {QStringLiteral("{\"relayD\":50.5}"), QStringLiteral("pid.relayD: must be 0..50")},
+        {QStringLiteral("{\"relayD\":-1}"), QStringLiteral("pid.relayD")},
+        {QStringLiteral("{\"relayH\":10.5}"), QStringLiteral("pid.relayH: must be 0..10")},
+        {QStringLiteral("{\"relayH\":\"x\"}"), QStringLiteral("pid.relayH: must be a number")},
+        {QStringLiteral("{\"mode\":\"bang\"}"), QStringLiteral("pid.mode")},
+    };
+    for (const auto &[pid, key] : bad) {
+        QVERIFY(!scenarioFromJson(doc(QStringLiteral("{}"), {}, QStringLiteral("\"pid\":") + pid), &error).has_value());
+        QVERIFY2(error.contains(key), qPrintable(error));
+    }
+}
+
+void TstScenario::applyScenarioPumpedOutletAndRelay()
+{
+    // Pump, no state: the reset uses the balancing OUT, so the level holds at 50 %.
+    LoopModel model;
+    Scenario s = sampleScenario();
+    s.params.deadTimeS = 0.0;
+    s.params.pumpSpeedPct = 100.0;
+    s.params.outletMode = OutletMode::Pump;
+    s.params.outletPumpLpm = 90.0;
+    applyScenario(model, s);
+    QVERIFY(model.params().outletMode == OutletMode::Pump);
+    QVERIFY(qAbs(model.state().outPct - 30.0) < 1e-9);
+    QCOMPARE(model.state().levelM, 0.5);
+    model.advance(60.0);
+    QVERIFY(qAbs(model.state().levelM - 0.5) < 1e-6);
+
+    // With a state, the state wins; relay mode takes the state's OUT as bias.
+    s.state = Scenario::State{.levelPct = 40.0, .outPct = 45.0, .spPct = 60.0, .stemPct = 45.0};
+    s.relayMode = true;
+    s.relay = RelaySettings{.dPct = 7.0, .hPct = 1.0};
+    applyScenario(model, s);
+    QVERIFY(model.isRelay() && !model.isAuto());
+    QCOMPARE(model.state().relayBiasPct, 45.0);
+    QCOMPARE(model.state().outPct, 45.0);
+    QCOMPARE(model.relay().dPct, 7.0);
+    QCOMPARE(model.relay().hPct, 1.0);
+    // Auto wins over a stray relay flag; a plain scenario ends the relay.
+    s.autoMode = true;
+    applyScenario(model, s);
+    QVERIFY(model.isAuto() && !model.isRelay());
+    s.autoMode = false;
+    s.relayMode = false;
+    applyScenario(model, s);
+    QVERIFY(!model.isAuto() && !model.isRelay());
+}
+
+void TstScenario::shippedIntegratingExampleLoads()
+{
+    const QString path = QStringLiteral(MC_EXAMPLES_DIR "/loop101-integrating.mbloop");
+    QString error;
+    const std::optional<Scenario> s = loadScenario(path, &error);
+    QVERIFY2(s.has_value(), qPrintable(error));
+    QVERIFY(s->params.outletMode == OutletMode::Pump);
+    QCOMPARE(s->params.outletPumpLpm, 150.0);
+    QVERIFY(!s->autoMode && !s->relayMode);
+    QVERIFY(s->state.has_value());
+    QCOMPARE(s->state->levelPct, 50.0);
+    QCOMPARE(s->state->outPct, 50.0);
+    // The state is balanced: OUT 50 % equals the pump flow, so the level holds.
+    LoopModel model;
+    applyScenario(model, *s);
+    model.advance(120.0);
+    QVERIFY(qAbs(model.state().levelM - 0.5) < 1e-6);
+    // Saving what was loaded gives the same scenario back.
+    const std::optional<Scenario> again = scenarioFromJson(scenarioToJson(*s), &error);
+    QVERIFY2(again.has_value(), qPrintable(error));
+    QCOMPARE(*again, *s);
 }
 
 QTEST_MAIN(TstScenario)

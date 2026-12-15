@@ -492,7 +492,7 @@ private slots:
         QCOMPARE(c.server().host(), QString("127.0.0.1"));
         auto *t = w.findChild<QTableWidget *>("modbusTable");
         QVERIFY(t);
-        QCOMPARE(t->rowCount(), 4);
+        QCOMPARE(t->rowCount(), 7);
         QVERIFY(!t->verticalHeader()->isVisible());
         QCOMPARE(t->item(0, 1)->text(), QString("Input register 1-2"));
         QCOMPARE(t->item(0, 2)->text(), QString("IR 0"));
@@ -534,6 +534,152 @@ private slots:
         QCOMPARE(t->item(3, 6)->text(), QString("0 = Auto"));
         c.setAuto(false);
         QCOMPARE(t->item(3, 6)->text(), QString("1 = Manual"));
+    }
+
+    void pumpedOutletSchematicAndControls()
+    {
+        LoopController c;
+        LoopWindow w(&c);
+        w.show();
+        auto *hvSlider = w.findChild<QSlider *>("hvSlider");
+        auto *flowSlider = w.findChild<QSlider *>("outletFlowSlider");
+        QVERIFY(hvSlider && flowSlider);
+        // Valve outlet: HV-102 drawn and controlled, P-102 hidden.
+        QVERIFY(hvSlider->isVisible());
+        QVERIFY(!flowSlider->isVisible());
+        QCOMPARE(w.schematic()->labelText("hv-title"), QString("HV-102"));
+        QVERIFY(w.schematic()->labelText("p102-title").isEmpty());
+        QVERIFY(named(*w.schematic(), "HV-102")->isVisible());
+        QVERIFY(!named(*w.schematic(), "P-102")->isVisible());
+
+        LoopParams p = c.model().params();
+        p.outletMode = OutletMode::Pump;
+        p.outletPumpLpm = 120.0;
+        c.setParams(p);
+        emit c.stateChanged();
+        QVERIFY(!hvSlider->isVisible());
+        QVERIFY(flowSlider->isVisible());
+        QCOMPARE(flowSlider->minimum(), 0);
+        QCOMPARE(flowSlider->maximum(), 300);
+        QCOMPARE(flowSlider->value(), 120);
+        QCOMPARE(w.schematic()->labelText("p102-title"), QString("P-102"));
+        QCOMPARE(w.schematic()->labelText("p102-value"), QString("120 L/min"));
+        QVERIFY(w.schematic()->labelText("hv-title").isEmpty());
+        QVERIFY(w.schematic()->labelText("hv-value").isEmpty());
+        QVERIFY(!named(*w.schematic(), "HV-102")->isVisible());
+        QVERIFY(named(*w.schematic(), "P-102")->isVisible());
+
+        flowSlider->setValue(200);
+        QCOMPARE(c.model().params().outletPumpLpm, 200.0);
+        QVERIFY(c.model().params().outletMode == OutletMode::Pump);
+        QCOMPARE(w.schematic()->labelText("p102-value"), QString("200 L/min"));
+        // The level integrates: it moves at the rate set by the imbalance, not to a steady value.
+        c.setSpeedFactor(5);
+        c.resetState(); // OUT = balancing OUT (66.7 %): the level holds at 50 %
+        QVERIFY(qAbs(c.model().state().outPct - 200.0 / 300.0 * 100.0) < 1e-6);
+        c.setOut(50);
+        c.tickFor(2.0);
+        QVERIFY(c.model().state().levelM < 0.5);
+    }
+
+    void faceplateRelayControls()
+    {
+        LoopController c;
+        LoopWindow w(&c);
+        auto *fp = w.faceplate();
+        auto *relay = fp->findChild<QPushButton *>("relayButton");
+        auto *dEdit = fp->findChild<QLineEdit *>("relayDEdit");
+        auto *hEdit = fp->findChild<QLineEdit *>("relayHEdit");
+        auto *mode = fp->findChild<QPushButton *>("modeButton");
+        auto *up = fp->findChild<QPushButton *>("outUpButton");
+        auto *outEdit = fp->findChild<QLineEdit *>("outEdit");
+        auto *spEdit = fp->findChild<QLineEdit *>("spEdit");
+        QVERIFY(relay && dEdit && hEdit && mode && up && outEdit && spEdit);
+        QCOMPARE(relay->text(), QString("Relay test"));
+        QVERIFY(relay->isCheckable() && !relay->isChecked());
+        QCOMPARE(dEdit->text(), QString("10"));
+        QCOMPARE(hEdit->text(), QString("0.5"));
+
+        c.setOut(40);
+        QTest::mouseClick(relay, Qt::LeftButton);
+        QVERIFY(c.model().isRelay());
+        QVERIFY(relay->isChecked());
+        QCOMPARE(mode->text(), QString("RELAY"));
+        QVERIFY(!up->isEnabled() && !outEdit->isEnabled());
+        QVERIFY(spEdit->isEnabled());
+        QCOMPARE(c.model().state().relayBiasPct, 40.0);
+        QCOMPARE(w.findChild<QTableWidget *>("modbusTable")->item(2, 5)->text(),
+                 QString("Read only (RELAY)"));
+        QCOMPARE(w.findChild<QTableWidget *>("modbusTable")->item(4, 6)->text(), QString("1 = Relay on"));
+
+        // d and h: Enter applies, values are clamped.
+        dEdit->setText("20");
+        QTest::keyClick(dEdit, Qt::Key_Return);
+        QCOMPARE(c.model().relay().dPct, 20.0);
+        hEdit->setText("2,5");
+        QTest::keyClick(hEdit, Qt::Key_Return);
+        QCOMPARE(c.model().relay().hPct, 2.5);
+        dEdit->setText("80");
+        QTest::keyClick(dEdit, Qt::Key_Return);
+        QCOMPARE(c.model().relay().dPct, 50.0);
+        QCOMPARE(dEdit->text(), QString("50"));
+        hEdit->setText("abc");
+        QTest::keyClick(hEdit, Qt::Key_Return);
+        QCOMPARE(c.model().relay().hPct, 2.5);
+        QCOMPARE(hEdit->text(), QString("2.5"));
+        auto *t = w.findChild<QTableWidget *>("modbusTable");
+        QCOMPARE(t->item(5, 6)->text(), QString("50.0 %"));
+        QCOMPARE(t->item(6, 6)->text(), QString("2.5 %"));
+
+        // The mode button leaves the relay: Manual with OUT = bias.
+        c.tickFor(0.5);
+        QTest::mouseClick(mode, Qt::LeftButton);
+        QVERIFY(!c.model().isRelay() && !c.model().isAuto());
+        QCOMPARE(mode->text(), QString("MAN"));
+        QVERIFY(!relay->isChecked());
+        QVERIFY(up->isEnabled() && outEdit->isEnabled());
+        QCOMPARE(c.model().state().outPct, 40.0);
+
+        // The toggle off again, and Auto ends a relay.
+        QTest::mouseClick(relay, Qt::LeftButton);
+        QVERIFY(c.model().isRelay());
+        QTest::mouseClick(relay, Qt::LeftButton);
+        QVERIFY(!c.model().isRelay());
+        QTest::mouseClick(relay, Qt::LeftButton);
+        QTest::mouseClick(mode, Qt::LeftButton); // RELAY -> Manual
+        QVERIFY(!c.model().isRelay());
+        c.setRelayOn(true);
+        c.setAuto(true);
+        QVERIFY(c.model().isAuto() && !c.model().isRelay());
+        QCOMPARE(mode->text(), QString("AUTO"));
+        QVERIFY(!relay->isChecked());
+    }
+
+    void relayScenarioSaveAndOpen()
+    {
+        LoopController c;
+        LoopWindow w(&c);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("r.mbloop");
+        w.m_saveFileName = [&](const QString &) { return path; };
+        w.m_openFileName = [&](const QString &) { return path; };
+        LoopParams p = c.model().params();
+        p.outletMode = OutletMode::Pump;
+        p.outletPumpLpm = 90.0;
+        c.setParams(p);
+        c.setRelay(RelaySettings{.dPct = 15.0, .hPct = 1.0});
+        c.setRelayOn(true);
+        w.findChild<QAction *>("saveAction")->trigger();
+        c.setRelayOn(false);
+        c.setOutlet(OutletMode::Valve, 150.0);
+        w.findChild<QAction *>("openAction")->trigger();
+        QVERIFY(c.model().isRelay());
+        QCOMPARE(c.model().relay().dPct, 15.0);
+        QCOMPARE(c.model().relay().hPct, 1.0);
+        QVERIFY(c.model().params().outletMode == OutletMode::Pump);
+        QCOMPARE(c.model().params().outletPumpLpm, 90.0);
+        QCOMPARE(w.faceplate()->findChild<QPushButton *>("modeButton")->text(), QString("RELAY"));
     }
 
     void coilWriteSwitchesModeAndFaceplate()

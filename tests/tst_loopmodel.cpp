@@ -635,6 +635,234 @@ private slots:
         QCOMPARE(m.pid().tiS, 0.0);
         QCOMPARE(m.pid().tdS, 600.0);
     }
+
+    // ---- Pumped outlet (integrating level) -------------------------------------------------
+    void pumpOutletRampIsConstant()
+    {
+        LoopParams p = plain();
+        p.outletMode = OutletMode::Pump;
+        p.outletPumpLpm = 150.0;
+        LoopModel m;
+        m.reset(p, 60.0); // OUT 60 % -> 180 L/min in, 150 out
+        QVERIFY(std::isnan(LoopModel::steadyLevelM(p, 60.0)));
+        QCOMPARE(m.state().levelM, 0.5); // no steady level: starts at half the tank
+        const double qIn = kFcvMaxFlowM3s * 0.6;
+        const double qPump = 150.0 / 60000.0;
+        const double rate = (qIn - qPump) / kTankAreaM2; // m/s
+        m.advance(10.0);
+        QVERIFY(qAbs(m.state().levelM - (0.5 + rate * 10.0)) < 1e-6);
+        QVERIFY(qAbs(m.state().qHv - qPump) < 1e-12);
+        const double h1 = m.state().levelM;
+        m.advance(20.0); // same slope later: independent of the level
+        QVERIFY(qAbs((m.state().levelM - h1) - rate * 20.0) < 1e-6);
+        QVERIFY(qAbs(m.state().qHv - qPump) < 1e-12);
+    }
+
+    void pumpOutletBalancedHoldsLevel()
+    {
+        LoopParams p = plain();
+        p.outletMode = OutletMode::Pump;
+        p.outletPumpLpm = 150.0;
+        QVERIFY(qAbs(LoopModel::balancingOutPct(p) - 50.0) < 1e-9);
+        p.pumpSpeedPct = 50.0; // half the FCV flow: needs OUT 100 % for 150 L/min
+        QVERIFY(qAbs(LoopModel::balancingOutPct(p) - 100.0) < 1e-9);
+        p.pumpSpeedPct = 100.0;
+        LoopModel m;
+        m.reset(p, LoopModel::balancingOutPct(p));
+        m.advance(300.0);
+        QVERIFY(qAbs(m.state().levelM - 0.5) < 1e-9);
+        // Valve mode: the flow of HV-102 at half level.
+        LoopParams v = plain();
+        QVERIFY(qAbs(LoopModel::balancingOutPct(v) - 50.0) < 1e-2);
+        LoopParams z = plain();
+        z.pumpSpeedPct = 0.0;
+        QVERIFY(std::isnan(LoopModel::balancingOutPct(z)));
+    }
+
+    void pumpOutletEmptiesAndClampsAtZero()
+    {
+        LoopParams p = plain();
+        p.outletMode = OutletMode::Pump;
+        p.outletPumpLpm = 200.0;
+        LoopModel m;
+        m.reset(p, 20.0); // 60 L/min in, 200 out: drains
+        m.advance(600.0);
+        QCOMPARE(m.state().levelM, 0.0);
+        // At level 0 the pump gives only what comes in.
+        QVERIFY(qAbs(m.state().qHv - m.state().qIn) < 1e-12);
+        QVERIFY(m.state().qHv < 200.0 / 60000.0);
+        QVERIFY(m.state().pvPct >= 0.0);
+        // The tank fills again once the inflow exceeds the pump.
+        m.setOut(100.0);
+        m.advance(60.0);
+        QVERIFY(m.state().levelM > 0.0);
+    }
+
+    void pumpOutletFillsToOverflow()
+    {
+        LoopParams p = plain();
+        p.outletMode = OutletMode::Pump;
+        p.outletPumpLpm = 0.0;
+        LoopModel m;
+        m.reset(p, 100.0);
+        m.advance(300.0);
+        QVERIFY(m.state().overflowing);
+        QCOMPARE(m.state().levelM, kOverflowLevelM);
+        // Pump flow equals the inflow minus the overflow.
+        QVERIFY(qAbs(m.state().qOverflow - m.state().qIn) < 1e-9);
+    }
+
+    void pumpOutletIgnoresHvAndClampsFlow()
+    {
+        LoopParams p = plain();
+        p.outletMode = OutletMode::Pump;
+        p.outletPumpLpm = 500.0; // clamped to 300
+        p.hvOpeningPct = 0.0;
+        LoopModel m;
+        m.reset(p, 50.0);
+        QCOMPARE(m.params().outletPumpLpm, 300.0);
+        m.setParams(p);
+        p.outletPumpLpm = -5.0;
+        m.setParams(p);
+        QCOMPARE(m.params().outletPumpLpm, 0.0);
+        QVERIFY(LoopParams{} == LoopParams{});
+        QCOMPARE(LoopParams{}.outletPumpLpm, 150.0);
+        QVERIFY(LoopParams{}.outletMode == OutletMode::Valve);
+    }
+
+    // ---- Relay test ---------------------------------------------------------------------------
+    void relayReverseSwitchesWithHysteresis()
+    {
+        LoopParams p = plain();
+        LoopModel m;
+        m.reset(p, 40.0);
+        m.setSp(50.0);
+        m.setRelay(RelaySettings{.dPct = 10.0, .hPct = 2.0});
+        m.setRelayOn(true);
+        QVERIFY(m.isRelay() && !m.isAuto());
+        QCOMPARE(m.state().relayBiasPct, 40.0);
+        QCOMPARE(m.state().outPct, 40.0); // unchanged until PV leaves the band
+        m.advance(0.2);
+        // PV about 40 %, far below SP - h: OUT = bias + d
+        QVERIFY(m.state().pvPct < 48.0);
+        QCOMPARE(m.state().outPct, 50.0);
+        // Raise PV into the band: OUT stays.
+        m.setLevelM(0.49);
+        m.advance(0.2);
+        QCOMPARE(m.state().outPct, 50.0);
+        // Above SP + h: OUT = bias - d.
+        m.setLevelM(0.53);
+        m.advance(0.2);
+        QCOMPARE(m.state().outPct, 30.0);
+        // Back in the band: stays at bias - d.
+        m.setLevelM(0.51);
+        m.advance(0.2);
+        QCOMPARE(m.state().outPct, 30.0);
+        // Below SP - h again.
+        m.setLevelM(0.47);
+        m.advance(0.2);
+        QCOMPARE(m.state().outPct, 50.0);
+    }
+
+    void relayDirectActionSwapsSides()
+    {
+        LoopParams p = plain();
+        LoopModel m;
+        m.reset(p, 40.0);
+        m.setSp(50.0);
+        PidSettings pid;
+        pid.reverse = false;
+        m.setPid(pid);
+        m.setRelay(RelaySettings{.dPct = 10.0, .hPct = 1.0});
+        m.setRelayOn(true);
+        m.setLevelM(0.30); // PV low -> Direct: OUT down
+        m.advance(0.2);
+        QCOMPARE(m.state().outPct, 30.0);
+        m.setLevelM(0.70); // PV high -> OUT up
+        m.advance(0.2);
+        QCOMPARE(m.state().outPct, 50.0);
+    }
+
+    void relayLeavingReturnsToManualWithBias()
+    {
+        LoopModel m;
+        m.reset(plain(), 40.0);
+        m.setSp(90.0);
+        m.setRelay(RelaySettings{.dPct = 15.0, .hPct = 0.5});
+        m.setRelayOn(true);
+        m.advance(0.3);
+        QCOMPARE(m.state().outPct, 55.0);
+        m.setOut(10.0); // ignored in Relay
+        QCOMPARE(m.state().outPct, 55.0);
+        m.setRelayOn(false);
+        QVERIFY(!m.isRelay());
+        QVERIFY(!m.isAuto());
+        QCOMPARE(m.state().outPct, 40.0);
+        m.setOut(20.0); // writable again
+        QCOMPARE(m.state().outPct, 20.0);
+    }
+
+    void relayClampsOutAndSettings()
+    {
+        LoopModel m;
+        m.reset(plain(), 95.0);
+        m.setSp(100.0);
+        m.setRelay(RelaySettings{.dPct = 80.0, .hPct = 50.0}); // clamped to 50 and 10
+        QCOMPARE(m.relay().dPct, 50.0);
+        QCOMPARE(m.relay().hPct, 10.0);
+        m.setRelay(RelaySettings{.dPct = -1.0, .hPct = -1.0});
+        QCOMPARE(m.relay().dPct, 0.0);
+        QCOMPARE(m.relay().hPct, 0.0);
+        QCOMPARE(RelaySettings{}.dPct, 10.0);
+        QCOMPARE(RelaySettings{}.hPct, 0.5);
+        m.setRelay(RelaySettings{.dPct = 20.0, .hPct = 0.5});
+        m.setRelayOn(true);
+        m.advance(0.3);
+        QCOMPARE(m.state().outPct, 100.0); // 95 + 20 clamped
+    }
+
+    void relayAutoInteraction()
+    {
+        LoopModel m;
+        m.reset(plain(), 40.0);
+        m.setAuto(true);
+        m.setRelayOn(true); // from Auto: leaves Auto, bias = OUT
+        QVERIFY(m.isRelay() && !m.isAuto());
+        QCOMPARE(m.state().relayBiasPct, 40.0);
+        m.advance(0.3);
+        const double out = m.state().outPct;
+        QVERIFY(out != 40.0);
+        m.setAuto(true); // ends the relay first: Manual with bias, then Auto bumpless
+        QVERIFY(m.isAuto() && !m.isRelay());
+        QCOMPARE(m.state().outPct, 40.0);
+        m.setRelayOn(true);
+        m.reset(plain(), 50.0); // a reset ends the relay
+        QVERIFY(!m.isRelay() && !m.isAuto());
+    }
+
+    void relayOscillatesAroundSetpoint()
+    {
+        // Closed loop on the real process: a limit cycle around SP with period of tens of seconds.
+        LoopParams p;
+        p.ltNoisePct = 0.0;
+        LoopModel m;
+        m.reset(p, 50.0);
+        m.setSp(50.0);
+        m.setLevelM(0.40);
+        m.setRelay(RelaySettings{.dPct = 10.0, .hPct = 0.5});
+        m.setRelayOn(true);
+        int switches = 0;
+        double last = m.state().outPct;
+        for (int i = 0; i < 6000; ++i) { // 600 s in 0.1 s
+            m.advance(0.1);
+            if (m.state().outPct != last) {
+                ++switches;
+                last = m.state().outPct;
+            }
+        }
+        QVERIFY2(switches >= 4, qPrintable(QString::number(switches)));
+        QVERIFY(m.state().outPct == 60.0 || m.state().outPct == 40.0);
+    }
 };
 
 QTEST_MAIN(TstLoopModel)
