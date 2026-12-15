@@ -1,6 +1,9 @@
+#include "AnalysisCommon.h"
 #include "AnalysisPanel.h"
 #include "ClosedLoopAnalysis.h"
 #include "ClosedLoopPage.h"
+#include "ClosedLoopSim.h"
+#include "LabReport.h"
 #include "PidForm.h"
 #include "ProjectIO.h"
 #include "PlotCursors.h"
@@ -289,6 +292,13 @@ private slots:
     void predictionBaseline();
     void closedModeHintAndFindStep();
     void panelButtonsAndReadout();
+    void integratingModelTakeIsAutomatic();
+    void integratingModelButton();
+    void integratingModelUi();
+    void integratingTypingKeepsType();
+    void integratingTakeTuning();
+    void integratingPrediction();
+    void reportSectionsClosedLoop();
 };
 
 void TstClosedLoopPage::pageIsShown()
@@ -1388,6 +1398,359 @@ void TstClosedLoopPage::panelButtonsAndReadout()
     child<QToolButton>(fx.panel, "openLoopButton")->click();
     QVERIFY(copy->isEnabled() && exportButton->isEnabled());
     QVERIFY(exportButton->toolTip().isEmpty());
+}
+
+// ---------------------------------------------------------------------------------------------
+// v1.4.1: integrating models. The page is built directly on a Context that the test owns, with
+// Context::integrating filled by hand.
+
+namespace {
+
+IntegratingResult makeIntegrating(double kv, double deadTime, double t1 = 60.0)
+{
+    IntegratingResult r;
+    r.tagId = kPv;
+    r.valid = true;
+    r.t1 = t1;
+    r.t2 = t1 + 60.0;
+    r.stepTime = t1 + 10.0;
+    r.kv = kv;
+    r.deltaCo = 10.0;
+    r.deadTime = deadTime;
+    return r;
+}
+
+StepResult makeSelfRegulating(double k, double l, double t)
+{
+    StepResult r;
+    r.tagId = kPv;
+    r.valid = true;
+    r.t1 = 9.0;
+    r.t2 = 40.0;
+    r.gain = k;
+    r.deadTime = l;
+    r.timeConstant = t;
+    return r;
+}
+
+struct PageFx {
+    Recorder rec;
+    TrendPlot plot;
+    analysis::Context ctx;
+    int edits = 0;
+    std::unique_ptr<ClosedLoopPage> page;
+
+    explicit PageFx(bool integrating = true)
+    {
+        appendClosedLoop(rec, 0.0, false, 3.0);
+        const QList<Tag> tags = standardTags();
+        plot.setRecorder(&rec);
+        plot.setTags(tags);
+        plot.refresh();
+        plot.cursors()->setC1(9.0);
+        plot.cursors()->setC2(70.0);
+        ctx.tags = tags;
+        ctx.recorder = &rec;
+        ctx.plot = &plot;
+        ctx.settings.pvTagId = kPv;
+        ctx.settings.deltaCoTagId = kCo;
+        ctx.settings.spTagId = kSp;
+        ctx.settings.closedLoop.typedSpBefore = 50.0;
+        ctx.settings.closedLoop.typedSpAfter = 60.0;
+        if (integrating) {
+            ctx.settings.processType = ProcessType::Integrating;
+            ctx.integrating = makeIntegrating(0.02, 3.0);
+        } else {
+            ctx.results = {makeSelfRegulating(1.5, 2.0, 8.0)};
+        }
+        page = std::make_unique<ClosedLoopPage>(&ctx, [this] {
+            ++edits;
+            page->recompute();
+        });
+        page->recompute();
+    }
+    template<class T>
+    T *child(const char *name) const
+    {
+        return page->findChild<T *>(QLatin1String(name));
+    }
+};
+
+} // namespace
+
+void TstClosedLoopPage::integratingModelTakeIsAutomatic()
+{
+    PageFx fx;
+    ClosedLoopSettings &cl = fx.ctx.settings.closedLoop;
+    QVERIFY(!cl.modelSet);
+    QVERIFY(fx.page->takeOpenLoopModelIfUnset());
+    QVERIFY(cl.modelSet);
+    QVERIFY(cl.modelIntegrating);
+    QCOMPARE(cl.modelK, 0.02);
+    QCOMPARE(cl.modelLS, 3.0);
+    QCOMPARE(cl.modelSource, QStringLiteral("Integrating ramp, C1 = 60 s"));
+    QCOMPARE(fx.edits, 0); // the mode switch marks the project, not the page
+    // Once set it is kept.
+    fx.ctx.integrating = makeIntegrating(0.05, 1.0);
+    QVERIFY(!fx.page->takeOpenLoopModelIfUnset());
+    QCOMPARE(cl.modelK, 0.02);
+
+    // An invalid integrating result gives nothing: no result, Kv == 0, negative L.
+    for (int variant = 0; variant < 4; ++variant) {
+        PageFx bad;
+        switch (variant) {
+        case 0:
+            bad.ctx.integrating.reset();
+            break;
+        case 1:
+            bad.ctx.integrating = makeIntegrating(0.0, 3.0);
+            break;
+        case 2:
+            bad.ctx.integrating = makeIntegrating(0.02, -1.0);
+            break;
+        default:
+            bad.ctx.integrating->valid = false;
+            break;
+        }
+        bad.page->recompute();
+        QVERIFY2(!bad.page->takeOpenLoopModelIfUnset(), qPrintable(QString::number(variant)));
+        QVERIFY(!bad.ctx.settings.closedLoop.modelSet);
+    }
+    // L == 0 is fine (a model without dead time).
+    PageFx zero;
+    zero.ctx.integrating = makeIntegrating(-0.02, 0.0);
+    QVERIFY(zero.page->takeOpenLoopModelIfUnset());
+    QCOMPARE(zero.ctx.settings.closedLoop.modelK, -0.02);
+
+    // Self-regulating results give a self-regulating model.
+    PageFx self(false);
+    QVERIFY(self.page->takeOpenLoopModelIfUnset());
+    QVERIFY(!self.ctx.settings.closedLoop.modelIntegrating);
+    QCOMPARE(self.ctx.settings.closedLoop.modelK, 1.5);
+    QCOMPARE(self.ctx.settings.closedLoop.modelTS, 8.0);
+    // The process type decides: self-regulating results are not used while Integrating is chosen.
+    PageFx mixed(false);
+    mixed.ctx.settings.processType = ProcessType::Integrating;
+    QVERIFY(!mixed.page->takeOpenLoopModelIfUnset());
+}
+
+void TstClosedLoopPage::integratingModelButton()
+{
+    PageFx fx;
+    auto *button = fx.child<QPushButton>("useOpenLoopModelButton");
+    QVERIFY(button->isEnabled());
+    ClosedLoopSettings &cl = fx.ctx.settings.closedLoop;
+    // A typed self-regulating model is replaced by the integrating one.
+    cl.modelSet = true;
+    cl.modelK = 2.0;
+    cl.modelLS = 1.0;
+    cl.modelTS = 5.0;
+    cl.modelSource = QStringLiteral("typed");
+    button->click();
+    QCOMPARE(fx.edits, 1);
+    QVERIFY(cl.modelIntegrating);
+    QCOMPARE(cl.modelK, 0.02);
+    QCOMPARE(cl.modelLS, 3.0);
+    QCOMPARE(cl.modelTS, 5.0); // T is not used and left alone
+    QCOMPARE(cl.modelSource, QStringLiteral("Integrating ramp, C1 = 60 s"));
+
+    // Back to a self-regulating process: the button takes a self-regulating model again.
+    fx.ctx.settings.processType = ProcessType::SelfRegulating;
+    fx.ctx.results = {makeSelfRegulating(1.5, 2.0, 8.0)};
+    fx.page->recompute();
+    QVERIFY(button->isEnabled());
+    button->click();
+    QCOMPARE(fx.edits, 2);
+    QVERIFY(!cl.modelIntegrating);
+    QCOMPARE(cl.modelK, 1.5);
+    QCOMPARE(cl.modelLS, 2.0);
+    QCOMPARE(cl.modelTS, 8.0);
+
+    // No integrating result: disabled.
+    fx.ctx.settings.processType = ProcessType::Integrating;
+    fx.ctx.integrating.reset();
+    fx.page->recompute();
+    QVERIFY(!button->isEnabled());
+}
+
+void TstClosedLoopPage::integratingModelUi()
+{
+    PageFx fx;
+    auto *label = fx.child<QLabel>("predictionModelLabel");
+    auto *kSpin = fx.child<QDoubleSpinBox>("modelKSpin");
+    auto *tSpin = fx.child<QDoubleSpinBox>("modelTSpin");
+    auto *lSpin = fx.child<QDoubleSpinBox>("modelLSpin");
+    QVERIFY(fx.page->takeOpenLoopModelIfUnset());
+    fx.page->syncFromSettings();
+    fx.page->recompute();
+    QCOMPARE(label->text(),
+             QStringLiteral("Model: Kv = 0.02 degC/s/%, L = 3 s (Integrating ramp, C1 = 60 s)"));
+    QCOMPARE(fx.page->m_modelKLabel->text(), QStringLiteral("Kv"));
+    QVERIFY(tSpin->isHidden());
+    QVERIFY(fx.page->m_modelTLabel->isHidden());
+    QVERIFY(!kSpin->isHidden());
+    QCOMPARE(kSpin->value(), 0.02);
+    QCOMPARE(lSpin->value(), 3.0);
+    QVERIFY(kSpin->suffix().contains(QStringLiteral("degC/s/%")));
+    QVERIFY(kSpin->toolTip().contains(QStringLiteral("Kv")));
+
+    // A self-regulating model brings K and T back.
+    ClosedLoopSettings &cl = fx.ctx.settings.closedLoop;
+    cl.modelIntegrating = false;
+    cl.modelK = 1.5;
+    cl.modelLS = 2.0;
+    cl.modelTS = 8.0;
+    cl.modelSource = QStringLiteral("Smith");
+    fx.page->syncFromSettings();
+    QCOMPARE(label->text(), QStringLiteral("Model: K = 1.5 degC/%, L = 2 s, T = 8 s (Smith)"));
+    QCOMPARE(fx.page->m_modelKLabel->text(), QStringLiteral("K"));
+    QVERIFY(!tSpin->isHidden());
+    QVERIFY(!fx.page->m_modelTLabel->isHidden());
+    QVERIFY(kSpin->suffix().contains(QStringLiteral("degC/%")));
+    QVERIFY(!kSpin->suffix().contains(QStringLiteral("/s/")));
+
+    // No model: the usual hint, whichever type was set.
+    cl.modelSet = false;
+    fx.page->syncFromSettings();
+    QVERIFY(label->text().startsWith(QStringLiteral("No model yet")));
+}
+
+void TstClosedLoopPage::integratingTypingKeepsType()
+{
+    PageFx fx;
+    QVERIFY(fx.page->takeOpenLoopModelIfUnset());
+    fx.page->syncFromSettings();
+    ClosedLoopSettings &cl = fx.ctx.settings.closedLoop;
+    auto *kSpin = fx.child<QDoubleSpinBox>("modelKSpin");
+    auto *lSpin = fx.child<QDoubleSpinBox>("modelLSpin");
+    kSpin->setValue(0.03);
+    QCOMPARE(fx.edits, 1);
+    QVERIFY(cl.modelIntegrating);
+    QCOMPARE(cl.modelK, 0.03);
+    QCOMPARE(cl.modelSource, QStringLiteral("typed"));
+    lSpin->setValue(4.0);
+    QVERIFY(cl.modelIntegrating);
+    QCOMPARE(cl.modelLS, 4.0);
+    QCOMPARE(cl.modelTS, ClosedLoopSettings{}.modelTS); // T is left alone
+    QVERIFY(cl.modelSet);
+}
+
+void TstClosedLoopPage::integratingTakeTuning()
+{
+    PageFx fx;
+    QVERIFY(fx.page->takeOpenLoopModelIfUnset());
+    fx.page->syncFromSettings();
+    fx.page->recompute();
+    auto *combo = fx.child<QComboBox>("takeTuningCombo");
+    QCOMPARE(combo->count(), 3);
+    const QList<TuningRow> rows =
+        tuneIntegrating(0.02, 3.0, fx.ctx.settings.tuningRule, fx.ctx.settings.lambdaS);
+    QCOMPARE(rows.size(), 3);
+    combo->setCurrentIndex(1); // PI
+    fx.child<QPushButton>("takeTuningButton")->click();
+    QCOMPARE(fx.ctx.settings.closedLoop.predictionKp, *rows[1].kp);
+    QCOMPARE(fx.ctx.settings.closedLoop.predictionTiS, *rows[1].ti);
+    // Cohen-Coon has no integrating form: every row is "not defined" and nothing can be taken.
+    fx.ctx.settings.tuningRule = TuningRule::CohenCoon;
+    fx.page->recompute();
+    QVERIFY(combo->itemText(0).contains(QStringLiteral("not defined")));
+    QVERIFY(!fx.child<QPushButton>("takeTuningButton")->isEnabled());
+}
+
+void TstClosedLoopPage::integratingPrediction()
+{
+    PageFx fx;
+    QVERIFY(fx.page->takeOpenLoopModelIfUnset());
+    ClosedLoopSettings &cl = fx.ctx.settings.closedLoop;
+    cl.showPrediction = true;
+    cl.predictionKp = 2.0;
+    cl.predictionTiS = 30.0;
+    cl.predictionTdS = 0.0;
+    fx.page->syncFromSettings();
+    fx.page->recompute();
+    QVERIFY(fx.page->m_pred.valid);
+    QVERIFY(fx.page->m_pred.hasOutput);
+    QVERIFY(fx.page->m_pred.series.t.size() > 10);
+    // The simulation uses the integrating model: the same setup, run directly, gives the same PV.
+    const ClosedLoopResult &measured = fx.page->m_result;
+    QVERIFY(measured.valid);
+    SimulationSetup setup;
+    setup.model = ProcessModel{0.02, 3.0, 1.0, true};
+    setup.pid.kp = 2.0;
+    setup.pid.ti = 30.0;
+    setup.test = ClosedLoopTest::SetpointStep;
+    setup.pv0 = measured.spBefore;
+    // The balancing output is the CO just before the test (the data has CO = 40 at rest).
+    setup.co0 = 40.0;
+    setup.spStep = measured.spAfter - measured.spBefore;
+    setup.coMin = fx.ctx.settings.coRangeMin;
+    setup.coMax = fx.ctx.settings.coRangeMax;
+    const double duration = measured.t2 - measured.startTime;
+    setup.dtS = std::max(0.1, duration / 20000.0);
+    setup.durationS = duration + setup.dtS;
+    const ClosedLoopSeries direct = simulateClosedLoop(setup);
+    QCOMPARE(direct.t.size(), fx.page->m_pred.series.t.size());
+    QVERIFY(direct.pv.size() > 10);
+    for (qsizetype i = 0; i < direct.pv.size(); i += 97)
+        QVERIFY(std::abs(direct.pv.at(i) - fx.page->m_pred.series.pv.at(i)) < 1e-9);
+    // An integrator with a P+I controller moves the PV towards the new setpoint and the table shows it.
+    QVERIFY(fx.page->m_pred.series.pv.last() > measured.spBefore);
+    auto *table = fx.child<QTableWidget>("performanceTable");
+    QCOMPARE(table->columnCount(), 3);
+    QVERIFY(table->item(0, 2) && table->item(0, 2)->text() != analysis::kDash);
+    // The prediction depends on the model type: a first-order model with the same numbers gives
+    // another response.
+    cl.modelIntegrating = false;
+    cl.modelTS = 8.0;
+    fx.page->syncFromSettings();
+    fx.page->recompute();
+    QVERIFY(fx.page->m_pred.valid);
+    QVERIFY(std::abs(fx.page->m_pred.series.pv.last() - direct.pv.last()) > 1e-6);
+}
+
+void TstClosedLoopPage::reportSectionsClosedLoop()
+{
+    PageFx fx;
+    QVERIFY(fx.page->takeOpenLoopModelIfUnset());
+    ClosedLoopSettings &cl = fx.ctx.settings.closedLoop;
+    cl.showPrediction = true;
+    cl.predictionKp = 2.0;
+    cl.predictionTiS = 30.0;
+    fx.page->syncFromSettings();
+    fx.page->recompute();
+    const QList<LabReportSection> s = fx.page->reportSections();
+    QList<LabReportSection::Kind> kinds;
+    for (const LabReportSection &sec : s)
+        kinds << sec.kind;
+    QCOMPARE(kinds, (QList<LabReportSection::Kind>{LabReportSection::Kind::Settings,
+                                                   LabReportSection::Kind::Performance,
+                                                   LabReportSection::Kind::Checks}));
+    QVERIFY(s[0].html.contains(QStringLiteral("Setpoint step")));
+    QVERIFY(s[0].html.contains(QStringLiteral("PV [degC]")));
+    QVERIFY(s[0].html.contains(QStringLiteral("Settling band")));
+    QVERIFY(s[0].html.contains(QStringLiteral("Model: Kv = 0.02")));
+    QVERIFY(s[0].html.contains(QStringLiteral("<table border=\"1\" cellspacing=\"0\" cellpadding=\"3\">")));
+    QVERIFY(s[1].html.contains(QStringLiteral("<th>Quantity</th><th>Measured</th><th>Predicted</th>")));
+    QVERIFY(s[1].html.contains(QStringLiteral("<td>Overshoot</td>")));
+    QVERIFY(s[1].html.contains(QStringLiteral("IAE")));
+    QVERIFY(s[2].html.contains(QStringLiteral("<ul>")) || s[2].html.contains(QStringLiteral("<p>")));
+
+    // Without the prediction: two columns, no model row; escaped text.
+    cl.showPrediction = false;
+    fx.page->recompute();
+    const QList<LabReportSection> plain = fx.page->reportSections();
+    QVERIFY(plain[1].html.contains(QStringLiteral("<th>Quantity</th><th>Measured</th></tr>")));
+    QVERIFY(!plain[0].html.contains(QStringLiteral("Prediction model")));
+    fx.ctx.tags[1].name = QStringLiteral("P<V>&");
+    fx.page->recompute();
+    const QList<LabReportSection> escaped = fx.page->reportSections();
+    QVERIFY(escaped[0].html.contains(QStringLiteral("P&lt;V&gt;&amp; [degC]")));
+
+    // No result: no sections.
+    fx.plot.cursors()->setC1(500.0);
+    fx.plot.cursors()->setC2(600.0);
+    fx.page->recompute();
+    QVERIFY(fx.page->reportSections().isEmpty());
 }
 
 QTEST_MAIN(TstClosedLoopPage)

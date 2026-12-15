@@ -365,7 +365,17 @@ void ClosedLoopPage::updatePredictionLabels()
     m_gainLabel->setText(labels.gain);
     m_integralLabel->setText(labels.integral);
     m_derivativeLabel->setText(labels.derivative);
-    setSuffixIfChanged(m_modelKSpin, m_ctx->kUnit().isEmpty() ? QString() : u' ' + m_ctx->kUnit());
+    const QString kUnit = unitOfK();
+    setSuffixIfChanged(m_modelKSpin, kUnit.isEmpty() ? QString() : u' ' + kUnit);
+}
+
+QString ClosedLoopPage::unitOfK() const
+{
+    if (!m_ctx->settings.closedLoop.modelIntegrating)
+        return m_ctx->kUnit();
+    const QString p = m_ctx->pvUnit();
+    const QString c = m_ctx->coUnit();
+    return (!p.isEmpty() && !c.isEmpty()) ? p + QStringLiteral("/s/") + c : QString();
 }
 
 void ClosedLoopPage::syncPredictionSpins()
@@ -479,10 +489,23 @@ void ClosedLoopPage::onModelSpinEdited()
     ClosedLoopSettings &cl = m_ctx->settings.closedLoop;
     cl.modelK = m_modelKSpin->value();
     cl.modelLS = m_modelLSpin->value();
-    cl.modelTS = m_modelTSpin->value();
+    if (!cl.modelIntegrating) // typing keeps the model's type; an integrating model has no T
+        cl.modelTS = m_modelTSpin->value();
     cl.modelSet = true;
     cl.modelSource = tr("typed");
     m_userEdited();
+}
+
+void ClosedLoopPage::applyModel(const ProcessModel &model, const QString &source)
+{
+    ClosedLoopSettings &cl = m_ctx->settings.closedLoop;
+    cl.modelK = model.k;
+    cl.modelLS = model.l;
+    if (!model.integrating)
+        cl.modelTS = model.t;
+    cl.modelIntegrating = model.integrating;
+    cl.modelSet = true;
+    cl.modelSource = source;
 }
 
 void ClosedLoopPage::onUseOpenLoopModel()
@@ -491,17 +514,28 @@ void ClosedLoopPage::onUseOpenLoopModel()
     const std::optional<ProcessModel> model = currentOpenLoopModel(&source);
     if (!model)
         return;
-    ClosedLoopSettings &cl = m_ctx->settings.closedLoop;
-    cl.modelK = model->k;
-    cl.modelLS = model->l;
-    cl.modelTS = model->t;
-    cl.modelSet = true;
-    cl.modelSource = source;
+    applyModel(*model, source);
     m_userEdited();
 }
 
 std::optional<ProcessModel> ClosedLoopPage::currentOpenLoopModel(QString *source) const
 {
+    if (m_ctx->settings.processType == ProcessType::Integrating) {
+        const std::optional<IntegratingResult> &ir = m_ctx->integrating;
+        if (!ir || !ir->valid || !ir->kv || !ir->deadTime)
+            return std::nullopt;
+        const double kv = *ir->kv;
+        if (!std::isfinite(kv) || kv == 0.0 || !std::isfinite(*ir->deadTime) || *ir->deadTime < 0.0)
+            return std::nullopt;
+        if (source)
+            *source = tr("Integrating ramp, C1 = %1 s").arg(g4(ir->t1));
+        ProcessModel m;
+        m.k = kv;
+        m.l = *ir->deadTime;
+        m.t = m_ctx->settings.closedLoop.modelTS;
+        m.integrating = true;
+        return m;
+    }
     if (m_ctx->results.isEmpty())
         return std::nullopt;
     const StepResult &r = m_ctx->results.first();
@@ -528,11 +562,7 @@ bool ClosedLoopPage::takeOpenLoopModelIfUnset()
     const std::optional<ProcessModel> model = currentOpenLoopModel(&source);
     if (!model)
         return false;
-    cl.modelK = model->k;
-    cl.modelLS = model->l;
-    cl.modelTS = model->t;
-    cl.modelSet = true;
-    cl.modelSource = source;
+    applyModel(*model, source);
     return true;
 }
 
@@ -556,9 +586,11 @@ std::optional<ProcessModel> ClosedLoopPage::openLoopModel() const
 {
     const ClosedLoopSettings &cl = m_ctx->settings.closedLoop;
     if (!cl.modelSet || !std::isfinite(cl.modelK) || cl.modelK == 0.0 || !std::isfinite(cl.modelLS)
-        || cl.modelLS < 0.0 || !std::isfinite(cl.modelTS) || !(cl.modelTS > 0.0))
+        || cl.modelLS < 0.0)
         return std::nullopt;
-    return ProcessModel{cl.modelK, cl.modelLS, cl.modelTS};
+    if (!cl.modelIntegrating && (!std::isfinite(cl.modelTS) || !(cl.modelTS > 0.0)))
+        return std::nullopt;
+    return ProcessModel{cl.modelK, cl.modelLS, cl.modelTS, cl.modelIntegrating};
 }
 
 QList<TuningRow> ClosedLoopPage::tuningRows() const
@@ -566,6 +598,10 @@ QList<TuningRow> ClosedLoopPage::tuningRows() const
     const std::optional<ProcessModel> model = openLoopModel();
     if (!model)
         return {};
+    if (model->integrating) {
+        return tuneIntegrating(model->k, model->l, m_ctx->settings.tuningRule,
+                               m_ctx->settings.lambdaS);
+    }
     return tune(model->k, model->l, model->t, m_ctx->settings.tuningRule, m_ctx->settings.lambdaS);
 }
 
@@ -626,7 +662,23 @@ void ClosedLoopPage::rebuildTakeTuningCombo()
 void ClosedLoopPage::updateModelUi()
 {
     const std::optional<ProcessModel> model = openLoopModel();
-    if (model) {
+    const bool integ = m_ctx->settings.closedLoop.modelIntegrating;
+    m_modelKLabel->setText(integ ? tr("Kv") : tr("K"));
+    m_modelTLabel->setVisible(!integ);
+    m_modelTSpin->setVisible(!integ);
+    m_modelKSpin->setToolTip(
+        integ ? tr("Integrating gain Kv: change of the PV slope per unit of controller output "
+                   "(PV units per second per CO unit). Type a model from another tool, or use the "
+                   "open-loop model.")
+              : tr("Process gain K: change of the PV per unit of controller output. Type a model "
+                   "from another tool, or use the open-loop model."));
+    setSuffixIfChanged(m_modelKSpin, unitOfK().isEmpty() ? QString() : u' ' + unitOfK());
+    if (model && model->integrating) {
+        m_modelLabel->setText(
+            tr("Model: Kv = %1, L = %2 s (%3)")
+                .arg(withUnit(g4(model->k), unitOfK()), g4(model->l),
+                     m_ctx->settings.closedLoop.modelSource));
+    } else if (model) {
         m_modelLabel->setText(
             tr("Model: K = %1, L = %2 s, T = %3 s (%4)")
                 .arg(withUnit(g4(model->k), m_ctx->kUnit()), g4(model->l), g4(model->t),
@@ -691,6 +743,8 @@ void ClosedLoopPage::updatePrediction()
         if (!std::isfinite(co0))
             co0 = m_ctx->recorder->sampleAt(coTag->id, m_result.startTime);
     }
+    // An integrating model starts balanced: co0 is the output that holds the PV still, which is
+    // the output at the start of the test (the PV is assumed to be still there).
     const bool hasCo = std::isfinite(co0);
     if (!hasCo)
         co0 = (s.coRangeMin + s.coRangeMax) / 2.0;
@@ -719,7 +773,7 @@ void ClosedLoopPage::updatePrediction()
                             setup.model.k, setup.model.l, setup.model.t, setup.pid.kp,
                             setup.pid.ti.value_or(0.0), setup.pid.td.value_or(0.0),
                             cl.settlingBandPct, hasCo ? 1.0 : 0.0, m_result.t2,
-                            settlingBand(m_result)};
+                            settlingBand(m_result), setup.model.integrating ? 1.0 : 0.0};
     if (m_pred.valid && m_pred.key == key)
         return;
 
@@ -1312,10 +1366,92 @@ QString ClosedLoopPage::explain(Quantity q, const ClosedLoopResult *r, bool pred
     return tip(name, meaning, lines);
 }
 
-} // namespace mb
+// ---------------------------------------------------------------------------------------------
+// Lab report
 
-// v1.4.1 stub (contract; implemented by the open-loop UI task).
-QList<mb::LabReportSection> mb::ClosedLoopPage::reportSections() const
+namespace {
+
+QString tableHtml(const QTableWidget *t)
 {
-    return {};
+    QString h = QStringLiteral("<table border=\"1\" cellspacing=\"0\" cellpadding=\"3\">\n<tr>");
+    for (int c = 0; c < t->columnCount(); ++c) {
+        const QTableWidgetItem *hi = t->horizontalHeaderItem(c);
+        h += QStringLiteral("<th>") + (hi ? hi->text() : QString()).toHtmlEscaped()
+             + QStringLiteral("</th>");
+    }
+    h += QStringLiteral("</tr>\n");
+    for (int r = 0; r < t->rowCount(); ++r) {
+        h += QStringLiteral("<tr>");
+        for (int c = 0; c < t->columnCount(); ++c) {
+            const QTableWidgetItem *item = t->item(r, c);
+            const bool right = item && (item->textAlignment() & Qt::AlignRight);
+            h += right ? QStringLiteral("<td align=\"right\">") : QStringLiteral("<td>");
+            h += (item ? item->text() : QString()).toHtmlEscaped() + QStringLiteral("</td>");
+        }
+        h += QStringLiteral("</tr>\n");
+    }
+    return h + QStringLiteral("</table>");
 }
+
+} // namespace
+
+QList<LabReportSection> ClosedLoopPage::reportSections() const
+{
+    if (!m_analysed || !m_result.valid)
+        return {};
+    const AnalysisSettings &s = m_ctx->settings;
+    const ClosedLoopSettings &cl = s.closedLoop;
+    const bool step = m_result.test == ClosedLoopTest::SetpointStep;
+    const Tag *pv = m_ctx->tagById(s.pvTagId);
+    const Tag *sp = m_ctx->tagById(s.spTagId);
+    const PlotCursors *cur = m_ctx->cursors();
+
+    QList<QPair<QString, QString>> rows;
+    rows << qMakePair(tr("Test"), step ? tr("Setpoint step") : tr("Disturbance"));
+    rows << qMakePair(tr("Process value (PV)"), pv ? tagLabel(*pv) : QString::number(s.pvTagId));
+    if (sp)
+        rows << qMakePair(tr("Setpoint (SP)"), tagLabel(*sp));
+    const QString pu = m_ctx->pvUnit();
+    rows << qMakePair(step ? tr("SP before → SP after") : tr("Setpoint"),
+                      step ? QStringLiteral("%1 → %2").arg(g4(m_result.spBefore),
+                                                           withUnit(g4(m_result.spAfter), pu))
+                           : withUnit(g4(m_result.spAfter), pu));
+    rows << qMakePair(tr("Settling band"), QStringLiteral("%1 %").arg(g4(cl.settlingBandPct)));
+    if (cur && cur->hasC1() && cur->hasC2()) {
+        rows << qMakePair(tr("Cursors"), QStringLiteral("C1 = %1, C2 = %2")
+                                             .arg(fmtSeconds(cur->c1()), fmtSeconds(cur->c2())));
+    }
+    if (cl.showPrediction && openLoopModel()) {
+        rows << qMakePair(tr("Prediction model"), m_modelLabel->text());
+        QStringList pid{m_gainLabel->text() + QStringLiteral(" = ") + g4(m_gainSpin->value())};
+        if (m_integralSpin->value() > 0.0)
+            pid << m_integralLabel->text() + QStringLiteral(" = ") + g4(m_integralSpin->value());
+        if (m_derivativeSpin->value() > 0.0)
+            pid << m_derivativeLabel->text() + QStringLiteral(" = ") + g4(m_derivativeSpin->value());
+        rows << qMakePair(tr("Predicted controller"), pid.join(QStringLiteral(", ")));
+    }
+    QString settings = QStringLiteral("<table border=\"1\" cellspacing=\"0\" cellpadding=\"3\">\n<tr><th>")
+                       + tr("Setting").toHtmlEscaped() + QStringLiteral("</th><th>")
+                       + tr("Value").toHtmlEscaped() + QStringLiteral("</th></tr>\n");
+    for (const auto &row : std::as_const(rows)) {
+        settings += QStringLiteral("<tr><td>") + row.first.toHtmlEscaped() + QStringLiteral("</td><td>")
+                    + row.second.toHtmlEscaped() + QStringLiteral("</td></tr>\n");
+    }
+    settings += QStringLiteral("</table>");
+
+    QString checks;
+    if (m_checksList->count() == 0) {
+        checks = QStringLiteral("<p>") + tr("No problems found.").toHtmlEscaped() + QStringLiteral("</p>");
+    } else {
+        checks = QStringLiteral("<ul>");
+        for (int i = 0; i < m_checksList->count(); ++i)
+            checks += QStringLiteral("<li>") + m_checksList->item(i)->text().toHtmlEscaped()
+                      + QStringLiteral("</li>");
+        checks += QStringLiteral("</ul>");
+    }
+    return {{LabReportSection::Kind::Settings, tr("Settings"), settings},
+            {LabReportSection::Kind::Performance, tr("Performance"), tableHtml(m_table)},
+            {LabReportSection::Kind::Checks, tr("Checks"), checks}};
+}
+
+} // namespace mb

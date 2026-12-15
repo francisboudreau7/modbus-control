@@ -25,7 +25,9 @@
 #include <QListWidget>
 #include <QPen>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QResizeEvent>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QStyle>
 #include <QTableWidget>
@@ -36,6 +38,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 
 namespace mb {
 
@@ -160,14 +163,27 @@ void OpenLoopPage::buildUi()
     m_checksList->setTextElideMode(Qt::ElideNone);
     m_checksList->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_checksList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    mg->addWidget(new QLabel(tr("Method"), modelGroup), 0, 0);
-    mg->addWidget(m_methodCombo, 0, 1, 1, 3);
-    mg->addWidget(new QLabel(tr("From %"), modelGroup), 1, 0);
-    mg->addWidget(m_fromSpin, 1, 1);
-    mg->addWidget(new QLabel(tr("To %"), modelGroup), 1, 2);
-    mg->addWidget(m_toSpin, 1, 3);
-    mg->addWidget(m_tangentT632Check, 2, 0, 1, 4);
-    mg->addWidget(m_resultsTable, 3, 0, 1, 4);
+    m_processTypeCombo = new QComboBox(modelGroup);
+    m_processTypeCombo->setObjectName(QStringLiteral("processTypeCombo"));
+    m_processTypeCombo->addItem(tr("Self-regulating"), static_cast<int>(ProcessType::SelfRegulating));
+    m_processTypeCombo->addItem(tr("Integrating"), static_cast<int>(ProcessType::Integrating));
+    m_processTypeCombo->setToolTip(
+        tr("Self-regulating: the PV settles at a new level after a CO step (first order plus dead "
+           "time). Integrating: the PV keeps ramping after a CO step (a tank level with a pumped "
+           "outlet); the model is a ramp with a dead time."));
+    m_methodLabel = new QLabel(tr("Method"), modelGroup);
+    m_fromLabel = new QLabel(tr("From %"), modelGroup);
+    m_toLabel = new QLabel(tr("To %"), modelGroup);
+    mg->addWidget(new QLabel(tr("Process type"), modelGroup), 0, 0);
+    mg->addWidget(m_processTypeCombo, 0, 1, 1, 3);
+    mg->addWidget(m_methodLabel, 1, 0);
+    mg->addWidget(m_methodCombo, 1, 1, 1, 3);
+    mg->addWidget(m_fromLabel, 2, 0);
+    mg->addWidget(m_fromSpin, 2, 1);
+    mg->addWidget(m_toLabel, 2, 2);
+    mg->addWidget(m_toSpin, 2, 3);
+    mg->addWidget(m_tangentT632Check, 3, 0, 1, 4);
+    mg->addWidget(m_resultsTable, 4, 0, 1, 4);
 
     // Compare with: other methods' L, T and fit (and curves) next to the selected one.
     m_compareRow = new QWidget(modelGroup);
@@ -195,7 +211,7 @@ void OpenLoopPage::buildUi()
         connect(box, &QCheckBox::toggled, this, [this] { onCompareToggled(); });
     }
     cr->addStretch(1);
-    mg->addWidget(m_compareRow, 4, 0, 1, 4);
+    mg->addWidget(m_compareRow, 5, 0, 1, 4);
     m_compareTable = new QTableWidget(0, 4, modelGroup);
     m_compareTable->setObjectName(QStringLiteral("compareTable"));
     m_compareTable->setHorizontalHeaderLabels(
@@ -206,7 +222,7 @@ void OpenLoopPage::buildUi()
     m_compareTable->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setupTable(m_compareTable);
     m_compareTable->hide();
-    mg->addWidget(m_compareTable, 5, 0, 1, 4);
+    mg->addWidget(m_compareTable, 6, 0, 1, 4);
     m_modelColorButton = new QPushButton(modelGroup);
     m_modelColorButton->setObjectName(QStringLiteral("modelColorButton"));
     m_modelColorButton->setToolTip(tr("Colour of the model curve"));
@@ -214,10 +230,18 @@ void OpenLoopPage::buildUi()
     m_pickColor = [](const QColor &initial, QWidget *parent) {
         return QColorDialog::getColor(initial, parent, tr("Colour of the model curve"));
     };
-    mg->addWidget(m_showModelCheck, 6, 0, 1, 3);
-    mg->addWidget(m_modelColorButton, 6, 3, Qt::AlignRight);
-    mg->addWidget(m_checksList, 7, 0, 1, 4);
+    mg->addWidget(m_showModelCheck, 7, 0, 1, 3);
+    mg->addWidget(m_modelColorButton, 7, 3, Qt::AlignRight);
+    mg->addWidget(m_checksList, 8, 0, 1, 4);
     col->addWidget(modelGroup);
+    connect(m_processTypeCombo, &QComboBox::currentIndexChanged, this, [this] {
+        if (m_updating)
+            return;
+        m_ctx->settings.processType =
+            static_cast<ProcessType>(m_processTypeCombo->currentData().toInt());
+        updateEnabled();
+        m_userEdited();
+    });
     connect(m_methodCombo, &QComboBox::currentIndexChanged, this, [this] { onMethodChanged(); });
     connect(m_fromSpin, &QDoubleSpinBox::valueChanged, this, [this] { onModelPercentChanged(); });
     connect(m_toSpin, &QDoubleSpinBox::valueChanged, this, [this] { onModelPercentChanged(); });
@@ -286,6 +310,62 @@ void OpenLoopPage::buildUi()
         m_ctx->settings.timeInMinutes = on;
         m_userEdited();
     });
+
+    // Kept results
+    auto *keptGroup = new QGroupBox(tr("Kept results"), this);
+    keptGroup->setObjectName(QStringLiteral("keptGroup"));
+    auto *kg = new QGridLayout(keptGroup);
+    m_keepButton = new QPushButton(tr("Keep this result"), keptGroup);
+    m_keepButton->setObjectName(QStringLiteral("keepButton"));
+    m_removeKeptButton = new QPushButton(tr("Remove"), keptGroup);
+    m_removeKeptButton->setObjectName(QStringLiteral("removeKeptButton"));
+    m_removeKeptButton->setToolTip(tr("Remove the selected kept results."));
+    m_removeKeptButton->setEnabled(false);
+    m_keptTable = new QTableWidget(0, 8, keptGroup);
+    m_keptTable->setObjectName(QStringLiteral("keptTable"));
+    m_keptTable->setHorizontalHeaderLabels({tr("Label"), tr("Type"), tr("PV at start"), tr("ΔCO"),
+                                            tr("K or Kv"), QStringLiteral("L (s)"),
+                                            QStringLiteral("T (s)"), tr("Fit")});
+    m_keptTable->verticalHeader()->setVisible(false);
+    m_keptTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_keptTable->horizontalHeader()->setStretchLastSection(true);
+    setupTable(m_keptTable);
+    m_keptTable->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
+    m_keptTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_keptTable->setWordWrap(false);
+    m_keptPlot = new QwtPlot(keptGroup);
+    m_keptPlot->setObjectName(QStringLiteral("keptPlot"));
+    m_keptPlot->setCanvasBackground(Qt::white);
+    m_keptPlot->setAxisTitle(QwtPlot::xBottom, tr("PV at start"));
+    m_keptPlot->setAxisTitle(QwtPlot::yLeft, tr("K or Kv"));
+    m_keptPlot->setFixedHeight(170);
+    m_keptPlot->setToolTip(tr("Gain of each kept result against the PV at the start of the step "
+                              "(filled: step up, hollow: step down). A flat line means a linear "
+                              "process."));
+    m_keptPlot->hide();
+    m_keptChecksList = new QListWidget(keptGroup);
+    m_keptChecksList->setObjectName(QStringLiteral("keptChecksList"));
+    m_keptChecksList->setSelectionMode(QAbstractItemView::NoSelection);
+    m_keptChecksList->setFocusPolicy(Qt::NoFocus);
+    m_keptChecksList->setWordWrap(true);
+    m_keptChecksList->setTextElideMode(Qt::ElideNone);
+    m_keptChecksList->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_keptChecksList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_keptChecksList->hide();
+    kg->addWidget(m_keepButton, 0, 0);
+    kg->addWidget(m_removeKeptButton, 0, 1);
+    kg->addWidget(m_keptTable, 1, 0, 1, 2);
+    kg->addWidget(m_keptPlot, 2, 0, 1, 2);
+    kg->addWidget(m_keptChecksList, 3, 0, 1, 2);
+    col->addWidget(keptGroup);
+    connect(m_keepButton, &QPushButton::clicked, this, [this] { onKeep(); });
+    connect(m_removeKeptButton, &QPushButton::clicked, this, [this] { onRemoveKept(); });
+    connect(m_keptTable, &QTableWidget::itemChanged, this,
+            [this](QTableWidgetItem *item) { onKeptItemChanged(item); });
+    connect(m_keptTable, &QTableWidget::itemSelectionChanged, this, [this] {
+        m_removeKeptButton->setEnabled(!m_keptTable->selectedItems().isEmpty());
+    });
+    rebuildKept();
 }
 
 void OpenLoopPage::resizeEvent(QResizeEvent *event)
@@ -320,7 +400,18 @@ void OpenLoopPage::updateEnabled()
     const bool custom = s.method == ModelMethod::Custom;
     m_fromSpin->setEnabled(custom);
     m_toSpin->setEnabled(custom);
-    m_tangentT632Check->setVisible(s.method == ModelMethod::Tangent);
+    const bool integrating = integratingShown();
+    // The integrating model has no method: its controls and the comparison are hidden.
+    m_methodLabel->setVisible(!integrating);
+    m_methodCombo->setVisible(!integrating);
+    m_fromLabel->setVisible(!integrating);
+    m_fromSpin->setVisible(!integrating);
+    m_toLabel->setVisible(!integrating);
+    m_toSpin->setVisible(!integrating);
+    m_compareRow->setVisible(!integrating);
+    if (integrating)
+        m_compareTable->hide();
+    m_tangentT632Check->setVisible(!integrating && s.method == ModelMethod::Tangent);
     // The selected method is always shown first in compareTable: no box for it.
     for (auto it = m_compareChecks.cbegin(); it != m_compareChecks.cend(); ++it)
         it.value()->setVisible(it.key() != s.method);
@@ -340,6 +431,9 @@ void OpenLoopPage::syncFromSettings()
         const QSignalBlocker b14(m_lambdaSpin);
         const QSignalBlocker b15(m_minutesCheck);
         const QSignalBlocker b16(m_tangentT632Check);
+        const QSignalBlocker b17(m_processTypeCombo);
+        m_processTypeCombo->setCurrentIndex(
+            std::max(0, m_processTypeCombo->findData(static_cast<int>(s.processType))));
         m_tangentT632Check->setChecked(s.tangentT632);
         for (auto it = m_compareChecks.cbegin(); it != m_compareChecks.cend(); ++it) {
             const QSignalBlocker blocker(it.value());
@@ -354,6 +448,7 @@ void OpenLoopPage::syncFromSettings()
     }
     syncModelSpins();
     updateEnabled();
+    rebuildKept();
     m_updating = was;
 }
 
@@ -443,7 +538,7 @@ void OpenLoopPage::rebuildCompare()
     m_compareResults.clear();
     m_compareTable->setRowCount(0);
     const QList<ModelMethod> methods = comparedMethods();
-    if (methods.isEmpty()) {
+    if (methods.isEmpty() || integratingShown()) {
         m_compareTable->hide();
         return;
     }
@@ -493,11 +588,94 @@ void OpenLoopPage::recompute()
     rebuildResultsTable();
     rebuildChecks();
     rebuildTuningTable();
+    rebuildKept();
+}
+
+bool OpenLoopPage::integratingShown() const
+{
+    return m_ctx->settings.processType == ProcessType::Integrating;
+}
+
+const IntegratingResult *OpenLoopPage::integratingResult() const
+{
+    if (!integratingShown() || !m_ctx->integrating || !m_ctx->integrating->valid)
+        return nullptr;
+    return &*m_ctx->integrating;
+}
+
+QString OpenLoopPage::kvUnit() const
+{
+    const QString p = m_ctx->pvUnit();
+    const QString c = m_ctx->coUnit();
+    return (!p.isEmpty() && !c.isEmpty()) ? p + QStringLiteral("/s/") + c : QString();
 }
 
 void OpenLoopPage::rebuildResultsTable()
 {
     m_resultsTable->setRowCount(0);
+    if (integratingShown()) {
+        const IntegratingResult *ir = integratingResult();
+        const QString pu = m_ctx->pvUnit();
+        const QString cu = m_ctx->coUnit();
+        struct IRow {
+            Quantity q;
+            QString label;
+        };
+        QList<IRow> irows = {{Quantity::SlopeBefore, tr("Slope before")},
+                             {Quantity::SlopeAfter, tr("Slope after")},
+                             {Quantity::DeltaCo, kDelta + QStringLiteral("CO")},
+                             {Quantity::Kv, QStringLiteral("Kv")}};
+        if (m_ctx->percentGainsShown())
+            irows.append({Quantity::KvPct, QStringLiteral("Kv (%/s/%)")});
+        irows.append({{Quantity::L, QStringLiteral("L")}, {Quantity::Fit, tr("Fit error")}});
+        const QString perS = pu.isEmpty() ? QStringLiteral("1/s") : pu + QStringLiteral("/s");
+        for (const IRow &row : std::as_const(irows)) {
+            QString value = kDash;
+            if (ir) {
+                switch (row.q) {
+                case Quantity::SlopeBefore:
+                    value = withUnit(g4(ir->slopeBefore), pu.isEmpty() ? QString() : perS);
+                    break;
+                case Quantity::SlopeAfter:
+                    value = withUnit(g4(ir->slopeAfter), pu.isEmpty() ? QString() : perS);
+                    break;
+                case Quantity::DeltaCo:
+                    value = ir->deltaCo ? withUnit(g4(*ir->deltaCo), cu) : kDash;
+                    break;
+                case Quantity::Kv:
+                    value = ir->kv ? withUnit(g4(*ir->kv), kvUnit()) : kDash;
+                    break;
+                case Quantity::KvPct:
+                    if (ir->kv)
+                        value = g4(*ir->kv * *m_ctx->coSpan() / *m_ctx->pvSpan())
+                                + QStringLiteral(" %/s/%");
+                    break;
+                case Quantity::L:
+                    value = ir->deadTime ? g4(*ir->deadTime) + QStringLiteral(" s") : kDash;
+                    break;
+                case Quantity::Fit:
+                    if (ir->fitRms) {
+                        value = withUnit(g4(*ir->fitRms), pu);
+                        if (ir->fitRmsPercent) {
+                            value += QStringLiteral(" (") + QString::number(*ir->fitRmsPercent, 'g', 3)
+                                     + QStringLiteral(" %) ") + kDash.at(0) + u' '
+                                     + fitWord(*ir->fitRmsPercent);
+                        }
+                    }
+                    break;
+                default:
+                    break;
+                }
+            }
+            const QString toolTip = explainIntegrating(row.q, ir);
+            const int n = m_resultsTable->rowCount();
+            m_resultsTable->insertRow(n);
+            m_resultsTable->setItem(n, 0, makeItem(row.label, false, toolTip));
+            m_resultsTable->setItem(n, 1, makeItem(value, true, toolTip));
+        }
+        fitTableHeight(m_resultsTable);
+        return;
+    }
     const QList<StepResult> &results = m_ctx->results;
     const StepResult *r = results.isEmpty() ? nullptr : &results.first();
     const bool ok = r && r->valid;
@@ -577,12 +755,77 @@ void OpenLoopPage::rebuildResultsTable()
 
 void OpenLoopPage::rebuildChecks()
 {
-    m_checksList->clear();
+    fillChecksList(m_checksList, currentCheckTexts());
+}
+
+void OpenLoopPage::fillChecksList(QListWidget *list, const QStringList &texts)
+{
+    list->clear();
+    const QIcon icon = style()->standardIcon(QStyle::SP_MessageBoxWarning);
+    const int textWidth = std::max(120, list->viewport()->width() - 40);
+    int total = 4;
+    for (const QString &text : texts) {
+        auto *item = new QListWidgetItem(icon, text, list);
+        item->setFlags(Qt::ItemIsEnabled);
+        item->setToolTip(text);
+        const int h = list->fontMetrics()
+                          .boundingRect(0, 0, textWidth, 2000, Qt::TextWordWrap, text)
+                          .height()
+                      + 8;
+        item->setSizeHint(QSize(0, std::max(h, 24)));
+        total += std::max(h, 24);
+    }
+    if (!texts.isEmpty())
+        list->setFixedHeight(total);
+    list->setVisible(list->count() > 0);
+}
+
+QStringList OpenLoopPage::currentCheckTexts() const
+{
+    QStringList out;
     const QList<StepResult> &results = m_ctx->results;
     const AnalysisSettings &settings = m_ctx->settings;
+    if (integratingShown()) {
+        const IntegratingResult *ir = integratingResult();
+        if (!m_ctx->recorder || !ir)
+            return out;
+        for (IntegratingCheck c : checkIntegrating(*m_ctx->recorder, *ir)) {
+            switch (c) {
+            case IntegratingCheck::NoDeltaCo:
+                if (settings.deltaCoTagId != 0) {
+                    out << tr("The controller output (CO) does not change between the cursors: Kv "
+                              "can't be computed. Move the cursors around the step.");
+                } else {
+                    out << tr("Kv can't be computed: choose the controller output (CO) or type ΔCO "
+                              "in step 1.");
+                }
+                break;
+            case IntegratingCheck::NoModel:
+                out << tr("L can't be computed: the PV ramps with the same slope before and after "
+                          "the step. Move the cursors around the step.");
+                break;
+            case IntegratingCheck::NegativeDeadTime:
+                out << tr("L is negative: C1 is after the start of the response. Move C1 before "
+                          "the step.");
+                break;
+            case IntegratingCheck::LooksSelfRegulating:
+                out << tr("The PV levels off after the step: is this a self-regulating process? "
+                          "Choose Self-regulating in Process type.");
+                break;
+            case IntegratingCheck::RampBeforeStep:
+                out << tr("The PV was already ramping before the step: the model takes it into "
+                          "account, but a balanced start gives a better Kv.");
+                break;
+            case IntegratingCheck::FitPoor:
+                out << tr("The model does not fit the response well (fit error > 8 %).");
+                break;
+            }
+        }
+        return out;
+    }
     if (m_ctx->recorder && !results.isEmpty() && results.first().valid) {
         const auto ab = modelPercents(settings);
-        const QIcon icon = style()->standardIcon(QStyle::SP_MessageBoxWarning);
+        const auto addItem = [&out](const QString &text) { out << text; };
         QList<StepCheck> checks = checkStep(*m_ctx->recorder, results.first(), settings);
         // Find step reported that the PV never settled before the end of the range: say so even
         // when the slope test at C2 does not fire (noisy or flat end).
@@ -592,19 +835,6 @@ void OpenLoopPage::rebuildChecks()
                 ++pos;
             checks.insert(pos, StepCheck::NotSettled); // keep enum order
         }
-        const int textWidth = std::max(120, m_checksList->viewport()->width() - 40);
-        int total = 4;
-        const auto addItem = [&](const QString &text) {
-            auto *item = new QListWidgetItem(icon, text, m_checksList);
-            item->setFlags(Qt::ItemIsEnabled);
-            item->setToolTip(text);
-            const int h = m_checksList->fontMetrics()
-                              .boundingRect(0, 0, textWidth, 2000, Qt::TextWordWrap, text)
-                              .height()
-                          + 8;
-            item->setSizeHint(QSize(0, std::max(h, 24)));
-            total += std::max(h, 24);
-        };
         for (StepCheck c : checks) {
             QString text;
             switch (c) {
@@ -654,6 +884,10 @@ void OpenLoopPage::rebuildChecks()
             case StepCheck::FitPoor:
                 text = tr("The model does not fit the response well (fit error > 8 %).");
                 break;
+            case StepCheck::LooksIntegrating:
+                text = tr("The PV is still ramping at C2: is this an integrating process? Choose "
+                          "Integrating in Process type.");
+                break;
             }
             addItem(text);
         }
@@ -662,9 +896,8 @@ void OpenLoopPage::rebuildChecks()
                        "the controller in manual for an open-loop test, or use the Closed loop "
                        "area."));
         }
-        m_checksList->setFixedHeight(total);
     }
-    m_checksList->setVisible(m_checksList->count() > 0);
+    return out;
 }
 
 bool OpenLoopPage::coMovedAfterStep(const StepResult &r) const
@@ -715,8 +948,14 @@ void OpenLoopPage::rebuildTuningTable()
     m_tuningTable->setHorizontalHeaderLabels(headers);
 
     const StepResult *r = (!results.isEmpty() && results.first().valid) ? &results.first() : nullptr;
+    const IntegratingResult *ir = integratingResult();
+    const bool integ = integratingShown();
     QList<TuningRow> rows;
-    if (r && r->gain && r->deadTime && r->timeConstant) {
+    if (integ) {
+        if (ir && ir->kv && ir->deadTime) {
+            rows = tuneIntegrating(*ir->kv, *ir->deadTime, settings.tuningRule, settings.lambdaS);
+        }
+    } else if (r && r->gain && r->deadTime && r->timeConstant) {
         rows = tune(*r->gain, *r->deadTime, *r->timeConstant, settings.tuningRule,
                     settings.lambdaS);
     }
@@ -727,12 +966,18 @@ void OpenLoopPage::rebuildTuningTable()
         rowLabels << toString(tr_.kind);
         m_tuningTable->insertRow(i);
         if (!tr_.available) {
-            const QString text = tr("not defined");
+            const bool cohen = integ && settings.tuningRule == TuningRule::CohenCoon;
+            const QString text =
+                cohen ? tr("not defined for an integrating process") : tr("not defined");
             const QString toolTip =
-                tip(toString(tr_.kind),
-                    tr("%1 gives no %2 setting for this model.")
-                        .arg(ruleName(settings.tuningRule), toString(tr_.kind)),
-                    {});
+                cohen ? tip(toString(tr_.kind),
+                            tr("Cohen-Coon is derived for self-regulating processes (first order "
+                               "plus dead time) and has no integrating form: choose another rule."),
+                            {})
+                      : tip(toString(tr_.kind),
+                            tr("%1 gives no %2 setting for this model.")
+                                .arg(ruleName(settings.tuningRule), toString(tr_.kind)),
+                            {});
             m_tuningTable->setItem(i, 0, makeItem(text, false, toolTip));
             m_tuningTable->setSpan(i, 0, 1, m_tuningTable->columnCount());
             continue;
@@ -749,7 +994,8 @@ void OpenLoopPage::rebuildTuningTable()
         int c = 0;
         // part: 0 = gain, 1 = integral, 2 = derivative (conversion lines); column: explainTuning().
         auto put = [&](const QString &text, int column, int part) {
-            QString toolTip = explainTuning(column, tr_.kind, tr_, *r);
+            QString toolTip = integ ? explainIntegratingTuning(column, tr_.kind, tr_, *ir)
+                                    : explainTuning(column, tr_.kind, tr_, *r);
             if (part >= 0)
                 toolTip = appendLines(toolTip, pidConversionLines(part, ideal, controller, spans, minutes));
             m_tuningTable->setItem(i, c++, makeItem(text, true, toolTip));
@@ -767,7 +1013,9 @@ void OpenLoopPage::rebuildTuningTable()
                        .arg(minutes ? tr("min") : tr("s"));
     if (controller.form != PidForm::Ideal)
         note += u' ' + tr("Converted from the ideal form.");
-    if (r && r->gain && *r->gain < 0.0)
+    if (integ && ir && ir->kv && *ir->kv < 0.0)
+        note += u' ' + tr("Kv is negative: the controller must be direct acting (Kp is shown negative).");
+    else if (!integ && r && r->gain && *r->gain < 0.0)
         note += u' ' + tr("K is negative: the controller must be direct acting (Kp is shown negative).");
     m_tuningNote->setText(note);
 }
@@ -848,12 +1096,15 @@ void OpenLoopPage::rebuildOverlays()
         return;
     const AnalysisSettings &settings = m_ctx->settings;
     const QList<StepResult> &results = m_ctx->results;
-    if (results.isEmpty())
+    const bool integ = integratingShown();
+    const IntegratingResult *ir = integratingResult();
+    if (integ ? ir == nullptr : results.isEmpty())
         return;
     QwtPlot *plot = m_ctx->plot->plot();
-    const StepResult &r = results.first();
-    const Tag *tag = m_ctx->tagById(r.tagId);
-    if (!r.valid || !tag || !tag->plotted)
+    const StepResult empty;
+    const StepResult &r = integ ? empty : results.first();
+    const Tag *tag = m_ctx->tagById(integ ? ir->tagId : r.tagId);
+    if ((!integ && !r.valid) || !tag || !tag->plotted)
         return;
     const int axis = tag->axis == YAxis::Right ? QwtPlot::yRight : QwtPlot::yLeft;
 
@@ -879,6 +1130,29 @@ void OpenLoopPage::rebuildOverlays()
         item->attach(plot);
         m_overlayItems.append(item);
     };
+
+    if (integ) {
+        // The ramp model: the before line up to the end of the dead time, then the new slope.
+        if (settings.showModel && ir->deadTime && ir->t2 > ir->t1) {
+            QVector<QPointF> pts;
+            pts.reserve(kModelPoints + 2);
+            for (int k = 0; k < kModelPoints; ++k) {
+                const double t = ir->t1 + (ir->t2 - ir->t1) * k / (kModelPoints - 1);
+                pts.append(QPointF(t, integratingModelValue(*ir, t)));
+            }
+            const double tb = ir->stepTime + *ir->deadTime;
+            if (tb > ir->t1 && tb < ir->t2) {
+                const auto it = std::lower_bound(pts.begin(), pts.end(), tb,
+                                                 [](const QPointF &p, double t) { return p.x() < t; });
+                pts.insert(it, QPointF(tb, integratingModelValue(*ir, tb)));
+            }
+            auto *curve = new QwtPlotCurve(tr("%1 model").arg(tag->name));
+            curve->setSamples(pts);
+            curve->setPen(QPen(modelColor, penWidth + 1.0, Qt::DashLine));
+            attach(curve, 12.0);
+        }
+        return;
+    }
 
     if (settings.showModel && r.deadTime && r.timeConstant && r.t2 > r.t1) {
         QwtPlotCurve *curve = makeModelCurve(r, tr("%1 model").arg(tag->name));
@@ -938,11 +1212,34 @@ QString OpenLoopPage::copyText() const
     QString text = tableToTsv(m_resultsTable->model(), {}) + QStringLiteral("\r\n");
     if (!m_compareTable->isHidden())
         text += tableToTsv(m_compareTable->model(), {}) + QStringLiteral("\r\n");
-    return text + tuningWithKinds;
+    text += tuningWithKinds;
+    if (m_keptTable->rowCount() > 0)
+        text += QStringLiteral("\r\n") + tableToTsv(m_keptTable->model(), {});
+    return text;
 }
 
 QString OpenLoopPage::readoutText() const
 {
+    if (integratingShown()) {
+        const IntegratingResult *ir = integratingResult();
+        if (!ir)
+            return {};
+        const Tag *pvTag = m_ctx->tagById(ir->tagId);
+        QStringList model;
+        if (ir->kv)
+            model << QStringLiteral("Kv = ") + withUnit(g4(*ir->kv), kvUnit());
+        if (ir->deadTime)
+            model << QStringLiteral("L = ") + g4(*ir->deadTime) + QStringLiteral(" s");
+        if (ir->fitRmsPercent) {
+            model << tr("fit %1 % (%2)")
+                         .arg(QString::number(*ir->fitRmsPercent, 'g', 3), fitWord(*ir->fitRmsPercent));
+        }
+        QString line = (pvTag ? tagLabel(*pvTag) : QString::number(ir->tagId)) + QStringLiteral(" (")
+                       + tr("Integrating") + QStringLiteral(")");
+        if (!model.isEmpty())
+            line += QStringLiteral(": ") + model.join(QStringLiteral(", "));
+        return line;
+    }
     const QList<StepResult> &results = m_ctx->results;
     if (results.isEmpty() || !results.first().valid)
         return {};
@@ -1296,10 +1593,620 @@ QString OpenLoopPage::explainTuning(int column, ControllerKind kind, const Tunin
     return tip(name, meaning, lines);
 }
 
-} // namespace mb
+// ---------------------------------------------------------------------------------------------
+// Integrating tooltips
 
-// v1.4.1 stub (contract; implemented by the open-loop UI task).
-QList<mb::LabReportSection> mb::OpenLoopPage::reportSections() const
+namespace {
+
+/// Format string of an integrating tuning cell: %1 = Kv, %2 = L, %4 = lambda. column 0 = Kp,
+/// 1 = Ti, 2 = Td. Empty when the rule has no such cell.
+QString integratingFormula(TuningRule rule, ControllerKind kind, int column)
 {
+    using K = ControllerKind;
+    switch (rule) {
+    case TuningRule::ZieglerNichols:
+        if (column == 0) {
+            return kind == K::P    ? QStringLiteral("1 / (%1 × %2)")
+                   : kind == K::PI ? QStringLiteral("0.9 / (%1 × %2)")
+                                   : QStringLiteral("1.2 / (%1 × %2)");
+        }
+        if (column == 1 && kind == K::PI)
+            return QStringLiteral("%2 / 0.3");
+        if (column == 1 && kind == K::PID)
+            return QStringLiteral("2 × %2");
+        if (column == 2 && kind == K::PID)
+            return QStringLiteral("0.5 × %2");
+        return {};
+    case TuningRule::CohenCoon:
+        return {};
+    case TuningRule::ImcLambda:
+        if (kind == K::P && column == 0)
+            return QStringLiteral("1 / (%1 × (%4 + %2))");
+        if (kind == K::PI) {
+            return column == 0   ? QStringLiteral("(2 × %4 + %2) / (%1 × (%4 + %2)²)")
+                   : column == 1 ? QStringLiteral("2 × %4 + %2")
+                                 : QString();
+        }
+        return {};
+    case TuningRule::Simc:
+        if (kind == K::P && column == 0)
+            return QStringLiteral("1 / (%1 × (%4 + %2))");
+        if (kind == K::PI) {
+            return column == 0   ? QStringLiteral("1 / (%1 × (%4 + %2))")
+                   : column == 1 ? QStringLiteral("4 × (%4 + %2)")
+                                 : QString();
+        }
+        return {};
+    }
     return {};
 }
+
+} // namespace
+
+QString OpenLoopPage::explainIntegrating(Quantity quantity, const IntegratingResult *r) const
+{
+    const QString pu = m_ctx->pvUnit();
+    const QString cu = m_ctx->coUnit();
+    const QString rate = pu.isEmpty() ? QString() : pu + QStringLiteral("/s");
+    QString name;
+    QString meaning;
+    QStringList lines;
+    switch (quantity) {
+    case Quantity::SlopeBefore:
+        name = tr("Slope before, rate of the PV before the step");
+        meaning = tr("how fast the PV was already moving before the step (0 when the process was "
+                     "balanced).");
+        lines << tr("slope before = slope of the least-squares line through the PV between C1 and "
+                    "the step time");
+        if (r) {
+            lines << tr("between t = %1 s and the step time t = %2 s: slope before = %3")
+                         .arg(g4(r->t1), g4(r->stepTime), withUnit(g4(r->slopeBefore), rate));
+        }
+        lines << tr("With fewer than 3 samples there, the slope is taken as 0 (balanced start).");
+        break;
+    case Quantity::SlopeAfter:
+        name = tr("Slope after, rate of the PV after the step");
+        meaning = tr("how fast the PV ramps once the step has taken effect.");
+        lines << tr("slope after = slope of the least-squares line through the PV over the last "
+                    "40 % of the time between the step and the end");
+        if (r) {
+            const double end = r->pulse ? r->pulseEnd : r->t2;
+            const double from = r->stepTime + 0.6 * (end - r->stepTime);
+            lines << (r->pulse ? tr("Pulse test: the end is where the CO comes back (t = %1 s).")
+                                     .arg(g4(end))
+                               : tr("The end is C2 (t = %1 s).").arg(g4(end)));
+            lines << tr("between t = %1 s and t = %2 s: slope after = %3")
+                         .arg(g4(from), g4(end), withUnit(g4(r->slopeAfter), rate));
+        }
+        break;
+    case Quantity::DeltaCo: {
+        name = kDelta + tr("CO, change of the controller output");
+        const Tag *co = m_ctx->tagById(m_ctx->settings.deltaCoTagId);
+        if (co) {
+            meaning = tr("size of the step of the controller output %1.").arg(co->name);
+            lines << kDelta + tr("CO = CO after the step - CO before the step");
+            lines << tr("Pulse test: the CO steps and comes back; ΔCO is the first jump, and the "
+                        "slope after is measured between the two jumps.");
+        } else {
+            meaning = tr("change of the controller output, typed in step 1.");
+            lines << kDelta + tr("CO = typed in step 1");
+        }
+        if (r && r->deltaCo)
+            lines << kDelta + QStringLiteral("CO = %1").arg(withUnit(g4(*r->deltaCo), cu));
+        break;
+    }
+    case Quantity::Kv:
+        name = tr("Kv, integrating process gain");
+        meaning = tr("how much the PV slope changes per unit of controller output: the PV ramps "
+                     "Kv × ΔCO faster after the step.");
+        lines << QStringLiteral("Kv = (slope after ") + kMinus + QStringLiteral(" slope before) / ")
+                     + kDelta + QStringLiteral("CO");
+        if (r && r->kv && r->deltaCo) {
+            lines << QStringLiteral("Kv = (%1 %5 %2) / %3 = %4")
+                         .arg(g4p(r->slopeAfter), g4p(r->slopeBefore), g4p(*r->deltaCo),
+                              withUnit(g4(*r->kv), kvUnit()), kMinus);
+        }
+        if (r && r->pulse) {
+            lines << tr("Pulse (bump) test: the CO steps and comes back, so the PV is not left "
+                        "ramping away; the slope after is measured between the two jumps.");
+        }
+        break;
+    case Quantity::KvPct: {
+        const std::optional<double> pvSpan = m_ctx->pvSpan();
+        const std::optional<double> coSpan = m_ctx->coSpan();
+        name = tr("Kv (%/s/%), integrating gain in percent of range");
+        meaning = tr("Kv for signals expressed in percent of their ranges.");
+        lines << tr("Kv (%/s/%) = Kv %1 CO span / PV span").arg(kTimes);
+        if (r && r->kv && pvSpan && coSpan) {
+            lines << QStringLiteral("Kv (%/s/%) = %1 %2 %3 / %4 = %5 %/s/%")
+                         .arg(g4p(*r->kv), kTimes, g4p(*coSpan), g4p(*pvSpan),
+                              g4(*r->kv * *coSpan / *pvSpan));
+        }
+        break;
+    }
+    case Quantity::L:
+        name = tr("L, dead time");
+        meaning = tr("delay between the step and the moment the PV starts ramping at its new slope.");
+        lines << tr("L = time where the after line meets the before line − step time");
+        lines << tr("The before line is the PV trend before the step, the after line the PV trend "
+                    "after it; both are straight lines.");
+        if (r && r->deadTime) {
+            lines << QStringLiteral("L = %1 %4 %2 = %3 s")
+                         .arg(g4p(r->stepTime + *r->deadTime), g4p(r->stepTime), g4(*r->deadTime),
+                              kMinus);
+        }
+        break;
+    case Quantity::Fit: {
+        name = tr("Fit error");
+        meaning = tr("how far the ramp model is from the recorded PV between C1 and the end: RMS of "
+                     "(PV - model), and as % of the change of the PV after the step.");
+        lines << tr("fit % = 100 %1 RMS(PV - model) / |PV(end) - PV at the step|").arg(kTimes);
+        if (r && r->fitRms && r->fitRmsPercent && *r->fitRmsPercent > 0.0) {
+            const double change = *r->fitRms * 100.0 / *r->fitRmsPercent;
+            lines << QStringLiteral("fit % = 100 %1 %2 / |%3| = %4 %")
+                         .arg(kTimes, g4(*r->fitRms), g4(change), g4(*r->fitRmsPercent));
+            lines << tr("Under 3 % is Good, under 8 % Acceptable, otherwise Poor (here: %1).")
+                         .arg(fitWord(*r->fitRmsPercent));
+        } else {
+            lines << tr("Under 3 % is Good, under 8 % Acceptable, otherwise Poor.");
+        }
+        break;
+    }
+    default:
+        break;
+    }
+    return tip(name, meaning, lines);
+}
+
+QString OpenLoopPage::explainIntegratingTuning(int column, ControllerKind kind, const TuningRow &row,
+                                               const IntegratingResult &r) const
+{
+    // column: 0 = Kp, 1 = Ti, 2 = Td, 3 = Kp (%/%)
+    const AnalysisSettings &settings = m_ctx->settings;
+    const TuningRule rule = settings.tuningRule;
+    const bool minutes = settings.timeInMinutes;
+    const double Kv = r.kv.value_or(kNaN);
+    const double L = r.deadTime.value_or(kNaN);
+    const double lam = effectiveLambda(L, settings.lambdaS);
+    const QString kindName = toString(kind);
+    const QString pu = m_ctx->pvUnit();
+    const QString cu = m_ctx->coUnit();
+    const QString kpUnit = (!pu.isEmpty() && !cu.isEmpty()) ? cu + u'/' + pu : QString();
+    QString name;
+    QString meaning;
+    QStringList lines;
+
+    if (column == 3) {
+        const std::optional<double> pvSpan = m_ctx->pvSpan();
+        const std::optional<double> coSpan = m_ctx->coSpan();
+        name = QStringLiteral("Kp (%/%), ") + kindName;
+        meaning = tr("controller gain for signals expressed in percent of their ranges.");
+        lines << tr("Kp (%/%) = Kp %1 PV span / CO span").arg(kTimes);
+        if (row.kp && pvSpan && coSpan) {
+            lines << QStringLiteral("Kp (%/%) = %1 %2 %3 / %4 = %5 %/%")
+                         .arg(g4p(*row.kp), kTimes, g4p(*pvSpan), g4p(*coSpan),
+                              g4(*row.kp * *pvSpan / *coSpan));
+        }
+        return tip(name, meaning, lines);
+    }
+
+    const QString format = integratingFormula(rule, kind, column);
+    const QString symbol = column == 0 ? QStringLiteral("Kp") : column == 1 ? QStringLiteral("Ti")
+                                                                              : QStringLiteral("Td");
+    name = symbol + QStringLiteral(", ") + kindName + QStringLiteral(" (") + ruleName(rule) + u')';
+    meaning = column == 0   ? tr("proportional gain: controller output change per unit of PV error.")
+              : column == 1 ? tr("integral time: how long the integral action takes to repeat the "
+                                 "proportional action.")
+                            : tr("derivative time: how far ahead the derivative action looks.");
+    if (!format.isEmpty()) {
+        lines << tr("Rule for an integrating process (Kv and L, no time constant).");
+        lines << symbol + QStringLiteral(" = ")
+                     + substitute(format, {QStringLiteral("Kv"), QStringLiteral("L"), QString(),
+                                           QStringLiteral(u"λ"), QString()});
+        const std::optional<double> value = column == 0 ? row.kp : column == 1 ? row.ti : row.td;
+        if (value && std::isfinite(Kv)) {
+            const QString numeric = substitute(format, {g4p(Kv), g4p(L), QString(), g4p(lam), QString()});
+            QString result = column == 0 ? withUnit(g4(*value), kpUnit)
+                                         : g4(*value) + QStringLiteral(" s");
+            if (column != 0 && minutes)
+                result += QStringLiteral(" = ") + g4(*value / 60.0) + QStringLiteral(" min");
+            lines << symbol + QStringLiteral(" = ") + numeric + QStringLiteral(" = ") + result;
+        }
+        if (format.contains(QStringLiteral("%4"))) {
+            lines << (settings.lambdaS > 0.0
+                          ? QStringLiteral("λ = %1 s").arg(g4(lam))
+                          : tr("λ = L = %1 s (Auto)").arg(g4(lam)));
+        }
+    }
+    return tip(name, meaning, lines);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Kept results
+
+bool OpenLoopPage::canKeep(QString *why) const
+{
+    const auto fail = [&](const QString &text) {
+        if (why)
+            *why = text;
+        return false;
+    };
+    if (m_ctx->settings.keptResults.size() >= kMaxKeptResults)
+        return fail(tr("The maximum of %1 kept results is reached: remove one first.")
+                        .arg(kMaxKeptResults));
+    if (integratingShown()) {
+        const IntegratingResult *ir = integratingResult();
+        if (!ir || !ir->kv || !ir->deadTime || !ir->deltaCo)
+            return fail(tr("Needs a valid result with Kv and L."));
+        return true;
+    }
+    const QList<StepResult> &results = m_ctx->results;
+    if (results.isEmpty() || !results.first().valid)
+        return fail(tr("Needs a valid result with K, L and T."));
+    const StepResult &r = results.first();
+    if (!r.gain || !r.deltaCo || !r.deadTime || !r.timeConstant)
+        return fail(tr("Needs a valid result with K, L and T."));
+    return true;
+}
+
+std::optional<KeptResult> OpenLoopPage::currentKept() const
+{
+    if (!canKeep())
+        return std::nullopt;
+    KeptResult k;
+    k.processType = m_ctx->settings.processType;
+    const PlotCursors *cur = m_ctx->cursors();
+    if (integratingShown()) {
+        const IntegratingResult &r = *integratingResult();
+        k.c1 = cur && cur->hasC1() ? cur->c1() : r.t1;
+        k.c2 = cur && cur->hasC2() ? cur->c2() : r.t2;
+        k.pvAtStart = r.levelAtStep;
+        k.deltaCo = *r.deltaCo;
+        k.deltaPv = 0.0;
+        k.gain = *r.kv;
+        k.deadTimeS = *r.deadTime;
+        k.timeConstantS = 0.0;
+        k.fitPercent = r.fitRmsPercent;
+    } else {
+        const StepResult &r = m_ctx->results.first();
+        k.method = m_ctx->settings.method;
+        k.c1 = cur && cur->hasC1() ? cur->c1() : r.t1;
+        k.c2 = cur && cur->hasC2() ? cur->c2() : r.t2;
+        k.pvAtStart = r.y0;
+        k.deltaCo = *r.deltaCo;
+        k.deltaPv = r.deltaPv;
+        k.gain = *r.gain;
+        k.deadTimeS = *r.deadTime;
+        k.timeConstantS = *r.timeConstant;
+        k.fitPercent = r.fitRmsPercent;
+    }
+    return k;
+}
+
+void OpenLoopPage::onKeep()
+{
+    std::optional<KeptResult> kept = currentKept();
+    if (!kept)
+        return;
+    // "Step N", N = 1 + the largest N in use (the label may have been renamed or translated).
+    const QString format = tr("Step %1");
+    const qsizetype at = format.indexOf(QStringLiteral("%1"));
+    const QString prefix = at >= 0 ? format.left(at) : format;
+    const QString suffix = at >= 0 ? format.mid(at + 2) : QString();
+    const QRegularExpression own(QStringLiteral("^%1(\\d+)%2$")
+                                     .arg(QRegularExpression::escape(prefix),
+                                          QRegularExpression::escape(suffix)));
+    const QRegularExpression english(QStringLiteral("^Step (\\d+)$"));
+    int largest = 0;
+    for (const KeptResult &k : std::as_const(m_ctx->settings.keptResults)) {
+        for (const QRegularExpression &re : {own, english}) {
+            const QRegularExpressionMatch m = re.match(k.label);
+            if (m.hasMatch())
+                largest = std::max(largest, m.captured(1).toInt());
+        }
+    }
+    kept->label = format.arg(largest + 1);
+    m_ctx->settings.keptResults.append(*kept);
+    rebuildKept();
+    m_userEdited();
+}
+
+void OpenLoopPage::onRemoveKept()
+{
+    QList<int> rows;
+    for (const QTableWidgetItem *item : m_keptTable->selectedItems()) {
+        if (!rows.contains(item->row()))
+            rows.append(item->row());
+    }
+    if (rows.isEmpty())
+        return;
+    std::sort(rows.begin(), rows.end(), std::greater<int>());
+    QList<KeptResult> &kept = m_ctx->settings.keptResults;
+    for (int row : std::as_const(rows)) {
+        if (row >= 0 && row < kept.size())
+            kept.removeAt(row);
+    }
+    rebuildKept();
+    m_userEdited();
+}
+
+void OpenLoopPage::onKeptItemChanged(QTableWidgetItem *item)
+{
+    if (m_updating || !item || item->column() != 0)
+        return;
+    QList<KeptResult> &kept = m_ctx->settings.keptResults;
+    const int row = item->row();
+    if (row < 0 || row >= kept.size())
+        return;
+    const QString label = item->text().trimmed();
+    if (label.isEmpty() || label == kept.at(row).label) {
+        if (label.isEmpty()) { // an empty label is not allowed: show the old one again
+            const QSignalBlocker blocker(m_keptTable);
+            item->setText(kept.at(row).label);
+        }
+        return;
+    }
+    // The table already shows the new text: update what it is known to show, so the recompute
+    // that follows does not rebuild the table under the editor.
+    const QString old = kept.at(row).label;
+    if (row < m_keptKey.size() && m_keptKey.at(row).startsWith(old))
+        m_keptKey[row] = label + m_keptKey.at(row).mid(old.size());
+    kept[row].label = label;
+    if (label != item->text()) { // trimmed
+        const QSignalBlocker blocker(m_keptTable);
+        item->setText(label);
+    }
+    m_userEdited();
+}
+
+QStringList OpenLoopPage::keptCheckTexts() const
+{
+    QStringList out;
+    const QList<KeptResult> &kept = m_ctx->settings.keptResults;
+    bool allIntegrating = !kept.isEmpty();
+    for (const KeptResult &k : kept)
+        allIntegrating = allIntegrating && k.processType == ProcessType::Integrating;
+    for (KeptCheck c : checkKept(kept)) {
+        switch (c) {
+        case KeptCheck::GainVaries:
+            out << (allIntegrating
+                        ? tr("Kv varies by more than 20 % with the operating point: the process is "
+                             "not linear. Tune at the operating point with the highest Kv (the "
+                             "safest).")
+                        : tr("K varies by more than 20 % with the operating point: the process is "
+                             "not linear. Tune at the operating point with the highest K (the "
+                             "safest)."));
+            break;
+        case KeptCheck::UpDownDiffer:
+            out << tr("Steps up and down give different gains: valve hysteresis or stiction?");
+            break;
+        }
+    }
+    return out;
+}
+
+void OpenLoopPage::rebuildKept()
+{
+    const QList<KeptResult> &kept = m_ctx->settings.keptResults;
+    const QString pu = m_ctx->pvUnit();
+    const QString cu = m_ctx->coUnit();
+
+    QList<QStringList> cells;
+    QStringList key;
+    for (const KeptResult &k : kept) {
+        const bool integ = k.processType == ProcessType::Integrating;
+        QStringList row;
+        row << k.label << (integ ? tr("Integrating") : tr("Self-regulating"))
+            << withUnit(g4(k.pvAtStart), pu) << withUnit(g4(k.deltaCo), cu)
+            << withUnit(g4(k.gain), integ ? kvUnit() : m_ctx->kUnit()) << g4(k.deadTimeS)
+            << (integ ? kDash : g4(k.timeConstantS))
+            << (k.fitPercent ? QString::number(*k.fitPercent, 'g', 3) + QStringLiteral(" %") : kDash);
+        cells.append(row);
+        key << row.join(u'\t');
+    }
+    if (key != m_keptKey) {
+        m_keptKey = key;
+        {
+            const QSignalBlocker blocker(m_keptTable);
+            m_keptTable->clearContents();
+            m_keptTable->setRowCount(int(cells.size()));
+            for (int r = 0; r < cells.size(); ++r) {
+                const KeptResult &k = kept.at(r);
+                const bool integ = k.processType == ProcessType::Integrating;
+                auto *label = makeItem(cells.at(r).at(0), false,
+                                       tr("Double-click to rename this result."));
+                label->setFlags(label->flags() | Qt::ItemIsEditable);
+                m_keptTable->setItem(r, 0, label);
+                const QString who = integ ? tr("Integrating process (ramp with dead time).")
+                                          : tr("Self-regulating process, model: %1.")
+                                                .arg(methodName(k.method));
+                for (int c = 1; c < 8; ++c) {
+                    QString toolTip = who;
+                    if (c == 2) {
+                        toolTip = tr("The PV at the start of the step: the operating point.");
+                    } else if (c == 4) {
+                        toolTip = integ ? tr("Kv: PV units per s per unit of controller output.")
+                                        : tr("K: PV units per unit of controller output.");
+                    } else if (c == 7) {
+                        toolTip = tr("RMS of (PV - model) as % of the change of the PV.");
+                    }
+                    m_keptTable->setItem(r, c, makeItem(cells.at(r).at(c), c != 1, toolTip));
+                }
+            }
+            const int shown = std::clamp(int(cells.size()), 2, 8);
+            int h = m_keptTable->horizontalHeader()->sizeHint().height() + 2 * m_keptTable->frameWidth()
+                    + m_keptTable->horizontalScrollBar()->sizeHint().height() + 2;
+            for (int i = 0; i < shown; ++i)
+                h += i < cells.size() ? m_keptTable->rowHeight(i) : m_keptTable->verticalHeader()->defaultSectionSize();
+            m_keptTable->setFixedHeight(h);
+        }
+        m_removeKeptButton->setEnabled(false);
+
+        // The plot: gain against the PV at the start, filled symbols for steps up.
+        for (QwtPlotItem *item : std::as_const(m_keptItems)) {
+            item->detach();
+            delete item;
+        }
+        m_keptItems.clear();
+        for (ProcessType type : {ProcessType::SelfRegulating, ProcessType::Integrating}) {
+            for (bool up : {true, false}) {
+                QVector<QPointF> pts;
+                for (const KeptResult &k : kept) {
+                    if (k.processType == type && (k.deltaCo > 0.0) == up)
+                        pts.append(QPointF(k.pvAtStart, k.gain));
+                }
+                if (pts.isEmpty())
+                    continue;
+                const QColor color = type == ProcessType::SelfRegulating ? QColor(0x20, 0x60, 0xc0)
+                                                                         : QColor(0xc0, 0x60, 0x20);
+                auto *curve = new QwtPlotCurve;
+                curve->setStyle(QwtPlotCurve::NoCurve);
+                curve->setSymbol(new QwtSymbol(QwtSymbol::Ellipse,
+                                               up ? QBrush(color) : QBrush(Qt::NoBrush),
+                                               QPen(color, 1.5), QSize(9, 9)));
+                curve->setSamples(pts);
+                curve->attach(m_keptPlot);
+                m_keptItems.append(curve);
+            }
+        }
+        m_keptPlot->replot();
+        fillChecksList(m_keptChecksList, keptCheckTexts());
+    }
+    m_keptPlot->setVisible(kept.size() >= 2);
+
+    QString why;
+    const bool can = canKeep(&why);
+    m_keepButton->setEnabled(can);
+    m_keepButton->setToolTip(can ? tr("Keep the current result to compare steps made at other "
+                                      "operating points.")
+                                 : why);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Lab report
+
+namespace {
+
+QString htmlEsc(const QString &s)
+{
+    return s.toHtmlEscaped();
+}
+
+/// A table with a header row. `rowHeaderTitle` non-empty: the table's vertical header items are
+/// the first column.
+QString tableHtml(const QTableWidget *t, const QString &rowHeaderTitle = {})
+{
+    const bool rowHeaders = !rowHeaderTitle.isEmpty();
+    QString h = QStringLiteral("<table border=\"1\" cellspacing=\"0\" cellpadding=\"3\">\n<tr>");
+    if (rowHeaders)
+        h += QStringLiteral("<th>") + htmlEsc(rowHeaderTitle) + QStringLiteral("</th>");
+    for (int c = 0; c < t->columnCount(); ++c) {
+        const QTableWidgetItem *hi = t->horizontalHeaderItem(c);
+        h += QStringLiteral("<th>") + htmlEsc(hi ? hi->text() : QString()) + QStringLiteral("</th>");
+    }
+    h += QStringLiteral("</tr>\n");
+    for (int r = 0; r < t->rowCount(); ++r) {
+        h += QStringLiteral("<tr>");
+        if (rowHeaders) {
+            const QTableWidgetItem *vi = t->verticalHeaderItem(r);
+            h += QStringLiteral("<th>") + htmlEsc(vi ? vi->text() : QString()) + QStringLiteral("</th>");
+        }
+        for (int c = 0; c < t->columnCount();) {
+            const QTableWidgetItem *item = t->item(r, c);
+            const int span = std::max(1, t->columnSpan(r, c));
+            const bool right = item && (item->textAlignment() & Qt::AlignRight);
+            h += QStringLiteral("<td");
+            if (span > 1)
+                h += QStringLiteral(" colspan=\"%1\"").arg(span);
+            if (right)
+                h += QStringLiteral(" align=\"right\"");
+            h += u'>' + htmlEsc(item ? item->text() : QString()) + QStringLiteral("</td>");
+            c += span;
+        }
+        h += QStringLiteral("</tr>\n");
+    }
+    return h + QStringLiteral("</table>");
+}
+
+QString bulletsHtml(const QStringList &texts)
+{
+    QString h = QStringLiteral("<ul>");
+    for (const QString &t : texts)
+        h += QStringLiteral("<li>") + htmlEsc(t) + QStringLiteral("</li>");
+    return h + QStringLiteral("</ul>");
+}
+
+} // namespace
+
+QList<LabReportSection> OpenLoopPage::reportSections() const
+{
+    const AnalysisSettings &settings = m_ctx->settings;
+    const bool integ = integratingShown();
+    const IntegratingResult *ir = integratingResult();
+    const StepResult *sr = (!integ && !m_ctx->results.isEmpty() && m_ctx->results.first().valid)
+                               ? &m_ctx->results.first()
+                               : nullptr;
+    const bool haveResult = integ ? ir != nullptr : sr != nullptr;
+    const bool haveKept = m_keptTable->rowCount() > 0;
+    QList<LabReportSection> out;
+
+    if (haveResult) {
+        const Tag *pv = m_ctx->tagById(integ ? ir->tagId : sr->tagId);
+        const PlotCursors *cur = m_ctx->cursors();
+        const double t1 = integ ? ir->t1 : sr->t1;
+        const double t2 = integ ? ir->t2 : sr->t2;
+        const QString c1 = fmtSeconds(cur && cur->hasC1() ? cur->c1() : t1);
+        const QString c2 = fmtSeconds(cur && cur->hasC2() ? cur->c2() : t2);
+        QList<QPair<QString, QString>> rows;
+        rows << qMakePair(tr("Process type"), integ ? tr("Integrating") : tr("Self-regulating"));
+        rows << qMakePair(tr("Process value (PV)"), pv ? tagLabel(*pv) : QString::number(settings.pvTagId));
+        const Tag *co = m_ctx->tagById(settings.deltaCoTagId);
+        rows << qMakePair(tr("ΔCO from"),
+                          co ? tagLabel(*co)
+                             : tr("typed: %1").arg(g4(settings.manualDeltaCo)));
+        if (integ) {
+            rows << qMakePair(tr("Model"), tr("Ramp with dead time (two straight lines)"));
+            rows << qMakePair(tr("Test"), ir->pulse ? tr("Pulse (bump) test") : tr("Step"));
+        } else {
+            rows << qMakePair(tr("Method"), methodName(settings.method));
+        }
+        rows << qMakePair(tr("Cursors"), QStringLiteral("C1 = %1, C2 = %2").arg(c1, c2));
+        QString html = QStringLiteral("<table border=\"1\" cellspacing=\"0\" cellpadding=\"3\">\n<tr><th>")
+                       + htmlEsc(tr("Setting")) + QStringLiteral("</th><th>") + htmlEsc(tr("Value"))
+                       + QStringLiteral("</th></tr>\n");
+        for (const auto &row : std::as_const(rows)) {
+            html += QStringLiteral("<tr><td>") + htmlEsc(row.first) + QStringLiteral("</td><td>")
+                    + htmlEsc(row.second) + QStringLiteral("</td></tr>\n");
+        }
+        html += QStringLiteral("</table>");
+        out.append({LabReportSection::Kind::Settings, tr("Settings"), html});
+
+        QString results = tableHtml(m_resultsTable);
+        if (!integ && !m_compareTable->isHidden() && m_compareTable->rowCount() > 0)
+            results += QStringLiteral("\n<p></p>\n") + tableHtml(m_compareTable);
+        out.append({LabReportSection::Kind::Results, tr("Results"), results});
+
+        const QStringList checks = currentCheckTexts();
+        out.append({LabReportSection::Kind::Checks, tr("Checks"),
+                    checks.isEmpty() ? QStringLiteral("<p>") + htmlEsc(tr("No problems found.")) + QStringLiteral("</p>")
+                                     : bulletsHtml(checks)});
+
+        if (m_tuningTable->rowCount() > 0) {
+            QString tuning = QStringLiteral("<p>") + htmlEsc(tr("Rule: %1").arg(ruleName(settings.tuningRule)))
+                             + QStringLiteral("</p>\n");
+            tuning += tableHtml(m_tuningTable, tr("Controller"));
+            tuning += QStringLiteral("\n<p>") + htmlEsc(m_tuningNote->text()) + QStringLiteral("</p>");
+            out.append({LabReportSection::Kind::Tuning, tr("Tuning"), tuning});
+        }
+    }
+    if (haveKept) {
+        QString kept = tableHtml(m_keptTable);
+        const QStringList checks = keptCheckTexts();
+        if (!checks.isEmpty())
+            kept += QStringLiteral("\n") + bulletsHtml(checks);
+        out.append({LabReportSection::Kind::Kept, tr("Kept results"), kept});
+    }
+    return out;
+}
+
+} // namespace mb
