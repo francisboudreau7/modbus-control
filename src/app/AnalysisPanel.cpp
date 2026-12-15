@@ -9,6 +9,7 @@
 #include "NumberText.h"
 #include "Recorder.h"
 #include "TrendPlot.h"
+#include "UltimatePage.h"
 
 #include <qwt_interval.h>
 #include <qwt_plot.h>
@@ -33,6 +34,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QLayout>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QLocale>
@@ -148,7 +150,8 @@ AnalysisPanel::~AnalysisPanel()
 {
     // A spin with typed text commits it when it loses focus while the panel is destroyed, after the
     // context is gone: the pages' controls must not call back any more.
-    for (QWidget *page : {static_cast<QWidget *>(m_openLoopPage), static_cast<QWidget *>(m_closedLoopPage)}) {
+    for (QWidget *page : {static_cast<QWidget *>(m_openLoopPage), static_cast<QWidget *>(m_closedLoopPage),
+                          static_cast<QWidget *>(m_ultimatePage)}) {
         if (!page)
             continue;
         const QList<QWidget *> controls = page->findChildren<QWidget *>();
@@ -311,15 +314,22 @@ void AnalysisPanel::buildUi()
     m_closedLoopButton->setText(tr("Closed loop"));
     m_closedLoopButton->setToolTip(
         tr("Closed loop: performance of a recorded response of the control loop."));
+    m_ultimateButton = new QToolButton(modeSwitch);
+    m_ultimateButton->setObjectName(QStringLiteral("ultimateButton"));
+    m_ultimateButton->setText(tr("Ultimate test"));
+    m_ultimateButton->setToolTip(
+        tr("Ultimate test: find the ultimate gain Ku and period Pu of the loop (sustained "
+           "oscillation or relay test) and tune the controller from them."));
     auto *modeGroup = new QButtonGroup(modeSwitch);
     modeGroup->setExclusive(true);
-    for (QToolButton *b : {m_openLoopButton, m_closedLoopButton}) {
+    for (QToolButton *b : {m_openLoopButton, m_closedLoopButton, m_ultimateButton}) {
         b->setCheckable(true);
         b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         ml->addWidget(b);
     }
     modeGroup->addButton(m_openLoopButton, static_cast<int>(AnalysisMode::OpenLoop));
     modeGroup->addButton(m_closedLoopButton, static_cast<int>(AnalysisMode::ClosedLoop));
+    modeGroup->addButton(m_ultimateButton, static_cast<int>(AnalysisMode::Ultimate));
     m_openLoopButton->setChecked(true);
     col->addWidget(modeSwitch);
     connect(modeGroup, &QButtonGroup::idClicked, this,
@@ -331,7 +341,9 @@ void AnalysisPanel::buildUi()
     m_openLoopPage = new OpenLoopPage(m_ctx.get(), edited, m_modeStack);
     m_closedLoopPage = new ClosedLoopPage(m_ctx.get(), edited, m_modeStack);
     m_modeStack->addWidget(m_openLoopPage);
+    m_ultimatePage = new UltimatePage(m_ctx.get(), edited, m_modeStack);
     m_modeStack->addWidget(m_closedLoopPage);
+    m_modeStack->addWidget(m_ultimatePage);
     col->addWidget(m_modeStack);
 
     // Setpoints page: its own dock in the main window (hidden child until reparented).
@@ -478,6 +490,7 @@ void AnalysisPanel::setPlot(TrendPlot *plot)
             m_guideItems.clear();
             m_openLoopPage->forgetOverlays();
             m_closedLoopPage->forgetOverlays();
+            m_ultimatePage->forgetOverlays();
             m_ctx->plot = nullptr;
             recompute();
         });
@@ -639,24 +652,36 @@ void AnalysisPanel::updateEnabled()
 void AnalysisPanel::updateModeSwitch()
 {
     // Only the shown page and the overlays on the plot change; nothing is recomputed. The hidden
-    // page's height is ignored so the stack is as tall as the shown page.
-    const bool open = m_ctx->settings.mode != AnalysisMode::ClosedLoop;
+    // pages' height is ignored so the stack is as tall as the shown page.
+    const AnalysisMode mode = m_ctx->settings.mode;
+    const bool open = mode != AnalysisMode::ClosedLoop && mode != AnalysisMode::Ultimate;
+    const bool closed = mode == AnalysisMode::ClosedLoop;
+    const bool ultimate = mode == AnalysisMode::Ultimate;
     {
         const QSignalBlocker b1(m_openLoopButton);
         const QSignalBlocker b2(m_closedLoopButton);
+        const QSignalBlocker b3(m_ultimateButton);
         m_openLoopButton->setChecked(open);
-        m_closedLoopButton->setChecked(!open);
+        m_closedLoopButton->setChecked(closed);
+        m_ultimateButton->setChecked(ultimate);
     }
-    QWidget *shown = open ? static_cast<QWidget *>(m_openLoopPage) : m_closedLoopPage;
-    QWidget *hidden = open ? static_cast<QWidget *>(m_closedLoopPage) : m_openLoopPage;
-    hidden->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
-    shown->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    QWidget *shown = open ? static_cast<QWidget *>(m_openLoopPage)
+                          : closed ? static_cast<QWidget *>(m_closedLoopPage)
+                                   : static_cast<QWidget *>(m_ultimatePage);
+    for (QWidget *page : {static_cast<QWidget *>(m_openLoopPage), static_cast<QWidget *>(m_closedLoopPage),
+                          static_cast<QWidget *>(m_ultimatePage)}) {
+        page->setSizePolicy(QSizePolicy::Preferred,
+                            page == shown ? QSizePolicy::Preferred : QSizePolicy::Ignored);
+    }
     m_modeStack->setCurrentWidget(shown);
+    m_modeStack->layout()->invalidate(); // its size hint follows the shown page
     m_modeStack->updateGeometry();
     const bool changed = m_openLoopPage->overlaysShown() != open
-                         || m_closedLoopPage->overlaysShown() == open;
+                         || m_closedLoopPage->overlaysShown() != closed
+                         || m_ultimatePage->overlaysShown() != ultimate;
     m_openLoopPage->setOverlaysShown(open);
-    m_closedLoopPage->setOverlaysShown(!open);
+    m_closedLoopPage->setOverlaysShown(closed);
+    m_ultimatePage->setOverlaysShown(ultimate);
     updateResultButtons();
     if (changed && m_ctx->plot)
         m_ctx->plot->plot()->replot();
@@ -723,6 +748,7 @@ void AnalysisPanel::syncControlsFromSettings()
     updateEnabled();
     m_openLoopPage->syncFromSettings();
     m_closedLoopPage->syncFromSettings();
+    m_ultimatePage->syncFromSettings();
     updateModeSwitch();
     m_updating = was;
 }
@@ -919,8 +945,12 @@ void AnalysisPanel::recompute()
 {
     m_hintOverride.clear();
     m_ctx->results.clear();
+    m_ctx->integrating.reset();
     const PlotCursors *cur = m_ctx->plot ? m_ctx->plot->cursors() : nullptr;
     if (m_ctx->recorder && cur && cur->hasC1() && cur->hasC2() && m_ctx->settings.pvTagId != 0) {
+        if (m_ctx->settings.processType == ProcessType::Integrating)
+            m_ctx->integrating = analyzeIntegrating(*m_ctx->recorder, m_ctx->settings.pvTagId, cur->c1(),
+                                                    cur->c2(), m_ctx->settings);
         m_ctx->results.append(
             analyzeStep(*m_ctx->recorder, m_ctx->settings.pvTagId, cur->c1(), cur->c2(), m_ctx->settings));
         for (const Tag &t : std::as_const(m_ctx->tags)) {
@@ -937,6 +967,7 @@ void AnalysisPanel::recompute()
     updateFindButton();
     m_openLoopPage->recompute();
     m_closedLoopPage->recompute();
+    m_ultimatePage->recompute();
     updateResultButtons();
     rebuildSetpointTable();
     rebuildOverlays();
@@ -947,14 +978,19 @@ void AnalysisPanel::recompute()
 void AnalysisPanel::updateResultButtons()
 {
     const bool openValid = !m_ctx->results.isEmpty() && m_ctx->results.first().valid;
-    const bool closedMode = m_ctx->settings.mode == AnalysisMode::ClosedLoop;
-    m_copyResultsButton->setEnabled(closedMode ? !m_closedLoopPage->copyText().isEmpty()
-                                               : openValid);
-    m_exportButton->setEnabled(openValid && !closedMode);
+    const AnalysisMode mode = m_ctx->settings.mode;
+    const bool closedMode = mode == AnalysisMode::ClosedLoop;
+    const bool ultimateMode = mode == AnalysisMode::Ultimate;
+    m_copyResultsButton->setEnabled(closedMode     ? !m_closedLoopPage->copyText().isEmpty()
+                                    : ultimateMode ? !m_ultimatePage->copyText().isEmpty()
+                                                   : openValid);
+    m_exportButton->setEnabled(openValid && !closedMode && !ultimateMode);
     m_exportButton->setToolTip(
         closedMode ? tr("The CSV export covers the open-loop results. Use Copy results for the "
                         "closed-loop numbers.")
-                   : QString());
+        : ultimateMode ? tr("The CSV export covers the open-loop results. Use Copy results for the "
+                            "ultimate-test numbers.")
+                       : QString());
 }
 
 void AnalysisPanel::updateCursorLabel()
@@ -970,14 +1006,18 @@ void AnalysisPanel::updateHint()
     QString text;
     const PlotCursors *cur = m_ctx->plot ? m_ctx->plot->cursors() : nullptr;
     const bool closed = m_ctx->settings.mode == AnalysisMode::ClosedLoop;
+    const bool ultimate = m_ctx->settings.mode == AnalysisMode::Ultimate;
     const bool both = cur && cur->hasC1() && cur->hasC2();
     if (m_ctx->settings.pvTagId == 0) {
         text = tr("Choose the process value (PV) in step 1.");
     } else if (!both) {
-        text = closed ? tr("Place C1 at the setpoint change (or just before the disturbance) and C2 "
+        text = ultimate ? tr("Place C1 and C2 around at least three full oscillations.")
+              : closed ? tr("Place C1 at the setpoint change (or just before the disturbance) and C2 "
                            "after the PV has settled.")
                       : tr("Place C1 just before the step and C2 after the PV has settled, or click "
                            "Find step.");
+    } else if (ultimate) {
+        text = m_ultimatePage->resultError();
     } else if (closed) {
         text = m_closedLoopPage->resultError();
     } else if (!m_ctx->results.isEmpty() && !m_ctx->results.first().valid) {
@@ -995,6 +1035,12 @@ void AnalysisPanel::updateFindButton()
         m_findStepButton->setEnabled(false);
         m_findStepButton->setToolTip(tr("Find step looks for an open-loop step of the output; place "
                                         "the cursors by hand for a closed-loop test."));
+        return;
+    }
+    if (m_ctx->settings.mode == AnalysisMode::Ultimate) {
+        m_findStepButton->setEnabled(false);
+        m_findStepButton->setToolTip(tr("Find step looks for an open-loop step of the output; place "
+                                        "the cursors by hand around the oscillations."));
         return;
     }
     if (m_ctx->settings.pvTagId == 0)
@@ -1049,6 +1095,7 @@ void AnalysisPanel::clearOverlays()
 {
     m_openLoopPage->clearOverlays();
     m_closedLoopPage->clearOverlays();
+    m_ultimatePage->clearOverlays();
     for (QwtPlotMarker *m : std::as_const(m_markers)) {
         m->detach();
         delete m;
@@ -1070,6 +1117,7 @@ void AnalysisPanel::rebuildOverlays()
     // The pages attach their overlays only while their mode is shown.
     m_openLoopPage->rebuildOverlays();
     m_closedLoopPage->rebuildOverlays();
+    m_ultimatePage->rebuildOverlays();
     // Setpoint markers and guide lines belong to the setpoints page: shown in both modes.
     QMap<int, QList<GuidePoint>> guidePoints; // by Y axis (QwtPlot::yLeft / yRight)
     for (const StepResult &r : std::as_const(m_ctx->results)) {
@@ -1129,11 +1177,14 @@ void AnalysisPanel::copyResults()
     // Open loop mode: the open-loop tables and the setpoint table. Closed loop mode: the
     // closed-loop table (and nothing from the open-loop page) and the setpoint table.
     QString text;
-    if (m_ctx->settings.mode == AnalysisMode::ClosedLoop) {
-        const QString closed = m_closedLoopPage->copyText();
-        if (closed.isEmpty())
+    if (m_ctx->settings.mode == AnalysisMode::ClosedLoop
+        || m_ctx->settings.mode == AnalysisMode::Ultimate) {
+        const QString pageText = m_ctx->settings.mode == AnalysisMode::ClosedLoop
+                                     ? m_closedLoopPage->copyText()
+                                     : m_ultimatePage->copyText();
+        if (pageText.isEmpty())
             return;
-        text = closed + QStringLiteral("\r\n");
+        text = pageText + QStringLiteral("\r\n");
     } else {
         text = m_openLoopPage->copyText() + QStringLiteral("\r\n");
     }
@@ -1148,10 +1199,18 @@ QString AnalysisPanel::readoutText() const
         return {};
     // No "C1 = ..., C2 = ..." line: the cursor readout composed before this text has it.
     QStringList lines;
+    if (m_ctx->settings.mode == AnalysisMode::Ultimate) {
+        const QString ultimate = m_ultimatePage->readoutText();
+        if (ultimate.isEmpty())
+            return {};
+        lines << ultimate;
+    }
     const QString closed = m_ctx->settings.mode == AnalysisMode::ClosedLoop
                                ? m_closedLoopPage->readoutText()
                                : QString();
-    if (!closed.isEmpty()) {
+    if (m_ctx->settings.mode == AnalysisMode::Ultimate) {
+        // the Ultimate page's line is already in
+    } else if (!closed.isEmpty()) {
         lines << closed; // nothing from the open-loop page, even when its result is invalid
     } else {
         if (m_ctx->results.isEmpty() || !m_ctx->results.first().valid)
@@ -1285,18 +1344,42 @@ QString AnalysisPanel::explainSetpoint(int column, const StepResult &r, const Se
 
 } // namespace mb
 
-// v1.4.1 stubs (contracts; implemented by the Ultimate page / panel task).
 QList<mb::LabReportSection> mb::AnalysisPanel::reportSections() const
 {
-    return {};
+    switch (m_ctx->settings.mode) {
+    case AnalysisMode::ClosedLoop:
+        return m_closedLoopPage->reportSections();
+    case AnalysisMode::Ultimate:
+        return m_ultimatePage->reportSections();
+    case AnalysisMode::OpenLoop:
+        break;
+    }
+    return m_openLoopPage->reportSections();
 }
 
 QList<mb::LabReportSection::Kind> mb::AnalysisPanel::availableReportKinds() const
 {
-    return {};
+    using Kind = LabReportSection::Kind;
+    switch (m_ctx->settings.mode) {
+    case AnalysisMode::ClosedLoop:
+        return {Kind::Settings, Kind::Results, Kind::Checks, Kind::Performance};
+    case AnalysisMode::Ultimate:
+        return {Kind::Settings, Kind::Results, Kind::Checks, Kind::Tuning};
+    case AnalysisMode::OpenLoop:
+        break;
+    }
+    return {Kind::Settings, Kind::Results, Kind::Checks, Kind::Tuning, Kind::Kept};
 }
 
 QString mb::AnalysisPanel::areaName() const
 {
-    return {};
+    switch (m_ctx->settings.mode) {
+    case AnalysisMode::ClosedLoop:
+        return tr("Closed loop");
+    case AnalysisMode::Ultimate:
+        return tr("Ultimate test");
+    case AnalysisMode::OpenLoop:
+        break;
+    }
+    return tr("Open loop");
 }

@@ -1,3 +1,4 @@
+#include "AnalysisCommon.h"
 #include "AnalysisPanel.h"
 #include "OpenLoopPage.h"
 #include "PlotCursors.h"
@@ -30,6 +31,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QShortcut>
+#include <QLayout>
 #include <QStackedWidget>
 #include <QToolButton>
 #include <QSignalSpy>
@@ -293,6 +295,10 @@ private slots:
     void compareMethods();
     void compareNormalisedAndSelected();
     void coMovedByItselfCheck();
+    void ultimateModeSwitch();
+    void ultimateModeHintAndButtons();
+    void integratingContext();
+    void reportApiOpenLoop();
 };
 
 void TstAnalysisPanel::constructs()
@@ -1832,9 +1838,10 @@ void TstAnalysisPanel::modeSwitch()
     QCOMPARE(open->text(), QStringLiteral("Open loop"));
     QCOMPARE(closed->text(), QStringLiteral("Closed loop"));
     QVERIFY(open->isCheckable() && closed->isCheckable());
-    QCOMPARE(stack->count(), 2);
+    QCOMPARE(stack->count(), 3);
     QCOMPARE(stack->widget(0), openPage);
     QCOMPARE(stack->widget(1), closedPage);
+    QCOMPARE(stack->widget(2), child<QWidget>(fx.panel, "ultimatePage"));
     for (const char *name : {"modelGroup", "tuningGroup", "resultsTable", "checksList",
                              "tuningTable", "methodCombo", "ruleCombo"})
         QVERIFY2(openPage->isAncestorOf(child<QWidget>(fx.panel, name)), name);
@@ -2528,6 +2535,148 @@ void TstAnalysisPanel::coMovedByItselfCheck()
     // dCO = 13, the second step is 3 = 23 % of it: more than 10 %.
     QVERIFY2(anyContains(checkTexts(panel), QStringLiteral("loop looks closed")),
              qPrintable(checkTexts(panel).join('|')));
+}
+
+void TstAnalysisPanel::ultimateModeSwitch()
+{
+    Fx fx;
+    auto *open = child<QToolButton>(fx.panel, "openLoopButton");
+    auto *closed = child<QToolButton>(fx.panel, "closedLoopButton");
+    auto *ultimate = child<QToolButton>(fx.panel, "ultimateButton");
+    auto *stack = child<QStackedWidget>(fx.panel, "modeStack");
+    QWidget *ultimatePage = child<QWidget>(fx.panel, "ultimatePage");
+    QWidget *modeSwitch = child<QWidget>(fx.panel, "modeSwitch");
+    QVERIFY(ultimate && ultimatePage && modeSwitch->isAncestorOf(ultimate));
+    QCOMPARE(ultimate->text(), QStringLiteral("Ultimate test"));
+    QVERIFY(ultimate->isCheckable() && !ultimate->isChecked());
+    QCOMPARE(stack->indexOf(ultimatePage), 2);
+
+    const AnalysisSettings before = fx.panel.settings();
+    const qsizetype resultCount = fx.panel.results().size();
+    QSignalSpy changed(&fx.panel, &AnalysisPanel::settingsChanged);
+    QSignalSpy recomputed(&fx.panel, &AnalysisPanel::resultsChanged);
+    ultimate->click();
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(recomputed.count(), 0); // only the page and the overlays change
+    QVERIFY(fx.panel.settings().mode == AnalysisMode::Ultimate);
+    QVERIFY(ultimate->isChecked() && !open->isChecked() && !closed->isChecked());
+    QCOMPARE(stack->currentWidget(), ultimatePage);
+    QCOMPARE(fx.panel.settings().pvTagId, before.pvTagId);
+    QCOMPARE(fx.panel.results().size(), resultCount);
+    ultimate->click(); // already selected: nothing
+    QCOMPARE(changed.count(), 1);
+    // The stack is as tall as the shown page.
+    QCoreApplication::processEvents(); // the layout request
+    QVERIFY(stack->layout()->sizeHint().height() <= ultimatePage->sizeHint().height());
+    // The other buttons switch away from it, once each.
+    closed->click();
+    QCOMPARE(changed.count(), 2);
+    QVERIFY(!ultimate->isChecked() && closed->isChecked());
+    ultimate->click();
+    open->click();
+    QCOMPARE(changed.count(), 4);
+    QVERIFY(open->isChecked() && !ultimate->isChecked());
+    QCOMPARE(stack->currentWidget(), child<QWidget>(fx.panel, "openLoopPage"));
+    // setSettings selects the mode without emitting.
+    fx.apply([](AnalysisSettings &a) { a.mode = AnalysisMode::Ultimate; });
+    QCOMPARE(changed.count(), 4);
+    QVERIFY(ultimate->isChecked() && !open->isChecked());
+    QCOMPARE(stack->currentWidget(), ultimatePage);
+    fx.apply([](AnalysisSettings &a) { a.mode = AnalysisMode::OpenLoop; });
+    QCOMPARE(changed.count(), 4);
+    QVERIFY(open->isChecked() && !ultimate->isChecked());
+    // The ultimate settings round-trip.
+    fx.apply([](AnalysisSettings &a) {
+        a.ultimate.test = UltimateTest::Relay;
+        a.ultimate.relayAmplitude = 7.5;
+        a.ultimate.relayHysteresis = 0.25;
+        a.ultimate.rule = UltimateRule::TyreusLuyben;
+        a.ultimate.kuTyped = 2.5;
+    });
+    QCOMPARE(fx.panel.settings().ultimate.relayAmplitude, 7.5);
+    QCOMPARE(fx.panel.settings().ultimate.relayHysteresis, 0.25);
+    QVERIFY(fx.panel.settings().ultimate.rule == UltimateRule::TyreusLuyben);
+    QVERIFY(fx.panel.settings().ultimate.test == UltimateTest::Relay);
+    QCOMPARE(fx.panel.settings().ultimate.kuTyped, 2.5);
+}
+
+void TstAnalysisPanel::ultimateModeHintAndButtons()
+{
+    Fx fx(false);
+    auto *hint = child<QLabel>(fx.panel, "hintLabel");
+    auto *find = child<QPushButton>(fx.panel, "findStepButton");
+    auto *exportButton = child<QPushButton>(fx.panel, "exportButton");
+    auto *copy = child<QPushButton>(fx.panel, "copyResultsButton");
+    fx.apply([](AnalysisSettings &a) {
+        a.mode = AnalysisMode::Ultimate;
+    });
+    QCOMPARE(hint->text(), QStringLiteral("Choose the process value (PV) in step 1."));
+    fx.apply([](AnalysisSettings &a) {
+        a.pvTagId = kPv;
+        a.deltaCoTagId = kCo;
+    });
+    QVERIFY(!fx.plot.cursors()->hasC1());
+    QVERIFY2(hint->text().contains(QStringLiteral("C1 and C2 around at least three full oscillations")),
+             qPrintable(hint->text()));
+    // Find step is disabled although a CO tag and a PV are chosen.
+    QVERIFY(!find->isEnabled());
+    QVERIFY(!find->toolTip().isEmpty());
+    fx.apply([](AnalysisSettings &a) { a.mode = AnalysisMode::OpenLoop; });
+    QVERIFY(find->isEnabled());
+    QVERIFY(hint->text().startsWith(QStringLiteral("Place C1 just before the step")));
+
+    // A step response has no oscillation: the page's error is the hint, Copy is disabled.
+    fx.apply([](AnalysisSettings &a) { a.mode = AnalysisMode::Ultimate; });
+    fx.setCursors(9.0, 40.0);
+    QVERIFY(!hint->text().isEmpty());
+    QVERIFY2(hint->text().contains(QStringLiteral("oscillation")), qPrintable(hint->text()));
+    QVERIFY(!find->isEnabled());
+    QVERIFY(!copy->isEnabled());
+    QVERIFY(!exportButton->isEnabled());
+    QVERIFY(exportButton->toolTip().contains(QStringLiteral("covers the open-loop results")));
+    QVERIFY(fx.panel.readoutText().isEmpty());
+    // Back in Open loop mode the open-loop copy and export work again.
+    child<QToolButton>(fx.panel, "openLoopButton")->click();
+    QVERIFY(copy->isEnabled() && exportButton->isEnabled());
+    QVERIFY(exportButton->toolTip().isEmpty());
+    QVERIFY(find->isEnabled());
+}
+
+void TstAnalysisPanel::integratingContext()
+{
+    Fx fx;
+    QVERIFY(!fx.panel.m_ctx->integrating.has_value()); // self-regulating by default
+    fx.apply([](AnalysisSettings &a) { a.processType = ProcessType::Integrating; });
+    QVERIFY(fx.panel.m_ctx->integrating.has_value());
+    QCOMPARE(fx.panel.m_ctx->integrating->tagId, kPv);
+    fx.apply([](AnalysisSettings &a) { a.processType = ProcessType::SelfRegulating; });
+    QVERIFY(!fx.panel.m_ctx->integrating.has_value());
+    // Integrating, but without a PV or without a cursor: none.
+    fx.apply([](AnalysisSettings &a) { a.processType = ProcessType::Integrating; });
+    QVERIFY(fx.panel.m_ctx->integrating.has_value());
+    fx.plot.cursors()->clear();
+    QVERIFY(!fx.panel.m_ctx->integrating.has_value());
+    fx.setCursors(9.0, 40.0);
+    QVERIFY(fx.panel.m_ctx->integrating.has_value());
+    fx.apply([](AnalysisSettings &a) { a.pvTagId = 0; });
+    QVERIFY(!fx.panel.m_ctx->integrating.has_value());
+}
+
+void TstAnalysisPanel::reportApiOpenLoop()
+{
+    Fx fx;
+    QCOMPARE(fx.panel.areaName(), QStringLiteral("Open loop"));
+    using Kind = LabReportSection::Kind;
+    QCOMPARE(fx.panel.availableReportKinds(),
+             (QList<Kind>{Kind::Settings, Kind::Results, Kind::Checks, Kind::Tuning, Kind::Kept}));
+    fx.apply([](AnalysisSettings &a) { a.mode = AnalysisMode::ClosedLoop; });
+    QCOMPARE(fx.panel.areaName(), QStringLiteral("Closed loop"));
+    QCOMPARE(fx.panel.availableReportKinds(),
+             (QList<Kind>{Kind::Settings, Kind::Results, Kind::Checks, Kind::Performance}));
+    fx.apply([](AnalysisSettings &a) { a.mode = AnalysisMode::Ultimate; });
+    QCOMPARE(fx.panel.areaName(), QStringLiteral("Ultimate test"));
+    QCOMPARE(fx.panel.availableReportKinds(),
+             (QList<Kind>{Kind::Settings, Kind::Results, Kind::Checks, Kind::Tuning}));
 }
 
 QTEST_MAIN(TstAnalysisPanel)
