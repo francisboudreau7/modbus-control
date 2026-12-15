@@ -240,6 +240,9 @@ private:
     void exportImage();
     void exportCsv();
     void exportAnalysisResults();
+    /// Export > Lab report (PDF)... (see the class comment). Server = the connection bar's
+    /// current "host:port, unit N"; the graph is 1200 x 675 px.
+    void exportLabReport();
     /// Help > Quick Start / User Guide (see the class comment). Stub until T202.
     void openDocumentation(bool userGuide);
 
