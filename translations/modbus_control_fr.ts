@@ -298,6 +298,18 @@
         <translation>Afficher la courbe du modèle</translation>
     </message>
     <message>
+        <source>Self-regulating</source>
+        <translation>Autorégulant</translation>
+    </message>
+    <message>
+        <source>Integrating</source>
+        <translation>Intégrateur</translation>
+    </message>
+    <message>
+        <source>Self-regulating: the PV settles at a new level after a CO step (first order plus dead time). Integrating: the PV keeps ramping after a CO step (a tank level with a pumped outlet); the model is a ramp with a dead time.</source>
+        <translation>Autorégulant&#xa0;: la PV se stabilise à un nouveau niveau après un échelon de CO (premier ordre avec temps mort). Intégrateur&#xa0;: la PV continue de monter en rampe après un échelon de CO (un niveau de réservoir avec une sortie par pompe)&#xa0;; le modèle est une rampe avec temps mort.</translation>
+    </message>
+    <message>
         <source>Method</source>
         <translation>Méthode</translation>
     </message>
@@ -308,6 +320,10 @@
     <message>
         <source>To %</source>
         <translation>À %</translation>
+    </message>
+    <message>
+        <source>Process type</source>
+        <translation>Type de procédé</translation>
     </message>
     <message>
         <source>Compare with:</source>
@@ -388,6 +404,14 @@
     <message>
         <source>Closed loop: performance of a recorded response of the control loop.</source>
         <translation>Boucle fermée&#xa0;: performance d&apos;une réponse enregistrée de la boucle de régulation.</translation>
+    </message>
+    <message>
+        <source>Ultimate test</source>
+        <translation>Essai ultime</translation>
+    </message>
+    <message>
+        <source>Ultimate test: find the ultimate gain Ku and period Pu of the loop (sustained oscillation or relay test) and tune the controller from them.</source>
+        <translation>Essai ultime&#xa0;: trouve le gain ultime Ku et la période Pu de la boucle (oscillation entretenue ou essai au relais) et règle le régulateur à partir de ces valeurs.</translation>
     </message>
     <message>
         <source>Value at cursor</source>
@@ -490,8 +514,16 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
         <translation>L&apos;export CSV couvre les résultats en boucle ouverte. Utilisez Copier les résultats pour les valeurs en boucle fermée.</translation>
     </message>
     <message>
+        <source>The CSV export covers the open-loop results. Use Copy results for the ultimate-test numbers.</source>
+        <translation>L&apos;exportation CSV couvre les résultats en boucle ouverte. Utilisez Copier les résultats pour les valeurs de l&apos;essai ultime.</translation>
+    </message>
+    <message>
         <source>Choose the process value (PV) in step 1.</source>
         <translation>Choisissez la variable mesurée (PV) à l&apos;étape 1.</translation>
+    </message>
+    <message>
+        <source>Place C1 and C2 around at least three full oscillations.</source>
+        <translation>Placez C1 et C2 autour d&apos;au moins trois oscillations complètes.</translation>
     </message>
     <message>
         <source>Place C1 at the setpoint change (or just before the disturbance) and C2 after the PV has settled.</source>
@@ -504,6 +536,10 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
     <message>
         <source>Find step looks for an open-loop step of the output; place the cursors by hand for a closed-loop test.</source>
         <translation>Trouver l&apos;échelon cherche un échelon de la sortie en boucle ouverte&#xa0;; placez les curseurs à la main pour un essai en boucle fermée.</translation>
+    </message>
+    <message>
+        <source>Find step looks for an open-loop step of the output; place the cursors by hand around the oscillations.</source>
+        <translation>Trouver l&apos;échelon cherche un échelon de la sortie en boucle ouverte; placez les curseurs à la main autour des oscillations.</translation>
     </message>
     <message>
         <source>Choose the controller output (CO) in step 1: Find step looks for its step.</source>
@@ -570,12 +606,92 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
         <translation>Le modèle ne reproduit pas bien la réponse (erreur d&apos;ajustement &gt; 8 %).</translation>
     </message>
     <message>
+        <source>Kept results</source>
+        <translation>Résultats conservés</translation>
+    </message>
+    <message>
+        <source>Keep this result</source>
+        <translation>Conserver ce résultat</translation>
+    </message>
+    <message>
+        <source>Remove the selected kept results.</source>
+        <translation>Retire les résultats conservés sélectionnés.</translation>
+    </message>
+    <message>
+        <source>Label</source>
+        <translation>Nom</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Type</translation>
+    </message>
+    <message>
+        <source>PV at start</source>
+        <translation>PV au départ</translation>
+    </message>
+    <message>
+        <source>ΔCO</source>
+        <translation>ΔCO</translation>
+    </message>
+    <message>
+        <source>K or Kv</source>
+        <translation>K ou Kv</translation>
+    </message>
+    <message>
+        <source>Fit</source>
+        <translation>Ajustement</translation>
+    </message>
+    <message>
+        <source>Gain of each kept result against the PV at the start of the step (filled: step up, hollow: step down). A flat line means a linear process.</source>
+        <translation>Gain de chaque résultat conservé en fonction de la PV au début de l&apos;échelon (plein : échelon montant, creux : échelon descendant). Une droite horizontale indique un procédé linéaire.</translation>
+    </message>
+    <message>
+        <source>Slope before</source>
+        <translation>Pente avant</translation>
+    </message>
+    <message>
+        <source>Slope after</source>
+        <translation>Pente après</translation>
+    </message>
+    <message>
+        <source>The controller output (CO) does not change between the cursors: Kv can&apos;t be computed. Move the cursors around the step.</source>
+        <translation>La sortie du régulateur (CO) ne change pas entre les curseurs&#xa0;: Kv ne peut pas être calculé. Déplacez les curseurs autour de l&apos;échelon.</translation>
+    </message>
+    <message>
+        <source>Kv can&apos;t be computed: choose the controller output (CO) or type ΔCO in step 1.</source>
+        <translation>Kv ne peut pas être calculé&#xa0;: choisissez la sortie du régulateur (CO) ou saisissez ΔCO à l&apos;étape 1.</translation>
+    </message>
+    <message>
+        <source>L can&apos;t be computed: the PV ramps with the same slope before and after the step. Move the cursors around the step.</source>
+        <translation>L ne peut pas être calculé&#xa0;: la PV monte en rampe avec la même pente avant et après l&apos;échelon. Déplacez les curseurs autour de l&apos;échelon.</translation>
+    </message>
+    <message>
+        <source>The PV levels off after the step: is this a self-regulating process? Choose Self-regulating in Process type.</source>
+        <translation>La PV se stabilise après l&apos;échelon&#xa0;: s&apos;agit-il d&apos;un procédé autorégulant? Choisissez Autorégulant dans Type de procédé.</translation>
+    </message>
+    <message>
+        <source>The PV was already ramping before the step: the model takes it into account, but a balanced start gives a better Kv.</source>
+        <translation>La PV était déjà en rampe avant l&apos;échelon&#xa0;: le modèle en tient compte, mais un départ équilibré donne un meilleur Kv.</translation>
+    </message>
+    <message>
+        <source>The PV is still ramping at C2: is this an integrating process? Choose Integrating in Process type.</source>
+        <translation>La PV est encore en rampe à C2&#xa0;: s&apos;agit-il d&apos;un procédé intégrateur? Choisissez Intégrateur dans Type de procédé.</translation>
+    </message>
+    <message>
         <source>The controller output changes after the step: the loop looks closed. Put the controller in manual for an open-loop test, or use the Closed loop area.</source>
         <translation>La sortie du régulateur change après l&apos;échelon&#xa0;: la boucle semble fermée. Mettez le régulateur en manuel pour un essai en boucle ouverte, ou utilisez la zone Boucle fermée.</translation>
     </message>
     <message>
         <source>not defined</source>
         <translation>non défini</translation>
+    </message>
+    <message>
+        <source>not defined for an integrating process</source>
+        <translation>non défini pour un procédé intégrateur</translation>
+    </message>
+    <message>
+        <source>Cohen-Coon is derived for self-regulating processes (first order plus dead time) and has no integrating form: choose another rule.</source>
+        <translation>Cohen-Coon est établi pour les procédés autorégulants (premier ordre avec temps mort) et n&apos;a pas de forme intégrateur&#xa0;: choisissez une autre règle.</translation>
     </message>
     <message>
         <source>%1 gives no %2 setting for this model.</source>
@@ -596,6 +712,10 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
     <message>
         <source>Converted from the ideal form.</source>
         <translation>Converti à partir de la forme idéale.</translation>
+    </message>
+    <message>
+        <source>Kv is negative: the controller must be direct acting (Kp is shown negative).</source>
+        <translation>Kv est négatif&#xa0;: le régulateur doit être à action directe (Kp est affiché négatif).</translation>
     </message>
     <message>
         <source>K is negative: the controller must be direct acting (Kp is shown negative).</source>
@@ -754,6 +874,230 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
         <translation>Les temps sont mesurés à partir de l&apos;instant de l&apos;échelon (t = %1 s).</translation>
     </message>
     <message>
+        <source>Slope before, rate of the PV before the step</source>
+        <translation>Pente avant, vitesse de la PV avant l&apos;échelon</translation>
+    </message>
+    <message>
+        <source>how fast the PV was already moving before the step (0 when the process was balanced).</source>
+        <translation>vitesse à laquelle la PV variait déjà avant l&apos;échelon (0 lorsque le procédé était équilibré).</translation>
+    </message>
+    <message>
+        <source>slope before = slope of the least-squares line through the PV between C1 and the step time</source>
+        <translation>pente avant = pente de la droite des moindres carrés passant par la PV entre C1 et l&apos;instant de l&apos;échelon</translation>
+    </message>
+    <message>
+        <source>between t = %1 s and the step time t = %2 s: slope before = %3</source>
+        <translation>entre t = %1 s et l&apos;instant de l&apos;échelon t = %2 s : pente avant = %3</translation>
+    </message>
+    <message>
+        <source>With fewer than 3 samples there, the slope is taken as 0 (balanced start).</source>
+        <translation>Avec moins de 3 échantillons à cet endroit, la pente est prise égale à 0 (départ équilibré).</translation>
+    </message>
+    <message>
+        <source>Slope after, rate of the PV after the step</source>
+        <translation>Pente après, vitesse de la PV après l&apos;échelon</translation>
+    </message>
+    <message>
+        <source>how fast the PV ramps once the step has taken effect.</source>
+        <translation>vitesse à laquelle la PV monte en rampe une fois l&apos;échelon pris en effet.</translation>
+    </message>
+    <message>
+        <source>slope after = slope of the least-squares line through the PV over the last 40 % of the time between the step and the end</source>
+        <translation>pente après = pente de la droite des moindres carrés passant par la PV sur les derniers 40 % du temps entre l&apos;échelon et la fin</translation>
+    </message>
+    <message>
+        <source>Pulse test: the end is where the CO comes back (t = %1 s).</source>
+        <translation>Essai par impulsion : la fin est l&apos;endroit où la CO revient (t = %1 s).</translation>
+    </message>
+    <message>
+        <source>The end is C2 (t = %1 s).</source>
+        <translation>La fin est C2 (t = %1 s).</translation>
+    </message>
+    <message>
+        <source>between t = %1 s and t = %2 s: slope after = %3</source>
+        <translation>entre t = %1 s et t = %2 s : pente après = %3</translation>
+    </message>
+    <message>
+        <source>size of the step of the controller output %1.</source>
+        <translation>amplitude de l&apos;échelon de la sortie du régulateur %1.</translation>
+    </message>
+    <message>
+        <source>CO = CO after the step - CO before the step</source>
+        <translation>CO = CO après l&apos;échelon - CO avant l&apos;échelon</translation>
+    </message>
+    <message>
+        <source>Pulse test: the CO steps and comes back; ΔCO is the first jump, and the slope after is measured between the two jumps.</source>
+        <translation>Essai par impulsion : la CO fait un échelon puis revient; ΔCO est le premier saut, et la pente après est mesurée entre les deux sauts.</translation>
+    </message>
+    <message>
+        <source>Kv, integrating process gain</source>
+        <translation>Kv, gain du procédé intégrateur</translation>
+    </message>
+    <message>
+        <source>how much the PV slope changes per unit of controller output: the PV ramps Kv × ΔCO faster after the step.</source>
+        <translation>variation de la pente de la PV par unité de sortie du régulateur : la PV monte en rampe de Kv × ΔCO plus vite après l&apos;échelon.</translation>
+    </message>
+    <message>
+        <source>Pulse (bump) test: the CO steps and comes back, so the PV is not left ramping away; the slope after is measured between the two jumps.</source>
+        <translation>Essai par impulsion : la CO fait un échelon puis revient, de sorte que la PV n&apos;est pas laissée en dérive; la pente après est mesurée entre les deux sauts.</translation>
+    </message>
+    <message>
+        <source>Kv (%/s/%), integrating gain in percent of range</source>
+        <translation>Kv (%/s/%), gain intégrateur en pourcentage de l&apos;étendue</translation>
+    </message>
+    <message>
+        <source>Kv for signals expressed in percent of their ranges.</source>
+        <translation>Kv pour des signaux exprimés en pourcentage de leur étendue.</translation>
+    </message>
+    <message>
+        <source>Kv (%/s/%) = Kv %1 CO span / PV span</source>
+        <translation>Kv (%/s/%) = Kv %1 étendue de la CO / étendue de la PV</translation>
+    </message>
+    <message>
+        <source>delay between the step and the moment the PV starts ramping at its new slope.</source>
+        <translation>délai entre l&apos;échelon et le moment où la PV commence à monter en rampe à sa nouvelle pente.</translation>
+    </message>
+    <message>
+        <source>L = time where the after line meets the before line − step time</source>
+        <translation>L = instant où la droite après rejoint la droite avant − instant de l&apos;échelon</translation>
+    </message>
+    <message>
+        <source>The before line is the PV trend before the step, the after line the PV trend after it; both are straight lines.</source>
+        <translation>La droite avant est la tendance de la PV avant l&apos;échelon, la droite après la tendance de la PV après celui-ci; les deux sont des droites.</translation>
+    </message>
+    <message>
+        <source>how far the ramp model is from the recorded PV between C1 and the end: RMS of (PV - model), and as % of the change of the PV after the step.</source>
+        <translation>écart entre le modèle en rampe et la PV enregistrée entre C1 et la fin : valeur efficace de (PV - modèle), et en % de la variation de la PV après l&apos;échelon.</translation>
+    </message>
+    <message>
+        <source>fit % = 100 %1 RMS(PV - model) / |PV(end) - PV at the step|</source>
+        <translation>ajustement % = 100 %1 efficace(PV - modèle) / |PV(fin) - PV à l&apos;échelon|</translation>
+    </message>
+    <message>
+        <source>Rule for an integrating process (Kv and L, no time constant).</source>
+        <translation>Règle pour un procédé intégrateur (Kv et L, sans constante de temps).</translation>
+    </message>
+    <message>
+        <source>The maximum of %1 kept results is reached: remove one first.</source>
+        <translation>Le maximum de %1 résultats conservés est atteint&#xa0;: supprimez-en un d&apos;abord.</translation>
+    </message>
+    <message>
+        <source>Needs a valid result with Kv and L.</source>
+        <translation>Nécessite un résultat valide avec Kv et L.</translation>
+    </message>
+    <message>
+        <source>Needs a valid result with K, L and T.</source>
+        <translation>Nécessite un résultat valide avec K, L et T.</translation>
+    </message>
+    <message>
+        <source>Step %1</source>
+        <translation>Échelon %1</translation>
+    </message>
+    <message>
+        <source>Kv varies by more than 20 % with the operating point: the process is not linear. Tune at the operating point with the highest Kv (the safest).</source>
+        <translation>Kv varie de plus de 20 % selon le point de fonctionnement&#xa0;: le procédé n&apos;est pas linéaire. Réglez au point de fonctionnement où Kv est le plus élevé (le plus sûr).</translation>
+    </message>
+    <message>
+        <source>K varies by more than 20 % with the operating point: the process is not linear. Tune at the operating point with the highest K (the safest).</source>
+        <translation>K varie de plus de 20 % selon le point de fonctionnement&#xa0;: le procédé n&apos;est pas linéaire. Réglez au point de fonctionnement où K est le plus élevé (le plus sûr).</translation>
+    </message>
+    <message>
+        <source>Steps up and down give different gains: valve hysteresis or stiction?</source>
+        <translation>Les échelons montants et descendants donnent des gains différents&#xa0;: hystérésis ou frottement statique de la vanne?</translation>
+    </message>
+    <message>
+        <source>Double-click to rename this result.</source>
+        <translation>Double-cliquez pour renommer ce résultat.</translation>
+    </message>
+    <message>
+        <source>Integrating process (ramp with dead time).</source>
+        <translation>Procédé intégrateur (rampe avec temps mort).</translation>
+    </message>
+    <message>
+        <source>Self-regulating process, model: %1.</source>
+        <translation>Procédé autorégulant, modèle : %1.</translation>
+    </message>
+    <message>
+        <source>The PV at the start of the step: the operating point.</source>
+        <translation>La PV au début de l&apos;échelon : le point de fonctionnement.</translation>
+    </message>
+    <message>
+        <source>Kv: PV units per s per unit of controller output.</source>
+        <translation>Kv : unités de PV par s par unité de sortie du régulateur.</translation>
+    </message>
+    <message>
+        <source>K: PV units per unit of controller output.</source>
+        <translation>K : unités de PV par unité de sortie du régulateur.</translation>
+    </message>
+    <message>
+        <source>RMS of (PV - model) as % of the change of the PV.</source>
+        <translation>Valeur efficace de (PV - modèle) en % de la variation de la PV.</translation>
+    </message>
+    <message>
+        <source>Keep the current result to compare steps made at other operating points.</source>
+        <translation>Conservez le résultat courant pour comparer des échelons faits à d&apos;autres points de fonctionnement.</translation>
+    </message>
+    <message>
+        <source>ΔCO from</source>
+        <translation>ΔCO de</translation>
+    </message>
+    <message>
+        <source>typed: %1</source>
+        <translation>saisi : %1</translation>
+    </message>
+    <message>
+        <source>Model</source>
+        <translation>Modèle</translation>
+    </message>
+    <message>
+        <source>Ramp with dead time (two straight lines)</source>
+        <translation>Rampe avec temps mort (deux droites)</translation>
+    </message>
+    <message>
+        <source>Test</source>
+        <translation>Essai</translation>
+    </message>
+    <message>
+        <source>Pulse (bump) test</source>
+        <translation>Essai par impulsion</translation>
+    </message>
+    <message>
+        <source>Step</source>
+        <translation>Échelon</translation>
+    </message>
+    <message>
+        <source>Cursors</source>
+        <translation>Curseurs</translation>
+    </message>
+    <message>
+        <source>Setting</source>
+        <translation>Paramètre</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Paramètres</translation>
+    </message>
+    <message>
+        <source>Results</source>
+        <translation>Résultats</translation>
+    </message>
+    <message>
+        <source>Checks</source>
+        <translation>Vérifications</translation>
+    </message>
+    <message>
+        <source>No problems found.</source>
+        <translation>Aucun problème détecté.</translation>
+    </message>
+    <message>
+        <source>Rule: %1</source>
+        <translation>Règle : %1</translation>
+    </message>
+    <message>
+        <source>Tuning</source>
+        <translation>Réglage</translation>
+    </message>
+    <message>
         <source>the requested share of the step: 0 % is y0, 100 % is y100.</source>
         <translation>la part demandée de l&apos;échelon&#xa0;: 0 % est y0, 100 % est y100.</translation>
     </message>
@@ -836,6 +1180,306 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
     <message>
         <source>λ = L = %1 s (Auto)</source>
         <translation>λ = L = %1 s (Auto)</translation>
+    </message>
+    <message>
+        <source>Ziegler-Nichols (closed loop)</source>
+        <translation>Ziegler-Nichols (boucle fermée)</translation>
+    </message>
+    <message>
+        <source>Tyreus-Luyben</source>
+        <translation>Tyreus-Luyben</translation>
+    </message>
+    <message>
+        <source>Some overshoot</source>
+        <translation>Avec un peu de dépassement</translation>
+    </message>
+    <message>
+        <source>No overshoot</source>
+        <translation>Sans dépassement</translation>
+    </message>
+    <message>
+        <source>3. Test</source>
+        <translation>3. Essai</translation>
+    </message>
+    <message>
+        <source>Sustained oscillation</source>
+        <translation>Oscillation entretenue</translation>
+    </message>
+    <message>
+        <source>Relay test</source>
+        <translation>Essai au relais</translation>
+    </message>
+    <message>
+        <source>Sustained oscillation: the controller is P-only and its gain was raised until the PV oscillates steadily; Ku is that gain. Relay test: an on-off output of amplitude d makes the PV oscillate by itself and Ku is estimated from the PV amplitude.</source>
+        <translation>Oscillation entretenue&#xa0;: le régulateur est proportionnel seul et son gain a été augmenté jusqu&apos;à ce que la PV oscille de façon stable; Ku est ce gain. Essai au relais&#xa0;: une sortie tout ou rien d&apos;amplitude d fait osciller la PV d&apos;elle-même et Ku est estimé à partir de l&apos;amplitude de la PV.</translation>
+    </message>
+    <message>
+        <source>Relay amplitude d</source>
+        <translation>Amplitude du relais d</translation>
+    </message>
+    <message>
+        <source>From the CO</source>
+        <translation>Selon la CO</translation>
+    </message>
+    <message>
+        <source>Amplitude d of the relay: the output swings by +d and -d around its bias. &quot;From the CO&quot; measures it from the controller output tag (half of its maximum minus minimum between the cursors).</source>
+        <translation>Amplitude d du relais&#xa0;: la sortie varie de +d et de -d autour de son point de biais. « Selon la CO » la mesure à partir de l&apos;étiquette de sortie du régulateur (la moitié de la différence entre son maximum et son minimum entre les curseurs).</translation>
+    </message>
+    <message>
+        <source>Hysteresis h</source>
+        <translation>Hystérésis h</translation>
+    </message>
+    <message>
+        <source>Hysteresis h of the relay switch, in PV units (0 = none). It is used in the formula of Ku.</source>
+        <translation>Hystérésis h de la commutation du relais, en unités de la PV (0 = aucune). Elle intervient dans la formule de Ku.</translation>
+    </message>
+    <message>
+        <source>4. Results</source>
+        <translation>4. Résultats</translation>
+    </message>
+    <message>
+        <source>5. Tuning</source>
+        <translation>5. Réglage</translation>
+    </message>
+    <message>
+        <source>Tuning rule that turns Ku and Pu into controller settings. Ziegler-Nichols is the classic (and lively) one; Tyreus-Luyben, Some overshoot and No overshoot are gentler.</source>
+        <translation>Règle de réglage qui convertit Ku et Pu en paramètres du régulateur. Ziegler-Nichols est la règle classique (et vive)&#xa0;; Tyreus-Luyben, Avec un peu de dépassement et Sans dépassement sont plus douces.</translation>
+    </message>
+    <message>
+        <source>Gain in use (%1)</source>
+        <translation>Gain utilisé (%1)</translation>
+    </message>
+    <message>
+        <source>The gain of the P-only controller when the loop oscillated steadily, shown in the gain form chosen in the Controller group. This is Ku.</source>
+        <translation>Le gain du régulateur proportionnel seul lorsque la boucle oscillait de façon stable, affiché selon la forme de gain choisie dans le groupe Régulateur. C&apos;est Ku.</translation>
+    </message>
+    <message>
+        <source>Sustained</source>
+        <translation>Entretenue</translation>
+    </message>
+    <message>
+        <source>Growing</source>
+        <translation>Croissante</translation>
+    </message>
+    <message>
+        <source>Decaying</source>
+        <translation>Décroissante</translation>
+    </message>
+    <message>
+        <source>%1 (last / first = %2)</source>
+        <translation>%1 (dernière / première = %2)</translation>
+    </message>
+    <message>
+        <source>Cycles</source>
+        <translation>Cycles</translation>
+    </message>
+    <message>
+        <source>Amplitude a</source>
+        <translation>Amplitude a</translation>
+    </message>
+    <message>
+        <source>Amplitude trend</source>
+        <translation>Tendance de l&apos;amplitude</translation>
+    </message>
+    <message>
+        <source>Ku, ultimate gain</source>
+        <translation>Ku, gain ultime</translation>
+    </message>
+    <message>
+        <source>the controller gain at which the loop oscillates steadily.</source>
+        <translation>le gain du régulateur auquel la boucle oscille de façon stable.</translation>
+    </message>
+    <message>
+        <source>Ku = the gain in use (typed in step 3)</source>
+        <translation>Ku = le gain utilisé (saisi à l&apos;étape 3)</translation>
+    </message>
+    <message>
+        <source>Ku = 4 d / (π √(a² − h²)) (relay with hysteresis h)</source>
+        <translation>Ku = 4 d / (π √(a² − h²)) (relais avec hystérésis h)</translation>
+    </message>
+    <message>
+        <source>Ku = 4 d / (π a)</source>
+        <translation>Ku = 4 d / (π a)</translation>
+    </message>
+    <message>
+        <source>Choose the controller output (CO) tag in step 1 or type d in step 3.</source>
+        <translation>Choisissez l&apos;étiquette de sortie du régulateur (CO) à l&apos;étape 1 ou saisissez d à l&apos;étape 3.</translation>
+    </message>
+    <message>
+        <source>This describing-function estimate is approximate: for lag-dominant processes it is typically 10-20 % low.</source>
+        <translation>Cette estimation par fonction de description est approximative : pour les procédés dominés par le retard, elle est typiquement trop basse de 10-20 %.</translation>
+    </message>
+    <message>
+        <source>the ultimate gain for signals expressed in percent of their ranges.</source>
+        <translation>le gain ultime pour des signaux exprimés en pourcentage de leurs plages.</translation>
+    </message>
+    <message>
+        <source>Ku (%/%) = Ku × PV span / CO span</source>
+        <translation>Ku (%/%) = Ku × étendue de la PV / étendue de la CO</translation>
+    </message>
+    <message>
+        <source>Pu, ultimate period</source>
+        <translation>Pu, période ultime</translation>
+    </message>
+    <message>
+        <source>the period of the steady oscillation.</source>
+        <translation>la période de l&apos;oscillation stable.</translation>
+    </message>
+    <message>
+        <source>Pu = mean of the intervals between consecutive maxima and between consecutive minima</source>
+        <translation>Pu = moyenne des intervalles entre maxima consécutifs et entre minima consécutifs</translation>
+    </message>
+    <message>
+        <source>%1 maxima and %2 minima between the cursors: Pu = %3 s</source>
+        <translation>%1 maxima et %2 minima entre les curseurs : Pu = %3 s</translation>
+    </message>
+    <message>
+        <source>First maximum at %1, last maximum at %2.</source>
+        <translation>Premier maximum à %1, dernier maximum à %2.</translation>
+    </message>
+    <message>
+        <source>the number of full oscillations between the cursors; at least 3 are needed for a reliable Pu.</source>
+        <translation>le nombre d&apos;oscillations complètes entre les curseurs; il en faut au moins 3 pour obtenir un Pu fiable.</translation>
+    </message>
+    <message>
+        <source>cycles = number of maxima − 1</source>
+        <translation>cycles = nombre de maxima − 1</translation>
+    </message>
+    <message>
+        <source>half of the mean peak-to-peak swing of the PV.</source>
+        <translation>la moitié de l&apos;excursion crête à crête moyenne de la PV.</translation>
+    </message>
+    <message>
+        <source>a = mean peak-to-peak swing / 2</source>
+        <translation>a = excursion crête à crête moyenne / 2</translation>
+    </message>
+    <message>
+        <source>how the swing changes between the first and the last cycle: it must stay constant for Ku and Pu to be valid.</source>
+        <translation>l&apos;évolution de l&apos;excursion entre le premier et le dernier cycle; elle doit rester constante pour que Ku et Pu soient valides.</translation>
+    </message>
+    <message>
+        <source>ratio = last peak-to-peak / first peak-to-peak</source>
+        <translation>rapport = dernière excursion crête à crête / première excursion crête à crête</translation>
+    </message>
+    <message>
+        <source>Sustained within ±15 % of 1 (0.85 to 1.15); above that the oscillation is growing, below it is decaying.</source>
+        <translation>Entretenue à ±15 % de 1 (0.85 à 1.15); au-delà, l&apos;oscillation est croissante, en deçà, elle est décroissante.</translation>
+    </message>
+    <message>
+        <source>half of the swing of the relay output, in controller-output units.</source>
+        <translation>la moitié de l&apos;excursion de la sortie du relais, en unités de la sortie du régulateur.</translation>
+    </message>
+    <message>
+        <source>d = typed in step 3</source>
+        <translation>d = saisi à l&apos;étape 3</translation>
+    </message>
+    <message>
+        <source>d = (CO max − CO min) / 2 between the cursors</source>
+        <translation>d = (CO max − CO min) / 2 entre les curseurs</translation>
+    </message>
+    <message>
+        <source>Fewer than three full cycles between the cursors: Pu is uncertain. Move the cursors to include more cycles.</source>
+        <translation>Moins de trois cycles complets entre les curseurs : Pu est incertain. Déplacez les curseurs pour inclure plus de cycles.</translation>
+    </message>
+    <message>
+        <source>The amplitude is %1 between the cursors: the relay oscillation has not settled yet, so Ku is uncertain. Move the cursors to the part where the amplitude stays constant.</source>
+        <translation>L&apos;amplitude est %1 entre les curseurs : l&apos;oscillation du relais n&apos;est pas encore stabilisée, donc Ku est incertain. Déplacez les curseurs vers la partie où l&apos;amplitude reste constante.</translation>
+    </message>
+    <message>
+        <source>growing</source>
+        <translation>croissante</translation>
+    </message>
+    <message>
+        <source>decaying</source>
+        <translation>décroissante</translation>
+    </message>
+    <message>
+        <source>The amplitude is growing: the gain in use is above Ku. Lower the gain a little: Ku is reached when the amplitude stays constant.</source>
+        <translation>L&apos;amplitude est croissante : le gain utilisé est supérieur à Ku. Diminuez un peu le gain : Ku est atteint quand l&apos;amplitude reste constante.</translation>
+    </message>
+    <message>
+        <source>The amplitude is decaying: the gain in use is below Ku. Raise the gain a little: Ku is reached when the amplitude stays constant.</source>
+        <translation>L&apos;amplitude est décroissante : le gain utilisé est inférieur à Ku. Augmentez un peu le gain : Ku est atteint quand l&apos;amplitude reste constante.</translation>
+    </message>
+    <message>
+        <source>The controller output reached the limit of its range: the oscillation is clipped, so Ku and Pu are not reliable. Use a smaller relay amplitude or a lower gain.</source>
+        <translation>La sortie du régulateur a atteint la limite de sa plage : l&apos;oscillation est écrêtée, donc Ku et Pu ne sont pas fiables. Utilisez une amplitude de relais plus faible ou un gain plus bas.</translation>
+    </message>
+    <message>
+        <source>The PV spends much more time on one side of its mean than on the other: the oscillation is not symmetric. This can come from an offset in the output or from a non-linear valve, and Ku is less reliable.</source>
+        <translation>La PV passe beaucoup plus de temps d&apos;un côté de sa moyenne que de l&apos;autre : l&apos;oscillation n&apos;est pas symétrique. Cela peut provenir d&apos;un décalage de la sortie ou d&apos;une vanne non linéaire, et Ku est moins fiable.</translation>
+    </message>
+    <message>
+        <source>Ku can&apos;t be computed: choose the controller output (CO) tag in step 1 or type the relay amplitude d.</source>
+        <translation>Ku ne peut pas être calculé : choisissez l&apos;étiquette de sortie du régulateur (CO) à l&apos;étape 1 ou saisissez l&apos;amplitude d du relais.</translation>
+    </message>
+    <message>
+        <source>%1 gives no %2 setting.</source>
+        <translation>%1 ne donne aucun réglage %2.</translation>
+    </message>
+    <message>
+        <source>Kp (%/%) = Kp × PV span / CO span</source>
+        <translation>Kp (%/%) = Kp × étendue de la PV / étendue de la CO</translation>
+    </message>
+    <message>
+        <source>Maxima</source>
+        <translation>Maxima</translation>
+    </message>
+    <message>
+        <source>Minima</source>
+        <translation>Minima</translation>
+    </message>
+    <message>
+        <source>Pu</source>
+        <translation>Pu</translation>
+    </message>
+    <message>
+        <source>Pu = %1 s</source>
+        <translation>Pu = %1 s</translation>
+    </message>
+    <message>
+        <source>1 cycle</source>
+        <translation>1 cycle</translation>
+    </message>
+    <message>
+        <source>%1 cycles</source>
+        <translation>%1 cycles</translation>
+    </message>
+    <message>
+        <source>sustained</source>
+        <translation>entretenue</translation>
+    </message>
+    <message>
+        <source>Ultimate test (%1): Ku = %2, Pu = %3, %4, amplitude %5</source>
+        <translation>Essai ultime (%1) : Ku = %2, Pu = %3, %4, amplitude %5</translation>
+    </message>
+    <message>
+        <source>relay</source>
+        <translation>relais</translation>
+    </message>
+    <message>
+        <source>sustained oscillation</source>
+        <translation>oscillation entretenue</translation>
+    </message>
+    <message>
+        <source>not chosen</source>
+        <translation>non choisi</translation>
+    </message>
+    <message>
+        <source>Controller form</source>
+        <translation>Forme du régulateur</translation>
+    </message>
+    <message>
+        <source>Tuning rule</source>
+        <translation>Règle de réglage</translation>
+    </message>
+    <message>
+        <source>Rule: %1.</source>
+        <translation>Règle : %1.</translation>
+    </message>
+    <message>
+        <source>Ku or Pu is missing: no tuning can be computed.</source>
+        <translation>Ku ou Pu est manquant : aucun réglage ne peut être calculé.</translation>
     </message>
 </context>
 <context>
@@ -1055,6 +1699,54 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
         <translation>Commencer un nouvel enregistrement</translation>
     </message>
     <message>
+        <source>Lab report</source>
+        <translation>Rapport de laboratoire</translation>
+    </message>
+    <message>
+        <source>%1 lab report.pdf</source>
+        <translation>Rapport de laboratoire %1.pdf</translation>
+    </message>
+    <message>
+        <source>PDF files (*.pdf)</source>
+        <translation>Fichiers PDF (*.pdf)</translation>
+    </message>
+    <message>
+        <source>unit %1</source>
+        <translation>unité %1</translation>
+    </message>
+    <message>
+        <source>Write log</source>
+        <translation>Journal des écritures</translation>
+    </message>
+    <message>
+        <source>No writes.</source>
+        <translation>Aucune écriture.</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Heure</translation>
+    </message>
+    <message>
+        <source>Tag</source>
+        <translation>Étiquette</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Valeur</translation>
+    </message>
+    <message>
+        <source>Result</source>
+        <translation>Résultat</translation>
+    </message>
+    <message>
+        <source>Could not write %1</source>
+        <translation>Impossible d&apos;écrire %1</translation>
+    </message>
+    <message>
+        <source>Lab report saved: %1</source>
+        <translation>Rapport de laboratoire enregistré : %1</translation>
+    </message>
+    <message>
         <source>Export analysis results</source>
         <translation>Exporter les résultats de l&apos;analyse</translation>
     </message>
@@ -1255,12 +1947,28 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
         <translation>saisi</translation>
     </message>
     <message>
+        <source>Integrating ramp, C1 = %1 s</source>
+        <translation>Rampe intégratrice, C1 = %1 s</translation>
+    </message>
+    <message>
         <source>%1, C1 = %2 s</source>
         <translation>%1, C1 = %2 s</translation>
     </message>
     <message>
         <source>not defined</source>
         <translation>non défini</translation>
+    </message>
+    <message>
+        <source>Kv</source>
+        <translation>Kv</translation>
+    </message>
+    <message>
+        <source>Integrating gain Kv: change of the PV slope per unit of controller output (PV units per second per CO unit). Type a model from another tool, or use the open-loop model.</source>
+        <translation>Gain intégrateur Kv : variation de la pente de la PV par unité de sortie du régulateur (unités de PV par seconde par unité de CO). Saisissez un modèle d&apos;un autre outil, ou utilisez le modèle en boucle ouverte.</translation>
+    </message>
+    <message>
+        <source>Model: Kv = %1, L = %2 s (%3)</source>
+        <translation>Modèle : Kv = %1, L = %2 s (%3)</translation>
     </message>
     <message>
         <source>Model: K = %1, L = %2 s, T = %3 s (%4)</source>
@@ -1633,6 +2341,54 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
     <message>
         <source>Predicted: simulation of the open-loop model with the controller settings of step 5.</source>
         <translation>Prédit&#xa0;: simulation du modèle en boucle ouverte avec les réglages du régulateur de l&apos;étape 5.</translation>
+    </message>
+    <message>
+        <source>Process value (PV)</source>
+        <translation>Variable mesurée (PV)</translation>
+    </message>
+    <message>
+        <source>Setpoint (SP)</source>
+        <translation>Consigne (SP)</translation>
+    </message>
+    <message>
+        <source>SP before → SP after</source>
+        <translation>SP avant → SP après</translation>
+    </message>
+    <message>
+        <source>Cursors</source>
+        <translation>Curseurs</translation>
+    </message>
+    <message>
+        <source>Prediction model</source>
+        <translation>Modèle de prédiction</translation>
+    </message>
+    <message>
+        <source>Predicted controller</source>
+        <translation>Régulateur prédit</translation>
+    </message>
+    <message>
+        <source>Setting</source>
+        <translation>Paramètre</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Valeur</translation>
+    </message>
+    <message>
+        <source>No problems found.</source>
+        <translation>Aucun problème détecté.</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Paramètres</translation>
+    </message>
+    <message>
+        <source>Performance</source>
+        <translation>Performance</translation>
+    </message>
+    <message>
+        <source>Checks</source>
+        <translation>Vérifications</translation>
     </message>
 </context>
 <context>
@@ -2282,6 +3038,10 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
         <translation>&amp;Résultats de l&apos;analyse (CSV)...</translation>
     </message>
     <message>
+        <source>&amp;Lab report (PDF)...</source>
+        <translation>&amp;Rapport de laboratoire (PDF)...</translation>
+    </message>
+    <message>
         <source>&amp;View</source>
         <translation>&amp;Affichage</translation>
     </message>
@@ -2649,8 +3409,8 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
         <translation>«&#xa0;%1address&#xa0;» vaut %2, trop élevé pour une étiquette «&#xa0;%3&#xa0;»&#xa0;: elle utilise %4 registres, donc le dernier dépasserait 65535</translation>
     </message>
     <message>
-        <source>&quot;analysis.mode&quot; has unknown value &quot;%1&quot; (expected &quot;open&quot; or &quot;closed&quot;)</source>
-        <translation>&quot;analysis.mode&quot; a une valeur inconnue &quot;%1&quot; (attendu &quot;open&quot; ou &quot;closed&quot;)</translation>
+        <source>&quot;analysis.mode&quot; has unknown value &quot;%1&quot; (expected &quot;open&quot;, &quot;closed&quot; or &quot;ultimate&quot;)</source>
+        <translation>« analysis.mode » a une valeur inconnue « %1 » (attendu : « open », « closed » ou « ultimate »)</translation>
     </message>
     <message>
         <source>&quot;analysis.closedLoop.test&quot; has unknown value &quot;%1&quot; (expected &quot;setpoint&quot; or &quot;disturbance&quot;)</source>
@@ -2699,6 +3459,58 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
     <message>
         <source>&quot;analysis.compareMethods&quot; has the duplicate entry &quot;%1&quot;</source>
         <translation>&quot;analysis.compareMethods&quot; contient l&apos;entrée en double &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; has unknown value &quot;%2&quot; (expected &quot;self-regulating&quot; or &quot;integrating&quot;)</source>
+        <translation>« %1 » a une valeur inconnue « %2 » (attendu : « self-regulating » ou « integrating »)</translation>
+    </message>
+    <message>
+        <source>&quot;%1method&quot; has unknown value &quot;%2&quot; (expected &quot;0-63.2&quot;, &quot;smith&quot;, &quot;sundaresan&quot;, &quot;tangent&quot; or &quot;custom&quot;)</source>
+        <translation>« %1method » a une valeur inconnue « %2 » (attendu : « 0-63.2 », « smith », « sundaresan », « tangent » ou « custom »)</translation>
+    </message>
+    <message>
+        <source>&quot;%1deltaCo&quot; must be a nonzero number</source>
+        <translation>« %1deltaCo » doit être un nombre non nul</translation>
+    </message>
+    <message>
+        <source>&quot;%1gain&quot; must be a nonzero number</source>
+        <translation>« %1gain » doit être un nombre non nul</translation>
+    </message>
+    <message>
+        <source>&quot;%1t&quot; must be a finite number, 0 or more</source>
+        <translation>« %1t » doit être un nombre fini, supérieur ou égal à 0</translation>
+    </message>
+    <message>
+        <source>&quot;%1fit&quot; must be a finite number, 0 or more, or null</source>
+        <translation>« %1fit » doit être un nombre fini supérieur ou égal à 0, ou null</translation>
+    </message>
+    <message>
+        <source>&quot;analysis.ultimate.test&quot; has unknown value &quot;%1&quot; (expected &quot;sustained&quot; or &quot;relay&quot;)</source>
+        <translation>« analysis.ultimate.test » a une valeur inconnue « %1 » (attendu : « sustained » ou « relay »)</translation>
+    </message>
+    <message>
+        <source>&quot;analysis.ultimate.ku&quot; must be a finite number above 0</source>
+        <translation>« analysis.ultimate.ku » doit être un nombre fini supérieur à 0</translation>
+    </message>
+    <message>
+        <source>&quot;analysis.ultimate.relayD&quot; must be a finite number, 0 or more</source>
+        <translation>« analysis.ultimate.relayD » doit être un nombre fini, supérieur ou égal à 0</translation>
+    </message>
+    <message>
+        <source>&quot;analysis.ultimate.relayH&quot; must be a finite number, 0 or more</source>
+        <translation>« analysis.ultimate.relayH » doit être un nombre fini, supérieur ou égal à 0</translation>
+    </message>
+    <message>
+        <source>&quot;analysis.ultimate.rule&quot; has unknown value &quot;%1&quot; (expected &quot;zn&quot;, &quot;tyreus-luyben&quot;, &quot;some-overshoot&quot; or &quot;no-overshoot&quot;)</source>
+        <translation>« analysis.ultimate.rule » a une valeur inconnue « %1 » (attendu : « zn », « tyreus-luyben », « some-overshoot » ou « no-overshoot »)</translation>
+    </message>
+    <message>
+        <source>&quot;analysis.kept&quot; must be an array of results</source>
+        <translation>« analysis.kept » doit être un tableau de résultats</translation>
+    </message>
+    <message>
+        <source>&quot;analysis.kept&quot; has more than %1 entries</source>
+        <translation>« analysis.kept » contient plus de %1 entrées</translation>
     </message>
     <message>
         <source>&quot;analysis&quot; must be an object</source>
@@ -2973,6 +3785,14 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
         <source>Tank level loop with its regulator, starting at a steady level.</source>
         <translation>Boucle de niveau du réservoir avec son régulateur, à partir d&apos;un niveau stable.</translation>
     </message>
+    <message>
+        <source>Level loop LIC-101, pumped outlet (integrating)</source>
+        <translation>Boucle de niveau LIC-101, sortie par pompe (intégrateur)</translation>
+    </message>
+    <message>
+        <source>Tank level loop whose outlet is a constant-flow pump, so the level integrates the imbalance.</source>
+        <translation>Boucle de niveau d&apos;un réservoir dont la sortie est une pompe à débit constant : le niveau intègre donc le déséquilibre.</translation>
+    </message>
 </context>
 <context>
     <name>mb::SimulationDialog</name>
@@ -3029,6 +3849,14 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
     <message>
         <source>Tangent (steepest slope)</source>
         <translation>Tangente (pente maximale)</translation>
+    </message>
+    <message>
+        <source>Not enough data after the step to measure the ramp</source>
+        <translation>Pas assez de données après l&apos;échelon pour mesurer la rampe</translation>
+    </message>
+    <message>
+        <source>The PV does not ramp after the step</source>
+        <translation>La PV ne monte pas en rampe après l&apos;échelon</translation>
     </message>
 </context>
 <context>
@@ -3411,6 +4239,21 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
     <message>
         <source>IMC / lambda</source>
         <translation>IMC / lambda</translation>
+    </message>
+</context>
+<context>
+    <name>mb::UltimateAnalysis</name>
+    <message>
+        <source>Place both cursors</source>
+        <translation>Placez les deux curseurs</translation>
+    </message>
+    <message>
+        <source>No data between the cursors</source>
+        <translation>Aucune donnée entre les curseurs</translation>
+    </message>
+    <message>
+        <source>No oscillation found between the cursors</source>
+        <translation>Aucune oscillation trouvée entre les curseurs</translation>
     </message>
 </context>
 <context>
@@ -3965,8 +4808,36 @@ Serveur&#xa0;: %3</translation>
         <translation>Direct</translation>
     </message>
     <message>
+        <source>Relay test</source>
+        <translation>Essai au relais</translation>
+    </message>
+    <message>
+        <source>Relay feedback test: OUT = bias ± d around SP with hysteresis h; bias is the OUT when the test is switched on</source>
+        <translation>Essai de rétroaction par relais : OUT = biais ± d autour de SP avec une hystérésis h; le biais est la valeur de OUT à l&apos;activation de l&apos;essai</translation>
+    </message>
+    <message>
+        <source>d %</source>
+        <translation>d %</translation>
+    </message>
+    <message>
+        <source>h %</source>
+        <translation>h %</translation>
+    </message>
+    <message>
+        <source>Relay amplitude d in % OUT, 0..50 (Enter applies)</source>
+        <translation>Amplitude d du relais en % OUT, 0..50 (Entrée applique)</translation>
+    </message>
+    <message>
+        <source>Relay hysteresis h in %, 0..10 (Enter applies)</source>
+        <translation>Hystérésis h du relais en %, 0..10 (Entrée applique)</translation>
+    </message>
+    <message>
         <source>AUTO</source>
         <translation>AUTO</translation>
+    </message>
+    <message>
+        <source>RELAY</source>
+        <translation>RELAIS</translation>
     </message>
 </context>
 <context>
@@ -4143,6 +5014,46 @@ Serveur&#xa0;: %3</translation>
         <translation>Lecture / écriture (aussi en AUTO)</translation>
     </message>
     <message>
+        <source>LIC-101 relay test</source>
+        <translation>Essai au relais LIC-101</translation>
+    </message>
+    <message>
+        <source>Coil 2</source>
+        <translation>Bobine 2</translation>
+    </message>
+    <message>
+        <source>bool (0 = off, 1 = relay on)</source>
+        <translation>booléen (0 = arrêt, 1 = relais actif)</translation>
+    </message>
+    <message>
+        <source>Read / write</source>
+        <translation>Lecture / écriture</translation>
+    </message>
+    <message>
+        <source>Relay d – amplitude, % OUT</source>
+        <translation>Relais d – amplitude, % OUT</translation>
+    </message>
+    <message>
+        <source>Holding register 5-6</source>
+        <translation>Registre de maintien 5-6</translation>
+    </message>
+    <message>
+        <source>Read / write (0–50)</source>
+        <translation>Lecture / écriture (0–50)</translation>
+    </message>
+    <message>
+        <source>Relay h – hysteresis, %</source>
+        <translation>Relais h – hystérésis, %</translation>
+    </message>
+    <message>
+        <source>Holding register 7-8</source>
+        <translation>Registre de maintien 7-8</translation>
+    </message>
+    <message>
+        <source>Read / write (0–10)</source>
+        <translation>Lecture / écriture (0–10)</translation>
+    </message>
+    <message>
         <source>Each value is a 32-bit float on two registers: read or write both registers in one request (FC06 and half a float are refused). In Modbus Control tick Options › Use 1-based register numbers, or open examples\loop101.mbproj. The A/M coil is one bit: FC05 (or FC15 with one coil) switches the controller like the A/M button.</source>
         <translation>Chaque valeur est un nombre à virgule flottante de 32 bits sur deux registres&#xa0;: lisez ou écrivez les deux registres dans une seule requête (FC06 et la moitié d&apos;un float sont refusés). Dans Modbus Control, cochez Options › Numéroter les registres à partir de 1, ou ouvrez examples\loop101.mbproj. La bobine A/M est un seul bit&#xa0;: FC05 (ou FC15 avec une seule bobine) fait basculer le régulateur comme le bouton A/M.</translation>
     </message>
@@ -4210,6 +5121,10 @@ Serveur&#xa0;: %3</translation>
         <source>Modbus registers</source>
         <translation>Registres Modbus</translation>
     </message>
+    <message>
+        <source>Outlet pump flow (L/min)</source>
+        <translation>Débit de la pompe de sortie (L/min)</translation>
+    </message>
     <message numerus="yes">
         <source>Server &lt;b&gt;%1 : %2&lt;/b&gt; &amp;nbsp;&amp;nbsp; Unit 1 (any unit answered) &amp;nbsp;&amp;nbsp;–&amp;nbsp;&amp;nbsp; %n client(s) connected</source>
         <extracomment>%1 = host address, %2 = port; %n = number of connected clients</extracomment>
@@ -4231,8 +5146,20 @@ Serveur&#xa0;: %3</translation>
         <translation>1 = Manuel</translation>
     </message>
     <message>
+        <source>1 = Relay on</source>
+        <translation>1 = Relais actif</translation>
+    </message>
+    <message>
+        <source>0 = Off</source>
+        <translation>0 = Arrêt</translation>
+    </message>
+    <message>
         <source>Read only (AUTO)</source>
         <translation>Lecture seule (AUTO)</translation>
+    </message>
+    <message>
+        <source>Read only (RELAY)</source>
+        <translation>Lecture seule (RELAIS)</translation>
     </message>
     <message numerus="yes">
         <source>%1, %n client(s)</source>
@@ -4273,8 +5200,12 @@ Serveur&#xa0;: %3</translation>
         <translation>%1&#xa0;: doit être 1, 2 ou 5</translation>
     </message>
     <message>
-        <source>pid.mode: must be &quot;manual&quot; or &quot;auto&quot;</source>
-        <translation>pid.mode&#xa0;: doit être «&#xa0;manual&#xa0;» ou «&#xa0;auto&#xa0;»</translation>
+        <source>settings.outlet.mode: must be &quot;valve&quot; or &quot;pump&quot;</source>
+        <translation>settings.outlet.mode : doit être « valve » ou « pump »</translation>
+    </message>
+    <message>
+        <source>pid.mode: must be &quot;manual&quot;, &quot;auto&quot; or &quot;relay&quot;</source>
+        <translation>pid.mode : doit être « manual », « auto » ou « relay »</translation>
     </message>
     <message>
         <source>pid.action: must be &quot;reverse&quot; or &quot;direct&quot;</source>
@@ -4342,6 +5273,10 @@ Position %3 %</translation>
         <translation>%1 % ouverte</translation>
     </message>
     <message>
+        <source>%1 L/min</source>
+        <translation>%1 L/min</translation>
+    </message>
+    <message>
         <source>Level %1 m</source>
         <translation>Niveau %1 m</translation>
     </message>
@@ -4352,6 +5287,10 @@ Position %3 %</translation>
     <message>
         <source>Qhv %1 L/min</source>
         <translation>Qhv %1 L/min</translation>
+    </message>
+    <message>
+        <source>Qpump %1 L/min</source>
+        <translation>Qpompe %1 L/min</translation>
     </message>
     <message>
         <source>Overflow %1 L/min</source>
