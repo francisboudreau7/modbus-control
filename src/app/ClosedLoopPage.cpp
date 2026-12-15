@@ -1313,3 +1313,9 @@ QString ClosedLoopPage::explain(Quantity q, const ClosedLoopResult *r, bool pred
 }
 
 } // namespace mb
+
+// v1.4.1 stub (contract; implemented by the open-loop UI task).
+QList<mb::LabReportSection> mb::ClosedLoopPage::reportSections() const
+{
+    return {};
+}

@@ -110,3 +110,17 @@ QList<TuningRow> tune(double K, double L, double T, TuningRule rule, double lamb
 }
 
 } // namespace mb
+
+// ---- v1.4.1 stub (contract; implemented by the integrating-process task) ----
+namespace mb {
+
+QList<TuningRow> tuneIntegrating(double Kv, double L, TuningRule rule, double lambda)
+{
+    Q_UNUSED(Kv);
+    Q_UNUSED(L);
+    Q_UNUSED(rule);
+    Q_UNUSED(lambda);
+    return {};
+}
+
+} // namespace mb

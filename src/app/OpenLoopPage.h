@@ -4,6 +4,7 @@
 // "4. Tuning". AnalysisPanel.h specifies every control, text, tooltip and overlay listed here.
 
 #include "AnalysisCommon.h"
+#include "LabReport.h"
 
 #include <QColor>
 #include <QCoreApplication>
@@ -69,6 +70,9 @@ public:
     QString copyText() const;
     /// The PV line of AnalysisPanel::readoutText(); empty without a valid PV result.
     QString readoutText() const;
+    /// v1.4.1: this page's sections of the lab report (LabReport.h), in report order, built from
+    /// the current results with the same texts as the tables (empty list without a valid result).
+    QList<LabReportSection> reportSections() const;
 
 protected:
     void resizeEvent(QResizeEvent *event) override;

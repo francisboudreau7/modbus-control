@@ -1297,3 +1297,9 @@ QString OpenLoopPage::explainTuning(int column, ControllerKind kind, const Tunin
 }
 
 } // namespace mb
+
+// v1.4.1 stub (contract; implemented by the open-loop UI task).
+QList<mb::LabReportSection> mb::OpenLoopPage::reportSections() const
+{
+    return {};
+}

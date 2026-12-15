@@ -15,6 +15,8 @@ add_library(mbui STATIC
   AnalysisCommon.h AnalysisCommon.cpp
   OpenLoopPage.h OpenLoopPage.cpp
   ClosedLoopPage.h ClosedLoopPage.cpp
+  UltimatePage.h UltimatePage.cpp
+  LabReport.h LabReport.cpp
   ClipboardCopy.h ClipboardCopy.cpp
   QuickWritePanel.h QuickWritePanel.cpp
   EncodingDialog.h EncodingDialog.cpp

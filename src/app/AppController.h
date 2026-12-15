@@ -52,6 +52,14 @@ class WriteController;
 ///   separately (ExportImageDialog's two-readout constructor).
 /// - Numbering (v1.3.3, T244): EncodingMonitor::addressBaseChangeRequested(base) ->
 ///   setAddressBase(base) and the project is marked modified.
+/// - v1.4.1: Export > Lab report (PDF)...: LabReportDialog (initial = readLabReportOptions(),
+///   available = AnalysisPanel::availableReportKinds() + WriteLog, hasGraph true), then a save
+///   dialog through the same seam as the other exports (default name "<project> lab report.pdf" in
+///   the last export folder), then writeLabReportPdf() with: the graph rendered like the image
+///   export (Trend with overlays and the readout), AnalysisPanel::reportSections(), and a WriteLog
+///   section (write log entries whose time lies between C1 and C2, or all of them without both
+///   cursors: time, tag, value, result). Remembers the options (writeLabReportOptions). Errors in
+///   a message box; success in the status bar "Lab report saved: <path>".
 /// - v1.2.6 (T195): the Analysis tab is replaced by the Analysis dock (AnalysisPanel): it gets the
 ///   Recorder, the main TrendPlot (setPlot), the tags, the 10 Hz refresh and the data reset; its
 ///   settings are saved/loaded with the project (and mark it modified); "Copy cursors from Trend"

@@ -52,6 +52,10 @@ struct ClosedLoopSettings {
     double modelLS = 0.0;
     double modelTS = 1.0;
     QString modelSource;
+    /// v1.4.1: the model is integrating (modelK = Kv in PV units per s per CO unit, modelTS
+    /// ignored). Filled from the open-loop result like the other fields when its process type is
+    /// Integrating.
+    bool modelIntegrating = false;
     /// Disturbance prediction: size of the load change at the process input, in CO units.
     double loadStep = 5.0;
     friend bool operator==(const ClosedLoopSettings &, const ClosedLoopSettings &) = default;

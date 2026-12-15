@@ -1284,3 +1284,19 @@ QString AnalysisPanel::explainSetpoint(int column, const StepResult &r, const Se
 }
 
 } // namespace mb
+
+// v1.4.1 stubs (contracts; implemented by the Ultimate page / panel task).
+QList<mb::LabReportSection> mb::AnalysisPanel::reportSections() const
+{
+    return {};
+}
+
+QList<mb::LabReportSection::Kind> mb::AnalysisPanel::availableReportKinds() const
+{
+    return {};
+}
+
+QString mb::AnalysisPanel::areaName() const
+{
+    return {};
+}

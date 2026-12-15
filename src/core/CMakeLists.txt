@@ -21,6 +21,7 @@ add_library(mbcore STATIC
   PidForm.h PidForm.cpp
   ClosedLoopAnalysis.h ClosedLoopAnalysis.cpp
   ClosedLoopSim.h ClosedLoopSim.cpp
+  UltimateAnalysis.h UltimateAnalysis.cpp
 )
 target_include_directories(mbcore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(mbcore PRIVATE MBCORE_VERSION="${PROJECT_VERSION}")

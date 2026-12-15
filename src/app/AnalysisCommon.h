@@ -43,6 +43,11 @@ struct Context {
     /// Step analysis of the PV followed by the other shown setpoint tags (computed by the panel,
     /// used by the open-loop page and the setpoints page).
     QList<StepResult> results;
+    /// v1.4.1: analyzeIntegrating() of the PV, computed by the panel with `results` when
+    /// settings.processType is Integrating and both cursors and a PV are set; nullopt otherwise.
+    /// The open-loop page shows it (results, tuning, model curve); the closed-loop page's model take
+    /// uses it.
+    std::optional<IntegratingResult> integrating;
     /// Find step found settled == false; cleared by other changes (see AnalysisPanel.h).
     bool findNotSettled = false;
 

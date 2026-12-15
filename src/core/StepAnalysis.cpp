@@ -746,3 +746,41 @@ QList<StepCheck> checkStep(const Recorder &recorder, const StepResult &result,
 }
 
 } // namespace mb
+
+// ---- v1.4.1 stubs (contracts; implemented by the integrating-process task) ----
+namespace mb {
+
+QList<KeptCheck> checkKept(const QList<KeptResult> &kept)
+{
+    Q_UNUSED(kept);
+    return {};
+}
+
+double integratingModelValue(const IntegratingResult &result, double t)
+{
+    Q_UNUSED(result);
+    Q_UNUSED(t);
+    return kNaN;
+}
+
+IntegratingResult analyzeIntegrating(const Recorder &recorder, TagId pvTag, double t1, double t2,
+                                     const AnalysisSettings &settings)
+{
+    Q_UNUSED(recorder);
+    Q_UNUSED(settings);
+    IntegratingResult r;
+    r.tagId = pvTag;
+    r.t1 = std::min(t1, t2);
+    r.t2 = std::max(t1, t2);
+    r.error = QStringLiteral("Not implemented");
+    return r;
+}
+
+QList<IntegratingCheck> checkIntegrating(const Recorder &recorder, const IntegratingResult &result)
+{
+    Q_UNUSED(recorder);
+    Q_UNUSED(result);
+    return {};
+}
+
+} // namespace mb

@@ -5,6 +5,7 @@
 #include "Recorder.h"
 #include "Tag.h"
 #include "Tuning.h"
+#include "UltimateAnalysis.h"
 
 #include <QList>
 #include <QString>
@@ -33,13 +34,54 @@ enum class ReferenceMode : quint8 {
 enum class ModelMethod : quint8 { ZeroTo632, Smith, Sundaresan, Custom, Tangent };
 
 /// v1.4.0: the area shown by the Analysis panel. Each keeps its own settings and results.
-enum class AnalysisMode : quint8 { OpenLoop, ClosedLoop };
+/// v1.4.1: Ultimate (sustained oscillation or relay test, UltimateAnalysis.h).
+enum class AnalysisMode : quint8 { OpenLoop, ClosedLoop, Ultimate };
+
+/// v1.4.1: the kind of process identified in the open-loop area.
+/// - SelfRegulating: the PV settles at a new level after a CO step (first order plus dead time).
+/// - Integrating: the PV keeps ramping after a CO step (tank level with a pumped outlet); the
+///   model is a ramp with a dead time, see analyzeIntegrating().
+enum class ProcessType : quint8 { SelfRegulating, Integrating };
 
 /// "0 % / 63.2 % (two points)", "Smith (28.3 % / 63.2 %)", "Sundaresan-Krishnaswamy (35.3 % /
 /// 85.3 %)", "Custom".
 QString toString(ModelMethod method);
 /// (a, b) in percent for a named method; nullopt for Custom.
 std::optional<std::pair<double, double>> methodPercents(ModelMethod method);
+
+/// v1.4.1: one open-loop result kept by "Keep this result" (saved in the project), so steps made
+/// at several operating points can be compared (non-linear process, valve hysteresis).
+struct KeptResult {
+    QString label;          ///< user text, default "Step 1", "Step 2", ...; may be renamed
+    ProcessType processType = ProcessType::SelfRegulating;
+    ModelMethod method = ModelMethod::Smith; ///< SelfRegulating only (ignored for Integrating)
+    double c1 = 0.0;        ///< cursor times when kept (s, recorder time base; informative)
+    double c2 = 0.0;
+    double pvAtStart = 0.0; ///< y0, the operating point (PV units)
+    double deltaCo = 0.0;   ///< signed CO step (CO units), nonzero
+    double deltaPv = 0.0;   ///< signed PV change (SelfRegulating) or 0 (Integrating)
+    /// K (SelfRegulating, PV units per CO unit) or Kv (Integrating, PV units per s per CO unit).
+    double gain = 0.0;
+    double deadTimeS = 0.0;
+    double timeConstantS = 0.0;  ///< SelfRegulating only; 0 for Integrating
+    std::optional<double> fitPercent;
+    friend bool operator==(const KeptResult &, const KeptResult &) = default;
+};
+inline constexpr int kMaxKeptResults = 50;
+
+/// v1.4.1: checks over the kept results (wording in the panel), in enum order.
+enum class KeptCheck : quint8 {
+    /// At least two kept results of the same process type, and max |gain| > 1.2 min |gain|:
+    /// "K varies by more than 20 % with the operating point: the process is not linear. Tune at
+    /// the operating point with the highest K (the safest)."
+    GainVaries,
+    /// At least one kept step up (deltaCo > 0) and one down (deltaCo < 0) of the same process type
+    /// whose operating points differ by at most 10 % of the PV span of all kept results (or of
+    /// |deltaPv| when that span is 0), and whose |gain| differ by more than 20 % of the larger:
+    /// "Steps up and down give different gains: valve hysteresis or stiction?"
+    UpDownDiffer,
+};
+QList<KeptCheck> checkKept(const QList<KeptResult> &kept);
 
 /// User settings of the Analysis panel (saved in the project, see ProjectIO.h).
 struct AnalysisSettings {
@@ -112,6 +154,16 @@ struct AnalysisSettings {
     /// Tangent method variant: T from the 63.2 % crossing (T = t63.2 - stepTime - L) instead of
     /// the tangent's crossing of y100.
     bool tangentT632 = false;
+
+    // v1.4.1 (project keys in ProjectIO.h; all optional in files).
+    /// Open-loop area: which model is identified. Integrating uses analyzeIntegrating() and the
+    /// integrating tuning rules (tuneIntegrating()); the setpoint percents still use analyzeStep().
+    ProcessType processType = ProcessType::SelfRegulating;
+    /// Settings of the Ultimate test area.
+    UltimateSettings ultimate;
+    /// Open-loop results the student kept ("Keep this result"), oldest first, at most
+    /// kMaxKeptResults.
+    QList<KeptResult> keptResults;
 
     friend bool operator==(const AnalysisSettings &, const AnalysisSettings &) = default;
 };
@@ -279,6 +331,12 @@ enum class StepCheck : quint8 {
     /// of the raw PV in [t1 - 0.1 (t2 - t1), t1] (at least 3 samples) > 2 % of |deltaPv|.
     TangentNoisy,
     FitPoor,          ///< fitQuality() == Poor
+    /// v1.4.1, settings overload only, processType SelfRegulating: NotSettled applies and the PV
+    /// is not slowing down: the least-squares slope over the last 10 % of [t1, t2] (as for
+    /// NotSettled) is at least half of the steepest slope of the smoothed response (the tangent
+    /// slope search of analyzeStep(), whatever the method). "The PV is still ramping at C2: is
+    /// this an integrating process? Choose Integrating in Process type."
+    LooksIntegrating,
 };
 
 /// Good: fitRmsPercent < 3; Acceptable: < 8; Poor: otherwise.
@@ -292,5 +350,85 @@ QList<StepCheck> checkStep(const Recorder &recorder, const StepResult &result);
 /// `settings` (see StepCheck). The panel uses this overload.
 QList<StepCheck> checkStep(const Recorder &recorder, const StepResult &result,
                            const AnalysisSettings &settings);
+
+/// v1.4.1: identification of an integrating process (PV keeps ramping after a CO step) between the
+/// cursors t1 and t2 (any order). Model: a ramp with dead time,
+///   PV(t) = before line,                                  t <= stepTime + L
+///   PV(t) = before line + kvDeltaCo (t - stepTime - L),   t >  stepTime + L
+/// where kvDeltaCo = slopeAfter - slopeBefore and Kv = kvDeltaCo / ΔCO.
+struct IntegratingResult {
+    TagId tagId = 0;
+    /// False when a slope or the step time is missing; `error` says why ("Place both cursors",
+    /// "No data at C1", "Not enough data after the step to measure the ramp", "The PV does not
+    /// ramp after the step"). Other fields except tagId/t1/t2 are then unspecified.
+    bool valid = false;
+    QString error;
+    double t1 = kNaN;
+    double t2 = kNaN;
+    /// Time of the CO step: the ΔCO tag's step (see below), else t1.
+    double stepTime = kNaN;
+    /// Pulse (bump) test: the CO tag steps and comes back between the cursors. pulseEnd = time of
+    /// the return (50 % crossing back); NaN for a plain step.
+    bool pulse = false;
+    double pulseEnd = kNaN;
+    /// Least-squares slopes (PV units per s) of the raw PV samples:
+    /// slopeBefore over [t1, stepTime] (at least 3 samples, else 0: assumed balanced);
+    /// slopeAfter over the last 40 % of [stepTime, end] with end = pulseEnd for a pulse, else t2
+    /// (at least 3 samples, else invalid).
+    double slopeBefore = 0.0;
+    double slopeAfter = kNaN;
+    /// The before line passes through (stepTime, levelAtStep) with slope slopeBefore;
+    /// levelAtStep = value at stepTime of the least-squares line over [t1, stepTime] (or the PV
+    /// interpolated at stepTime when there are fewer than 3 samples).
+    double levelAtStep = kNaN;
+    /// The after line: least-squares line of the slopeAfter window, through (afterTime,
+    /// afterValue) = its centroid.
+    double afterTime = kNaN;
+    double afterValue = kNaN;
+    /// ΔCO as in analyzeStep() (CO tag or manualDeltaCo); for a pulse, the CO change of the first
+    /// jump (CO between the jumps minus CO at t1).
+    std::optional<double> deltaCo;
+    /// Kv = (slopeAfter - slopeBefore) / deltaCo, PV units per s per CO unit (sign kept).
+    std::optional<double> kv;
+    /// L = (time where the after line meets the before line) - stepTime. nullopt when the lines
+    /// are parallel (|slopeAfter - slopeBefore| < 1e-12). May be negative (check).
+    std::optional<double> deadTime;
+    /// RMS of (PV - integratingModelValue()) over [t1, end] and as % of |PV(end) - levelAtStep|
+    /// (nullopt when that is 0). Present with deadTime.
+    std::optional<double> fitRms;
+    std::optional<double> fitRmsPercent;
+};
+
+/// Model value at time t (see IntegratingResult); for a pulse, after pulseEnd the ramp stops
+/// (the model PV keeps the value reached at pulseEnd + L, plus the before slope). NaN when invalid
+/// or without deadTime.
+double integratingModelValue(const IntegratingResult &result, double t);
+
+/// The CO step: when settings.deltaCoTagId is a recorded tag other than pvTag, the largest CO jump
+/// between consecutive samples in [t1, t2] gives stepTime (later sample of the jump); a pulse is
+/// recognised when a later jump of the opposite sign brings the CO back to within 20 % of |first
+/// jump| of the CO at t1 (pulseEnd = later sample of that jump). Without a CO tag: stepTime = t1,
+/// deltaCo = manualDeltaCo (nonzero) or none, never a pulse.
+IntegratingResult analyzeIntegrating(const Recorder &recorder, TagId pvTag, double t1, double t2,
+                                     const AnalysisSettings &settings);
+
+/// v1.4.1: checks of an integrating result (wording in the panel), in enum order. An invalid
+/// result gives an empty list.
+enum class IntegratingCheck : quint8 {
+    NoDeltaCo,         ///< valid but no deltaCo: Kv (and the tuning) can't be computed
+    NoModel,           ///< valid but no deadTime (parallel lines)
+    NegativeDeadTime,  ///< deadTime < 0
+    /// Plain step only (not a pulse): the PV levels off. The least-squares slope of the raw
+    /// samples over the last 10 % of [stepTime, t2] (at least 3 samples), minus slopeBefore, is
+    /// below 0.3 times the largest such slope over any 10 % window of [stepTime, t2]: "The PV
+    /// levels off after the step: is this a self-regulating process? Choose Self-regulating in
+    /// Process type."
+    LooksSelfRegulating,
+    /// |slopeBefore| > 0.1 |slopeAfter|: "The PV was already ramping before the step: the model
+    /// takes it into account, but a balanced start gives a better Kv." (information)
+    RampBeforeStep,
+    FitPoor,           ///< fitQuality(fitRmsPercent) == Poor
+};
+QList<IntegratingCheck> checkIntegrating(const Recorder &recorder, const IntegratingResult &result);
 
 } // namespace mb

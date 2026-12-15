@@ -53,4 +53,29 @@ double effectiveLambda(double L, double lambda);
 ///   Ti = min(T, 4 (lam + L)); PID not available (needs a second-order model).
 QList<TuningRow> tune(double K, double L, double T, TuningRule rule, double lambda = 0.0);
 
+/// v1.4.1: the P, PI and PID rows (always three) of `rule` for an integrating model (Kv in PV
+/// units per s per CO unit, dead time L in s). Empty when Kv is 0 or not finite, or L <= 0 or not
+/// finite. A negative Kv gives a negative Kp. With lam = effectiveLambda(L, lambda):
+/// - ZieglerNichols (reaction curve with a = Kv L): P Kp = 1 / (Kv L); PI Kp = 0.9 / (Kv L),
+///   Ti = L / 0.3; PID Kp = 1.2 / (Kv L), Ti = 2 L, Td = 0.5 L.
+/// - CohenCoon: not defined for integrating processes: three rows with available == false.
+/// - ImcLambda (arrest time lam): P Kp = 1 / (Kv (lam + L)); PI Kp = (2 lam + L) / (Kv (lam + L)^2),
+///   Ti = 2 lam + L; PID not available.
+/// - Simc: P Kp = 1 / (Kv (lam + L)); PI Kp = 1 / (Kv (lam + L)), Ti = 4 (lam + L); PID not
+///   available.
+QList<TuningRow> tuneIntegrating(double Kv, double L, TuningRule rule, double lambda = 0.0);
+
+/// v1.4.1: tuning rules from the ultimate gain Ku (CO units per PV unit, > 0) and the ultimate
+/// period Pu (s, > 0), for the Ultimate test area.
+enum class UltimateRule : quint8 {
+    ZieglerNichols, ///< closed loop: P 0.5 Ku; PI 0.45 Ku, Ti = Pu / 1.2; PID 0.6 Ku, Pu / 2, Pu / 8
+    TyreusLuyben,   ///< P not available; PI Ku / 3.2, Ti = 2.2 Pu; PID Ku / 2.2, Ti = 2.2 Pu, Td = Pu / 6.3
+    SomeOvershoot,  ///< PID only: 0.33 Ku, Ti = Pu / 2, Td = Pu / 3 (P and PI not available)
+    NoOvershoot,    ///< PID only: 0.2 Ku, Ti = Pu / 2, Td = Pu / 3 (P and PI not available)
+};
+/// "Ziegler-Nichols (closed loop)", "Tyreus-Luyben", "Some overshoot", "No overshoot".
+QString toString(UltimateRule rule);
+/// The P, PI and PID rows (always three). Empty when Ku or Pu is not finite or <= 0.
+QList<TuningRow> tuneUltimate(double Ku, double Pu, UltimateRule rule);
+
 } // namespace mb

@@ -62,6 +62,9 @@ public:
         QAction *exportCsv = nullptr;
         /// "Analysis &results (CSV)..."; enabled by AppController when results exist.
         QAction *exportAnalysisCsv = nullptr;
+        /// v1.4.1: "&Lab report (PDF)..." after Analysis results; always enabled (AppController
+        /// shows LabReportDialog, then a save dialog, then writes the PDF).
+        QAction *exportLabReport = nullptr;
         /// v1.3.4 Simulation menu: "&Load simulation..." (AppController shows the list of
         /// supported simulations).
         QAction *loadSimulation = nullptr;

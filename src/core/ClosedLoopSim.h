@@ -11,11 +11,14 @@ namespace mb {
 /// the "Predicted" column and dashed curves of the closed-loop area. Deterministic, no noise.
 
 /// FOPDT model in deviation variables: T dy/dt = -y + K u(t - L). K in PV units per CO unit,
-/// L >= 0 and T > 0 in s. (1.4.1 adds integrating models.)
+/// L >= 0 and T > 0 in s.
+/// v1.4.1: integrating == true: dy/dt = Kv u(t - L), with k = Kv in PV units per s per CO unit;
+/// t is then ignored.
 struct ProcessModel {
     double k = 1.0;
     double l = 0.0;
     double t = 1.0;
+    bool integrating = false;
 };
 
 struct SimulationSetup {
@@ -41,7 +44,9 @@ struct SimulationSetup {
 /// first-order filter of the PV with time constant Td / 10 (no D kick on SP steps); u = clamp(co0 +
 /// P + I + D, coMin, coMax) with I starting at 0. The process: the input u_d is u delayed by
 /// round(L / dt) steps (a buffer holding co0 at the start); with dev = PV - pv0, each step
-/// dev += (K (u_d + load - co0) - dev) (1 - exp(-dt / T)) (exact discretisation of the lag).
+/// dev += (K (u_d + load - co0) - dev) (1 - exp(-dt / T)) (exact discretisation of the lag);
+/// v1.4.1 integrating: dev += Kv (u_d + load - co0) dt (T not checked). co0 is then the balancing
+/// output (the one that holds the PV still).
 /// Returns the series with t, pv, co and sp (sp[0] = pv0; sp[i > 0] = pv0 + spStep for
 /// SetpointStep, pv0 for Disturbance). Invalid inputs (T <= 0, dt <= 0, L < 0, duration <= 0,
 /// Ti < 0, Td < 0, coMin >= coMax) return an empty series.

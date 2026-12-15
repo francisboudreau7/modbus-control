@@ -126,6 +126,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_actions.exportCsv->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_E));
     m_actions.exportAnalysisCsv = exportMenu->addAction(tr("Analysis &results (CSV)..."));
     m_actions.exportAnalysisCsv->setEnabled(false);
+    m_actions.exportLabReport = exportMenu->addAction(tr("&Lab report (PDF)..."));
 
     // View menu
     auto *viewMenu = menuBar()->addMenu(tr("&View"));

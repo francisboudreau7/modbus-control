@@ -116,6 +116,18 @@ inline constexpr int kProjectFormatVersion = 1;
 ///   "integral": "time"|"repeats" }. Errors name the key, e.g. "\"analysis.closedLoop.band\" must
 /// be a number between 0 and 50".
 ///
+/// Added in v1.4.1 (optional, additive; all written, a missing key = the default): inside
+/// "analysis": "mode" also accepts "ultimate"; "processType" ("self-regulating"|"integrating");
+/// "closedLoop.model.integrating" (boolean); "ultimate": { "test": "sustained"|"relay",
+///   "ku": number > 0, "relayD": number >= 0, "relayH": number >= 0,
+///   "rule": "zn"|"tyreus-luyben"|"some-overshoot"|"no-overshoot" };
+/// "kept": array of at most kMaxKeptResults objects { "label": string, "processType":
+///   "self-regulating"|"integrating", "method": method name as "method" (written for both types),
+///   "c1": number, "c2": number, "pvAtStart": number, "deltaCo": nonzero number, "deltaPv": number,
+///   "gain": nonzero number, "l": number, "t": number >= 0, "fit": number >= 0 or null }, all
+///   finite. Errors name the key with its index, e.g. "\"analysis.kept[2].gain\" must be a nonzero
+///   number".
+///
 /// Added in v1.2.3 (optional, additive): per tag "encodingVerified" (boolean, default true; written
 /// only when false) and "confirmed16Bit" (boolean, default false; written only when true). Any
 /// other JSON type is rejected.

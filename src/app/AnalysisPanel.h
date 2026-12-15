@@ -1,5 +1,6 @@
 #pragma once
 
+#include "LabReport.h"
 #include "StepAnalysis.h"
 #include "Tag.h"
 #include "Tuning.h"
@@ -33,6 +34,7 @@ namespace mb {
 
 class ClosedLoopPage;
 class OpenLoopPage;
+class UltimatePage;
 class Recorder;
 class TrendPlot;
 
@@ -248,6 +250,45 @@ struct Context;
 /// resultsChanged() after every recompute.
 /// v1.3.4: bit tags (coils, discrete inputs) are not offered as PV, CO or setpoint tags; a project
 /// that names one keeps loading and treats it as not chosen.
+///
+/// v1.4.1 additions:
+/// - Mode switch: a third button "ultimateButton" "Ultimate test" (AnalysisMode::Ultimate), page 2
+///   "ultimatePage" (UltimatePage.h). Same rules as the other two (click emits settingsChanged()
+///   once, no recompute on switch, overlays of the shown area only). Find step is disabled in
+///   Ultimate mode; the hint asks for "C1 and C2 around at least three full oscillations".
+///   "Copy results" / readoutText() follow the Ultimate page in that mode; CSV export disabled
+///   with the closed-loop tooltip's wording adapted ("...covers the open-loop results...").
+/// - Ultimate page groups: "3. Test" ("ultimateTestGroup": "ultimateTestCombo" Sustained
+///   oscillation / Relay test; "kuSpin" "Gain in use (Kp)" in the Controller group's gain form,
+///   shown for Sustained; "relayAmplitudeSpin" "Relay amplitude d" with special value "From the
+///   CO" at 0, and "relayHysteresisSpin" "Hysteresis h", shown for Relay); "4. Results"
+///   ("ultimateResultsTable": Ku (and Ku %/% with ranges), Pu, cycles, amplitude a, amplitude
+///   trend, relay d; didactic tooltips with the formulas, e.g. "Ku = 4 d / (π a) = 4 × 10 / (π ×
+///   2.75) = 4.63"; "ultimateChecksList" with the UltimateCheck sentences); "5. Tuning"
+///   ("ultimateRuleCombo" UltimateRule, "ultimateTuningTable" rows P, PI, PID in the Controller
+///   group's form like tuningTable, "not defined" rows for unavailable ones). Overlays (Ultimate
+///   mode, both cursors): a small marker on each maximum and minimum, and a dashed line between
+///   the first and the last maximum labelled "Pu = 41.2 s".
+/// - Open-loop page: "processTypeCombo" "Process type" (Self-regulating / Integrating) at the top
+///   of "modelGroup" = AnalysisSettings::processType. Integrating: methodCombo, from/to spins,
+///   compare row and tangent check are hidden; resultsTable rows slope before, slope after, ΔCO,
+///   Kv (unit "<PV unit>/s/<CO unit>"), L, Fit error (tooltips with the line construction); the
+///   model curve (showModel) is the ramp of integratingModelValue(); the tuning table uses
+///   tuneIntegrating() (Cohen-Coon rows "not defined for an integrating process"); checksList
+///   shows the IntegratingCheck sentences (IntegratingCheck in StepAnalysis.h). Self-regulating
+///   shows StepCheck::LooksIntegrating's sentence.
+/// - Open-loop page: group "Kept results" ("keptGroup", below "4. Tuning"): "keepButton" "Keep
+///   this result" (enabled with a valid PV result that has K or Kv, L and, for self-regulating,
+///   T; appends a KeptResult labelled "Step N", N = 1 + the largest N in use; at kMaxKeptResults
+///   disabled with a tooltip), "keptTable" (Label (editable), Type, PV at start, ΔCO, K or Kv, L,
+///   T, Fit), "removeKeptButton", a small Qwt plot "keptPlot" of the gain against the PV at start
+///   (one symbol per result; steps up filled, down hollow; hidden with fewer than 2), and
+///   "keptChecksList" (KeptCheck sentences). Every change emits settingsChanged(). Copy results
+///   includes keptTable when it has rows.
+/// - Closed-loop page: the model take and "Use the open-loop model" also take an integrating
+///   model (Context::integrating: Kv != 0, L >= 0; modelIntegrating = true, modelK = Kv); the
+///   model label and spins show "Kv" and hide T then; the prediction uses the integrating model.
+/// - reportSections() / availableReportKinds() / areaName(): see below (lab report, v1.4.1).
 class AnalysisPanel : public QWidget
 {
     Q_OBJECT
@@ -283,6 +324,13 @@ public:
     /// v1.4.0: in Closed loop mode the closed-loop page's readout replaces the PV line whenever it
     /// is not empty (also when the open-loop result is invalid).
     QString readoutText() const;
+
+    /// v1.4.1, lab report: the active area's sections (its page's reportSections(); the
+    /// open-loop page's include the Kept section when there are kept results), the kinds the active area
+    /// can produce, and its translated name ("Open loop", "Closed loop", "Ultimate test").
+    QList<LabReportSection> reportSections() const;
+    QList<LabReportSection::Kind> availableReportKinds() const;
+    QString areaName() const;
 
 public slots:
     /// Recomputes when new data can still change the result (called at ~10 Hz).
@@ -362,6 +410,8 @@ private:
     QStackedWidget *m_modeStack = nullptr;
     OpenLoopPage *m_openLoopPage = nullptr;
     ClosedLoopPage *m_closedLoopPage = nullptr;
+    UltimatePage *m_ultimatePage = nullptr;
+    QToolButton *m_ultimateButton = nullptr;
     QPointer<QWidget> m_setpointsPage;
     QListWidget *m_setpointTagList = nullptr;
     QComboBox *m_referenceCombo = nullptr;

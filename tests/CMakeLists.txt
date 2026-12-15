@@ -41,6 +41,8 @@ mc_add_qtest(tst_tuning LIBS mbcore)
 mc_add_qtest(tst_pidform LIBS mbcore)
 mc_add_qtest(tst_closedloop LIBS mbcore)
 mc_add_qtest(tst_closedloopsim LIBS mbcore)
+mc_add_qtest(tst_integrating LIBS mbcore)
+mc_add_qtest(tst_ultimate LIBS mbcore)
 mc_add_qtest(tst_writelog LIBS mbcore)
 mc_add_qtest(tst_language LIBS mbcore)
 target_compile_definitions(tst_language PRIVATE MC_TRANSLATIONS_DIR="${PROJECT_SOURCE_DIR}/translations")
@@ -66,7 +68,8 @@ foreach(name tst_tagtablemodel tst_cursorpanel tst_exportimage
              tst_clipboard tst_quickwrite tst_trendplot
              tst_exportcsvdialog tst_plotcursors tst_encodingdialog tst_encodingmonitor
              tst_richtext tst_addtagdialog tst_analysispanel tst_writelogpanel
-             tst_numbertext tst_simulationdialog tst_closedlooppage)
+             tst_numbertext tst_simulationdialog tst_closedlooppage
+             tst_labreport tst_ultimatepage)
   mc_add_qtest(${name} LIBS mbui)
   set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT_MODIFICATION
     "QT_QPA_PLATFORM=set:offscreen"
