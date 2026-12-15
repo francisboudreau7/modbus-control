@@ -171,6 +171,7 @@ private:
     QwtPlot *m_keptPlot = nullptr;
     QListWidget *m_keptChecksList = nullptr;
     QList<QwtPlotItem *> m_keptItems; ///< owned by keptPlot (deleted with it)
+    QString m_keptPlotKey;
     QStringList m_keptKey;            ///< what the kept table shows (rebuild only on change)
 
     QList<QwtPlotItem *> m_overlayItems; ///< model, tangent and compared curves (owned while attached)

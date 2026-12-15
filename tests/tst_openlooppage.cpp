@@ -619,6 +619,32 @@ void TstOpenLoopPage::keptPlotVisibility()
     }
     QCOMPARE(filled, 1);
     QCOMPARE(hollow, 1);
+    QCOMPARE(plot->axisTitle(QwtPlot::yLeft).text(), QStringLiteral("K (m/%)"));
+
+    // K and Kv do not share an axis: only the current process type is plotted.
+    fx.apply([](AnalysisSettings &s) {
+        s.keptResults = {keptResult(ProcessType::SelfRegulating, 30.0, 10.0, 1.0),
+                         keptResult(ProcessType::SelfRegulating, 50.0, 10.0, 1.1),
+                         keptResult(ProcessType::Integrating, 40.0, 10.0, 0.02)};
+    });
+    QVERIFY(!plot->isHidden());
+    int points = 0;
+    for (QwtPlotItem *item : plot->itemList(QwtPlotItem::Rtti_PlotCurve))
+        points += int(static_cast<QwtPlotCurve *>(item)->dataSize());
+    QCOMPARE(points, 2);
+    QCOMPARE(fx.kept()->rowCount(), 3); // the table shows all of them
+    fx.apply([](AnalysisSettings &s) { s.processType = ProcessType::Integrating; });
+    QVERIFY(plot->isHidden()); // one integrating result only
+    QCOMPARE(plot->axisTitle(QwtPlot::yLeft).text(), QStringLiteral("Kv (m/s/%)"));
+    QCOMPARE(fx.kept()->rowCount(), 3);
+    fx.apply([](AnalysisSettings &s) {
+        s.keptResults.append(keptResult(ProcessType::Integrating, 60.0, 10.0, 0.03));
+    });
+    QVERIFY(!plot->isHidden());
+    points = 0;
+    for (QwtPlotItem *item : plot->itemList(QwtPlotItem::Rtti_PlotCurve))
+        points += int(static_cast<QwtPlotCurve *>(item)->dataSize());
+    QCOMPARE(points, 2);
 }
 
 void TstOpenLoopPage::keptChecks()

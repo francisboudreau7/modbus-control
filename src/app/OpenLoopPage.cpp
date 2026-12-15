@@ -2041,38 +2041,48 @@ void OpenLoopPage::rebuildKept()
             m_keptTable->setFixedHeight(h);
         }
         m_removeKeptButton->setEnabled(false);
+        fillChecksList(m_keptChecksList, keptCheckTexts());
+    }
 
-        // The plot: gain against the PV at the start, filled symbols for steps up.
+    // The plot: gain against the PV at the start, filled symbols for steps up. K and Kv have
+    // different units, so only the results of the current process type are plotted.
+    const ProcessType shown = m_ctx->settings.processType;
+    const bool integ = shown == ProcessType::Integrating;
+    const QString unit = integ ? kvUnit() : m_ctx->kUnit();
+    const QString plotKey = key.join(u'\n') + u'|' + QString::number(int(shown)) + u'|' + unit;
+    int sameType = 0;
+    for (const KeptResult &k : kept)
+        sameType += k.processType == shown ? 1 : 0;
+    if (plotKey != m_keptPlotKey) {
+        m_keptPlotKey = plotKey;
         for (QwtPlotItem *item : std::as_const(m_keptItems)) {
             item->detach();
             delete item;
         }
         m_keptItems.clear();
-        for (ProcessType type : {ProcessType::SelfRegulating, ProcessType::Integrating}) {
-            for (bool up : {true, false}) {
-                QVector<QPointF> pts;
-                for (const KeptResult &k : kept) {
-                    if (k.processType == type && (k.deltaCo > 0.0) == up)
-                        pts.append(QPointF(k.pvAtStart, k.gain));
-                }
-                if (pts.isEmpty())
-                    continue;
-                const QColor color = type == ProcessType::SelfRegulating ? QColor(0x20, 0x60, 0xc0)
-                                                                         : QColor(0xc0, 0x60, 0x20);
-                auto *curve = new QwtPlotCurve;
-                curve->setStyle(QwtPlotCurve::NoCurve);
-                curve->setSymbol(new QwtSymbol(QwtSymbol::Ellipse,
-                                               up ? QBrush(color) : QBrush(Qt::NoBrush),
-                                               QPen(color, 1.5), QSize(9, 9)));
-                curve->setSamples(pts);
-                curve->attach(m_keptPlot);
-                m_keptItems.append(curve);
+        const QColor color = integ ? QColor(0xc0, 0x60, 0x20) : QColor(0x20, 0x60, 0xc0);
+        for (bool up : {true, false}) {
+            QVector<QPointF> pts;
+            for (const KeptResult &k : kept) {
+                if (k.processType == shown && (k.deltaCo > 0.0) == up)
+                    pts.append(QPointF(k.pvAtStart, k.gain));
             }
+            if (pts.isEmpty())
+                continue;
+            auto *curve = new QwtPlotCurve;
+            curve->setStyle(QwtPlotCurve::NoCurve);
+            curve->setSymbol(new QwtSymbol(QwtSymbol::Ellipse,
+                                           up ? QBrush(color) : QBrush(Qt::NoBrush),
+                                           QPen(color, 1.5), QSize(9, 9)));
+            curve->setSamples(pts);
+            curve->attach(m_keptPlot);
+            m_keptItems.append(curve);
         }
+        const QString name = integ ? QStringLiteral("Kv") : QStringLiteral("K");
+        m_keptPlot->setAxisTitle(QwtPlot::yLeft, unit.isEmpty() ? name : name + QStringLiteral(" (") + unit + u')');
         m_keptPlot->replot();
-        fillChecksList(m_keptChecksList, keptCheckTexts());
     }
-    m_keptPlot->setVisible(kept.size() >= 2);
+    m_keptPlot->setVisible(sameType >= 2);
 
     QString why;
     const bool can = canKeep(&why);
