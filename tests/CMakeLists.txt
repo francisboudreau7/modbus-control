@@ -70,7 +70,7 @@ foreach(name tst_tagtablemodel tst_cursorpanel tst_exportimage
              tst_exportcsvdialog tst_plotcursors tst_encodingdialog tst_encodingmonitor
              tst_richtext tst_addtagdialog tst_analysispanel tst_writelogpanel
              tst_numbertext tst_simulationdialog tst_closedlooppage
-             tst_labreport tst_ultimatepage)
+             tst_labreport tst_ultimatepage tst_openlooppage)
   mc_add_qtest(${name} LIBS mbui)
   set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT_MODIFICATION
     "QT_QPA_PLATFORM=set:offscreen"

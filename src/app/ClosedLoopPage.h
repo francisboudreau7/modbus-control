@@ -136,6 +136,10 @@ private:
     void onModelSpinEdited();
     void onUseOpenLoopModel();
     void refreshModel();
+    /// Unit of the model gain: "<PV>/<CO>" for K, "<PV>/s/<CO>" for Kv (empty without both units).
+    QString unitOfK() const;
+    /// Writes a model (and its source text) into the settings; an integrating model keeps modelTS.
+    void applyModel(const ProcessModel &model, const QString &source);
     /// The valid open-loop model of the current results (K, L, T) and its source text.
     std::optional<ProcessModel> currentOpenLoopModel(QString *source = nullptr) const;
     /// The saved model when modelSet and valid, else nullopt.

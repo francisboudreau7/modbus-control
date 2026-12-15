@@ -24,8 +24,11 @@ class QPushButton;
 class QwtPlotItem;
 class QResizeEvent;
 class QTableWidget;
+class QwtPlot;
 class QwtPlotCurve;
 class TstAnalysisPanel;
+class TstOpenLoopPage;
+class QTableWidgetItem;
 
 namespace mb {
 
@@ -46,6 +49,12 @@ namespace mb {
 /// - copyText() / readoutText() for "Copy results" and the image-export readout.
 /// The user's edits write Context::settings and call the user-edit hook given to the
 /// constructor (the panel recomputes and emits settingsChanged()).
+///
+/// v1.4.1: "processTypeCombo" at the top of "modelGroup" (Self-regulating / Integrating); with
+/// Integrating the method, from / to, compare and tangent controls are hidden and the results,
+/// checks, tuning and model curve come from Context::integrating (see AnalysisPanel.h). Group
+/// "keptGroup" ("keepButton", "keptTable", "removeKeptButton", "keptPlot", "keptChecksList") below
+/// "tuningGroup" keeps results in AnalysisSettings::keptResults.
 ///
 /// Texts use the "mb::AnalysisPanel" translation context (they moved from AnalysisPanel).
 class OpenLoopPage : public QWidget
@@ -79,8 +88,31 @@ protected:
 
 private:
     friend class ::TstAnalysisPanel;
+    friend class ::TstOpenLoopPage;
 
-    enum class Quantity { Y0, Y100, DeltaPv, DeltaCo, K, KPct, L, T, LOverT, Fit };
+    enum class Quantity {
+        Y0, Y100, DeltaPv, DeltaCo, K, KPct, L, T, LOverT, Fit,
+        SlopeBefore, SlopeAfter, Kv, KvPct ///< integrating only
+    };
+
+    bool integratingShown() const;
+    /// The integrating result when the process type is Integrating and it is valid, else null.
+    const IntegratingResult *integratingResult() const;
+    QString kvUnit() const;
+    QString explainIntegrating(Quantity quantity, const IntegratingResult *r) const;
+    QString explainIntegratingTuning(int column, ControllerKind kind, const TuningRow &row,
+                                     const IntegratingResult &r) const;
+    /// The current PV result can be kept; `why` (when given) says what is missing.
+    bool canKeep(QString *why = nullptr) const;
+    std::optional<KeptResult> currentKept() const;
+    void onKeep();
+    void onRemoveKept();
+    void onKeptItemChanged(QTableWidgetItem *item);
+    void rebuildKept();
+    /// The sentences of the checks list, in order (also used by the report).
+    QStringList currentCheckTexts() const;
+    void fillChecksList(QListWidget *list, const QStringList &texts);
+    QStringList keptCheckTexts() const;
 
     void buildUi();
     void syncModelSpins();
@@ -108,6 +140,10 @@ private:
     analysis::Context *m_ctx;
     std::function<void()> m_userEdited;
 
+    QComboBox *m_processTypeCombo = nullptr;
+    QLabel *m_methodLabel = nullptr;
+    QLabel *m_fromLabel = nullptr;
+    QLabel *m_toLabel = nullptr;
     QComboBox *m_methodCombo = nullptr;
     QDoubleSpinBox *m_fromSpin = nullptr;
     QDoubleSpinBox *m_toSpin = nullptr;
@@ -129,6 +165,14 @@ private:
     QCheckBox *m_minutesCheck = nullptr;
     QTableWidget *m_tuningTable = nullptr;
     QLabel *m_tuningNote = nullptr;
+    QPushButton *m_keepButton = nullptr;
+    QPushButton *m_removeKeptButton = nullptr;
+    QTableWidget *m_keptTable = nullptr;
+    QwtPlot *m_keptPlot = nullptr;
+    QListWidget *m_keptChecksList = nullptr;
+    QList<QwtPlotItem *> m_keptItems; ///< owned by keptPlot (deleted with it)
+    QString m_keptPlotKey;
+    QStringList m_keptKey;            ///< what the kept table shows (rebuild only on change)
 
     QList<QwtPlotItem *> m_overlayItems; ///< model, tangent and compared curves (owned while attached)
     bool m_overlaysShown = true;
