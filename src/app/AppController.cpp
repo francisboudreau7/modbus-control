@@ -13,6 +13,7 @@
 #include "EncodingMonitor.h"
 #include "ExportCsvDialog.h"
 #include "ExportImageDialog.h"
+#include "LabReport.h"
 #include "MainWindow.h"
 #include "ModbusConnection.h"
 #include "PlotCursors.h"
@@ -46,6 +47,7 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QSignalBlocker>
+#include <QTemporaryDir>
 #include <QThread>
 #include <QTimer>
 #include <QUrl>
@@ -378,6 +380,7 @@ void AppController::wireActions()
     connect(a.saveSession, &QAction::triggered, this, [this] { saveSessionDialog(); });
     connect(a.openSession, &QAction::triggered, this, [this] { openSessionDialog(); });
     connect(a.exportImage, &QAction::triggered, this, [this] { exportImage(); });
+    connect(a.exportLabReport, &QAction::triggered, this, [this] { exportLabReport(); });
     connect(a.exportCsv, &QAction::triggered, this, [this] { exportCsv(); });
     connect(a.exportAnalysisCsv, &QAction::triggered, this, [this] { exportAnalysisResults(); });
     connect(a.lockTags, &QAction::toggled, this, [this](bool on) { onLockActionToggled(on); });
@@ -1103,6 +1106,105 @@ void AppController::exportImage()
     ExportImageDialog dialog(trend->plot(), trend->cursors(), m_window->cursorPanel()->readoutText(),
                              m_window->analysisPanel()->readoutText(), m_window);
     runDialog(dialog);
+}
+
+void AppController::exportLabReport()
+{
+    AnalysisPanel *analysis = m_window->analysisPanel();
+    TrendPlot *trend = m_window->trendPlot();
+    PlotCursors *cursors = trend->cursors();
+
+    QList<LabReportSection::Kind> available = analysis->availableReportKinds();
+    available << LabReportSection::Kind::WriteLog;
+    LabReportDialog dialog(readLabReportOptions(), available, true, m_window);
+    runDialog(dialog);
+    if (dialog.result() != QDialog::Accepted)
+        return;
+    const LabReportOptions options = dialog.options();
+    writeLabReportOptions(options);
+
+    const QString projectName = m_projectPath.isEmpty() ? tr("Untitled")
+                                                        : QFileInfo(m_projectPath).completeBaseName();
+    QSettings settings;
+    QString dir = settings.value(QStringLiteral("export/labReportDir")).toString();
+    if (dir.isEmpty() || !QFileInfo(dir).isDir())
+        dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    QString path = saveFileName(tr("Lab report"),
+                                QDir(dir).filePath(tr("%1 lab report.pdf").arg(projectName)),
+                                tr("PDF files (*.pdf)") + QStringLiteral(";;") + tr("All files (*)"));
+    if (path.isEmpty())
+        return;
+    if (QFileInfo(path).suffix().isEmpty())
+        path += QStringLiteral(".pdf");
+    settings.setValue(QStringLiteral("export/labReportDir"), QFileInfo(path).absolutePath());
+
+    const ConnectionSettings connection = m_window->connectionBar()->settings();
+    LabReportContent content;
+    content.projectName = projectName;
+    content.created = QDateTime::currentDateTime();
+    content.server = QStringLiteral("%1:%2, %3")
+                         .arg(connection.host)
+                         .arg(connection.port)
+                         .arg(tr("unit %1").arg(connection.unitId));
+    content.appVersion = QCoreApplication::applicationVersion();
+    content.analysisArea = analysis->areaName();
+
+    // The graph is rendered like the image export (with the readout below it) through a PNG file.
+    if (options.includeGraph) {
+        QTemporaryDir tmp;
+        if (tmp.isValid()) {
+            ExportOptions image;
+            image.sizePx = QSize(1200, 675);
+            image.cursorReadout = m_window->cursorPanel()->readoutText();
+            image.analysisReadout = analysis->readoutText();
+            image.position = ExportOptions::ReadoutPosition::Below;
+            const QString png = tmp.filePath(QStringLiteral("graph.png"));
+            if (ExportImageDialog::render(trend->plot(), cursors, png, image))
+                content.graph.load(png, "PNG");
+        }
+    }
+
+    content.sections = analysis->reportSections();
+
+    // Write log entries between C1 and C2 (all of them when a cursor is missing).
+    QList<WriteLogEntry> entries;
+    if (WriteLogPanel *panel = m_window->writeLogPanel())
+        entries = panel->entries();
+    if (cursors->hasC1() && cursors->hasC2()) {
+        const QDateTime start = m_recorder.startTime();
+        const QDateTime from = start.addMSecs(qRound64(qMin(cursors->c1(), cursors->c2()) * 1000.0));
+        const QDateTime to = start.addMSecs(qRound64(qMax(cursors->c1(), cursors->c2()) * 1000.0));
+        QList<WriteLogEntry> kept;
+        for (const WriteLogEntry &e : std::as_const(entries))
+            if (e.time >= from && e.time <= to)
+                kept << e;
+        entries = kept;
+    }
+    LabReportSection log;
+    log.kind = LabReportSection::Kind::WriteLog;
+    log.title = tr("Write log");
+    if (entries.isEmpty()) {
+        log.html = QStringLiteral("<p>%1</p>").arg(tr("No writes.").toHtmlEscaped());
+    } else {
+        log.html = QStringLiteral("<table><tr><th>%1</th><th>%2</th><th>%3</th><th>%4</th></tr>")
+                       .arg(tr("Time").toHtmlEscaped(), tr("Tag").toHtmlEscaped(),
+                            tr("Value").toHtmlEscaped(), tr("Result").toHtmlEscaped());
+        for (const WriteLogEntry &e : std::as_const(entries)) {
+            log.html += QStringLiteral("<tr><td>%1</td><td>%2</td><td>%3</td><td>%4</td></tr>")
+                            .arg(e.time.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")).toHtmlEscaped(),
+                                 e.tagName.toHtmlEscaped(), e.newValue.toHtmlEscaped(),
+                                 e.result.toHtmlEscaped());
+        }
+        log.html += QStringLiteral("</table>");
+    }
+    content.sections << log;
+
+    QString error;
+    if (!writeLabReportPdf(path, options, content, &error)) {
+        warn(tr("Lab report"), error.isEmpty() ? tr("Could not write %1").arg(path) : error);
+        return;
+    }
+    m_window->showStatusMessage(tr("Lab report saved: %1").arg(path));
 }
 
 void AppController::exportCsv()

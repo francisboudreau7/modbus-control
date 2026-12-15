@@ -44,6 +44,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QMenu>
 #include <QProcess>
 #include <QPushButton>
@@ -1634,6 +1635,55 @@ private slots:
         d.onExec = [](QDialog &dlg) { dlg.reject(); };
         win->actions().exportCsv->trigger();
         QCOMPARE(d.execCount, 4);
+        noUnexpected();
+    }
+
+    void labReportExport()
+    {
+        feedStep();
+        win->trendPlot()->cursors()->setC1(4.0);
+        win->trendPlot()->cursors()->setC2(12.0);
+
+        const QString pdf = P(QStringLiteral("report.pdf"));
+        d.saveNames << pdf;
+        d.onExec = [](QDialog &dlg) {
+            dlg.findChild<QLineEdit *>(QStringLiteral("studentsEdit"))->setText(QStringLiteral("Ann"));
+            dlg.findChild<QPlainTextEdit *>(QStringLiteral("commentsEdit"))
+                ->setPlainText(QStringLiteral("A comment"));
+            dlg.accept();
+        };
+        win->actions().exportLabReport->trigger();
+        QCOMPARE(d.execCount, 1);
+        QCOMPARE(d.saveCaptions.size(), 1);
+        QVERIFY(QFileInfo(pdf).size() > 0);
+        QFile f(pdf);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.read(4), QByteArray("%PDF"));
+        f.close();
+        // The options are remembered (students yes, comments no).
+        QSettings s;
+        QCOMPARE(s.value(QStringLiteral("labReport/students")).toString(), QStringLiteral("Ann"));
+        QVERIFY(!s.contains(QStringLiteral("labReport/comments")));
+        noUnexpected();
+    }
+
+    void labReportCancelled()
+    {
+        // Dialog cancelled: no save dialog, no file.
+        d.onExec = [](QDialog &dlg) { dlg.reject(); };
+        d.saveNames << P(QStringLiteral("never.pdf"));
+        win->actions().exportLabReport->trigger();
+        QCOMPARE(d.execCount, 1);
+        QVERIFY(d.saveCaptions.isEmpty());
+        QVERIFY(!QFileInfo::exists(P(QStringLiteral("never.pdf"))));
+        d.saveNames.clear();
+
+        // Save dialog cancelled: no file either.
+        d.onExec = [](QDialog &dlg) { dlg.accept(); };
+        d.saveNames << QString();
+        win->actions().exportLabReport->trigger();
+        QCOMPARE(d.execCount, 2);
+        QCOMPARE(d.saveCaptions.size(), 1);
         noUnexpected();
     }
 
