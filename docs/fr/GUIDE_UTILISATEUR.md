@@ -1053,12 +1053,12 @@ mémorisés pour le rapport suivant, sauf les commentaires.
 Le rapport contient, dans cet ordre :
 
 - Un en-tête avec le titre, les étudiants, le groupe, la date, le nom du projet, le serveur (hôte,
-  port et unité, si vous vous êtes connecté), la version de Modbus Control et la zone d'Analysis.
+  port et unité de la barre de connexion), la version de Modbus Control et la zone d'Analysis.
 - Les commentaires.
 - Le **graphique** : Trend tel que l'exportation de l'image du graphique le dessine, avec les curseurs,
   les superpositions de l'analyse et l'encadré de lecture.
 - Les sections de la zone affichée : **Settings** (signaux, curseurs, réglages de la méthode ou de
-  l'essai), **Results** (le tableau des résultats), **Checks** (les avertissements, ou « No warnings. »),
+  l'essai), **Results** (le tableau des résultats), **Checks** (les avertissements, ou « No problems found. »),
   **Tuning** (le tableau de réglage, dans la forme choisie dans le groupe Controller), et **Performance**
   (le tableau mesuré et prédit, zone Closed loop seulement) ou **Kept results** (les échelons conservés,
   zone Open loop seulement).

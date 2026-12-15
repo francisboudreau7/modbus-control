@@ -998,12 +998,12 @@ except the comments.
 The report has, in this order:
 
 - A header with the title, the students, the group, the date, the project name, the server (host, port
-  and unit, when you connected), the version of Modbus Control and the Analysis area.
+  and unit from the connection bar), the version of Modbus Control and the Analysis area.
 - The comments.
 - The **graph**: the Trend as the graph image export draws it, with the cursors, the analysis overlays
   and the readout box.
 - The sections of the shown area: **Settings** (signals, cursors, method or test settings),
-  **Results** (the results table), **Checks** (the warnings, or "No warnings."), **Tuning** (the tuning
+  **Results** (the results table), **Checks** (the warnings, or "No problems found."), **Tuning** (the tuning
   table, in the form chosen in the Controller group), and **Performance** (the measured and predicted
   table, Closed loop only) or **Kept results** (the kept steps, Open loop only).
 - The **write log**: the writes sent to the device between C1 and C2, with the time, the tag, the value

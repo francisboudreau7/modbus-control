@@ -438,7 +438,7 @@ bool readAnalysisV140(const QJsonObject &obj, AnalysisSettings &out, QString *er
         } else if (mode == QStringLiteral("ultimate")) {
             out.mode = AnalysisMode::Ultimate;
         } else {
-            setError(error, QCoreApplication::translate("mb::ProjectIO", "\"analysis.mode\" has unknown value \"%1\" (expected \"open\" or \"closed\")")
+            setError(error, QCoreApplication::translate("mb::ProjectIO", "\"analysis.mode\" has unknown value \"%1\" (expected \"open\", \"closed\" or \"ultimate\")")
                                 .arg(mode));
             return false;
         }

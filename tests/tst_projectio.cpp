@@ -2118,7 +2118,7 @@ void TstProjectIO::v140Rejected_data()
         QTest::newRow(name) << QByteArray(analysis) << QString::fromUtf8(message);
     };
     row("modeType", R"({"mode":1})", "\"analysis.mode\" must be a string");
-    row("modeUnknown", R"({"mode":"both"})", "\"analysis.mode\" has unknown value \"both\" (expected \"open\" or \"closed\")");
+    row("modeUnknown", R"({"mode":"both"})", "\"analysis.mode\" has unknown value \"both\" (expected \"open\", \"closed\" or \"ultimate\")");
     row("spTagNegative", R"({"spTag":-1})", "\"analysis.spTag\" must be an integer from 0 to 2147483647");
     row("spTagFraction", R"({"spTag":1.5})", "\"analysis.spTag\" must be an integer from 0 to 2147483647");
     row("closedLoopType", R"({"closedLoop":3})", "\"analysis.closedLoop\" must be an object");

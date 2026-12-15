@@ -939,7 +939,7 @@ QList<LabReportSection> UltimatePage::reportSections() const
     const QStringList checks = checkSentences();
     QString checksHtml;
     if (checks.isEmpty()) {
-        checksHtml = QStringLiteral("<p>") + esc(tr("No warnings.")) + QStringLiteral("</p>");
+        checksHtml = QStringLiteral("<p>") + esc(tr("No problems found.")) + QStringLiteral("</p>");
     } else {
         checksHtml = QStringLiteral("<ul>");
         for (const QString &c : checks)

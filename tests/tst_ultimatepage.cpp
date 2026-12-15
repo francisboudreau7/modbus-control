@@ -800,7 +800,7 @@ void TstUltimatePage::reportSections()
     QVERIFY(results.contains(QStringLiteral("<td>Ku</td>")));
     QVERIFY(results.contains(QStringLiteral("4.63 %/degC")));
     // Checks: no warning here.
-    QVERIFY(sections.at(2).html.contains(QStringLiteral("No warnings.")));
+    QVERIFY(sections.at(2).html.contains(QStringLiteral("No problems found.")));
     // Tuning: the table in the chosen form with the controller names.
     const QString tuning = sections.at(3).html;
     QVERIFY(tuning.contains(QStringLiteral("Ziegler-Nichols (closed loop)")));
