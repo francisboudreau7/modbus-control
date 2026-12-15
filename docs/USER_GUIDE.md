@@ -949,7 +949,7 @@ Export > Graph image... (Ctrl+E).
 - **Include cursor readout**: available when a cursor is set. Draws the Cursors panel text in a box.
   It is ticked by default.
 - **Include Analysis results**: available when the Analysis panel has a valid result. Draws the
-  analysis summary (K, L, T and the fit error, or the closed-loop numbers when the Closed loop area is shown; see [Analysis](#analysis-step-response)) in the same
+  analysis summary (K, L, T and the fit error, or Kv and L for an integrating process, or the closed-loop numbers when the Closed loop area is shown, or Ku and Pu when the Ultimate test area is shown; see [Analysis](#analysis-step-response)) in the same
   box, after the cursor text, separated by an empty line. It is ticked by default.
 - **Readout position**: where the box goes. **Below the graph** is the default: the image grows by
   the height of the box, so nothing covers the curves. The other choices are **Top left**, **Top
@@ -979,10 +979,45 @@ header is `timestamp,elapsed_s,<name> [<unit>],...` (the unit part is omitted wh
 - `elapsed_s` is seconds since the time base started, with 3 decimals.
 - Values are the scaled values, with `.` as the decimal point. A missing sample is an empty cell.
 
+### Lab report (PDF)
+
+Export > Lab report (PDF)... makes a one-file PDF that a student can hand in. It is always enabled.
+It reports on the Analysis area that is shown (Open loop, Closed loop or Ultimate test), so choose the
+area and place the cursors first. A dialog asks what to put in it:
+
+- **Students** (one or more names), **Group**, **Title** (the default is "Lab report") and **Comments**
+  (free text; a blank line starts a new paragraph).
+- Which sections to include. A section that the shown area does not have is disabled, and its tooltip
+  says why.
+- The page size, **Letter** or **A4**.
+
+Press OK (**Export PDF...**), then give a file name. The default is the project name followed by
+"lab report.pdf", in the folder of your last export. The choices are remembered for the next report,
+except the comments.
+
+The report has, in this order:
+
+- A header with the title, the students, the group, the date, the project name, the server (host, port
+  and unit, when you connected), the version of Modbus Control and the Analysis area.
+- The comments.
+- The **graph**: the Trend as the graph image export draws it, with the cursors, the analysis overlays
+  and the readout box.
+- The sections of the shown area: **Settings** (signals, cursors, method or test settings),
+  **Results** (the results table), **Checks** (the warnings, or "No warnings."), **Tuning** (the tuning
+  table, in the form chosen in the Controller group), and **Performance** (the measured and predicted
+  table, Closed loop only) or **Kept results** (the kept steps, Open loop only).
+- The **write log**: the writes sent to the device between C1 and C2, with the time, the tag, the value
+  and the result. Without both cursors, it lists all the writes of the session. It shows what the
+  student did during the test.
+
+The page is portrait, with 15 mm margins, and the texts are in the language of the interface. A message
+box shows an error, for example when the file cannot be written. On success the status bar says "Lab
+report saved:" and the path.
+
 ## Analysis (step response)
 
-The Analysis panel measures a response on the Trend plot, between the two cursors C1 and C2. It has two
-areas, because tuning a loop is a cycle of three steps:
+The Analysis panel measures a response on the Trend plot, between the two cursors C1 and C2. It has three
+areas. Two of them follow the cycle of three steps that tuning a loop usually is:
 
 1. **Identify.** With the controller in manual, step the controller output and measure the process: its
    gain K, its dead time L and its time constant T. This is an *open-loop* test.
@@ -992,9 +1027,12 @@ areas, because tuning a loop is a cycle of three steps:
    test. The panel can also predict this response from the model, so you can compare the prediction
    with what the loop really did.
 
-The **Open loop** area covers steps 1 and 2. The **Closed loop** area covers step 3. Switch between
-them with the **Open loop** and **Closed loop** buttons, below the Controller group. The panel keeps all
-its settings and results when you switch, and the overlays on the Trend follow the area that is shown.
+The **Open loop** area covers steps 1 and 2. The **Closed loop** area covers step 3. The third area,
+**Ultimate test**, is another way to do steps 1 and 2: instead of a step in manual, you bring the loop
+to a steady oscillation (or let a relay do it) and tune from the ultimate gain and period. See
+[Ultimate test](#ultimate-test). Switch between the areas with the **Open loop**, **Closed loop** and
+**Ultimate test** buttons, below the Controller group. The panel keeps all its settings and results when
+you switch, and the overlays on the Trend follow the area that is shown.
 
 Open the panel with **View > Analysis**. It is the **Analysis** dock on the right side, tabbed with
 **Cursors** and **Quick write**. Its controls are in numbered groups, one for each step. Three groups
@@ -1010,6 +1048,8 @@ Below them, the area you chose shows its own groups:
   4. **Tuning** (the PID settings).
 - **Closed loop**: 3. **Test** (the kind of test), 4. **Performance** (the measured numbers and their
   checks) and 5. **Prediction** (the response predicted from the model).
+- **Ultimate test**: 3. **Test** (sustained oscillation or relay), 4. **Results** (Ku, Pu and their
+  checks) and 5. **Tuning** (the PID settings).
 
 The setpoint options and the setpoint table are in their own **Setpoints** tab, next to Analysis (see
 [Setpoints and options](#setpoints-and-options)). Hover over any value to see how it was calculated
@@ -1018,7 +1058,8 @@ The setpoint options and the setpoint table are in their own **Setpoints** tab, 
 The overlays are drawn on the Trend plot, and the graph image export includes them. The setpoint
 markers and guide lines are shown in both areas. The model curve, the tangent and the compared model
 curves are shown in the Open loop area. The settling band, the overshoot marker and the predicted
-curves are shown in the Closed loop area.
+curves are shown in the Closed loop area. The markers on the peaks and the line of the period are
+shown in the Ultimate test area.
 
 ### 1. Signals
 
@@ -1080,7 +1121,8 @@ nothing is visible), so zoom or scroll to the step first. It then:
 If no step is found, the hint line says "No step found in the controller output in the visible
 range." Find step is a starting point. Check the cursors on the Trend afterwards. Find step looks for
 a jump of the controller output, so it suits the Open loop area. For a closed-loop test, place the
-cursors yourself (see [4. Performance](#4-performance)).
+cursors yourself (see [4. Performance](#4-performance)). In the Ultimate test area Find step is
+disabled and the hint line says "Place C1 and C2 around at least three full oscillations."
 
 ### Controller
 
@@ -1118,9 +1160,23 @@ are saved in the project.
 Use this area for a step test with the controller in manual: you step the controller output and the
 PV responds on its own. Put C1 just before the step and C2 after the PV has settled. The area finds
 K, L and T of a first-order model with dead time, and turns them into PID settings. For example, it
-gives the values for Ziegler-Nichols open-loop tuning.
+gives the values for Ziegler-Nichols open-loop tuning. For a process whose PV keeps ramping after the
+step, such as a tank level with a pumped outlet, choose **Integrating** in **Process type**: see
+[Integrating process](#integrating-process). Several steps can be kept and compared: see
+[Kept results](#kept-results).
 
 #### 3. Model
+
+**Process type** is the first list of the group:
+
+- **Self-regulating** (the default): the PV settles at a new level after a step of the controller
+  output. The model is a first-order lag with a dead time (gain K, time constant T, dead time L).
+  Everything below, up to the tuning rules, describes this type.
+- **Integrating**: the PV keeps ramping after the step. The model is a ramp with a dead time. It has its
+  own results, checks and rules: see [Integrating process](#integrating-process).
+
+The choice is saved in the project. With Integrating, **Method**, **From %**, **To %** and **Compare
+with:** are hidden, because there are no two points to find.
 
 **Method** chooses the two points of the response that give L and T. Let ta and tb be the times at
 which the PV reaches the two points a and b (as fractions). All times are measured from the step time
@@ -1222,6 +1278,7 @@ list is hidden when there are no checks. Each message and what to do:
 | "L is taken at the first movement of the PV, so lags such as transmitter damping are counted in T and L is short. Ziegler-Nichols and Cohen-Coon then give a Kp that is too high: choose the Smith method, or IMC / lambda or SIMC." | Shown when the model's lower point is 0 % and the rule is Ziegler-Nichols or Cohen-Coon. Choose the **Smith** method, or choose **IMC / lambda** or **SIMC**. See Which method? above. |
 | "The tangent is taken on noisy data, so its slope is uncertain. Set a smoothing S, or choose the Smith method." | Shown with the Tangent method when there is no smoothing and the noise is more than 2 % of ΔPV. Set **Smoothing** in the Setpoints tab, tick **T from the 63.2 % point**, or choose the **Smith** method. |
 | "The model does not fit the response well (fit error > 8 %)." | Check that the cursors frame the step and that the model curve follows the PV. The response may not be first order, so K, L and T are rough. |
+| "The PV is still ramping at C2: is this an integrating process? Choose Integrating in Process type." | Shown (with **The PV is still moving at C2**) when the PV is still rising at the same rate at the end as at its fastest. Choose **Integrating** in **Process type**, or move C2 later if the PV has not finished its rise. |
 | "The controller output changes after the step: the loop looks closed. Put the controller in manual for an open-loop test, or use the Closed loop area." | The CO tag moved by itself while the PV was responding (by more than 10 % of ΔCO), so the controller was acting. Repeat the test with the controller in manual, or switch to the **Closed loop** area to measure this response. |
 
 #### 4. Tuning
@@ -1267,6 +1324,117 @@ table shows one row for each controller type. With r = L / T, the rules are:
 
 The rules are a starting point. Test the controller on the process before you rely on the values. The
 Closed loop area helps you do this: see [5. Prediction](#5-prediction).
+
+#### Integrating process
+
+An integrating process has no steady level of its own. A tank with a pumped outlet is the example: the
+outlet flow does not depend on the level, so when the inflow differs from it the level ramps up or down
+until the tank is full or empty. After a step of the controller output the PV does not settle, it
+ramps at a new slope. Choose **Integrating** in **Process type** (group **3. Model**) to measure it.
+
+The model is a ramp with a dead time: two straight lines. Before the step the PV follows a line with
+the slope before. After the step it follows a line with the slope after, which starts L seconds after
+the step. L is the time from the step to the point where the two lines meet.
+
+- **Step time.** With a CO tag, the step is the largest jump of the controller output between the
+  cursors. Without a CO tag (**Typed ΔCO**), the step is at C1.
+- **Pulse (bump) test.** The controller output steps and comes back to its first value (within 20 % of
+  the first jump). The panel recognises it and measures the slope after on the part before the output
+  comes back. The tooltips of the slope after and of Kv say that the test is a pulse. A pulse is the way
+  to measure an integrating process without letting the level run away: the PV ends at a new level and
+  stays there. ΔCO is the first jump.
+- **Cursors.** Put C1 a little before the step, while the PV is steady (or ramping at a constant rate),
+  and C2 after the ramp is well established, or after the output has come back for a pulse. The slope
+  after is measured on the last 40 % of the time between the step and the end (the end is C2, or the
+  moment the output comes back for a pulse). That part must be on the straight ramp. The slope before is
+  measured between C1 and the step, on at least 3 samples. With fewer samples, it counts as 0 (a
+  balanced start).
+
+The results table has these rows:
+
+| Row | Meaning |
+|---|---|
+| Slope before | The rate of the PV before the step, in the PV unit per second. Near 0 for a balanced start. |
+| Slope after | The rate of the PV after the step. |
+| ΔCO | The first change of the controller output, or the typed value. |
+| Kv | The integrating gain, Kv = (slope after − slope before) / ΔCO, in the PV unit per second per CO unit, for example `%/s/%`. |
+| Kv (%/s/%) | The same in percent of the ranges. Shown only when both ranges are set. |
+| L | The dead time, in seconds. |
+| Fit error | How far the ramp model is from the measured PV, from C1 to the end, as an RMS value and as a percentage of the PV change after the step, with the same words as before (**Good**, **Acceptable**, **Poor**). |
+
+Hover over a value to see how it was calculated, with the numbers of this result. **Show model curve**
+draws the ramp model over the PV.
+
+**Checks.** These are the checks of an integrating result:
+
+| Message | What to do |
+|---|---|
+| "Kv can't be computed: choose the controller output (CO) or type ΔCO in step 1." | Choose the CO tag, or choose **Typed ΔCO** and type the step. |
+| "The controller output (CO) does not change between the cursors: Kv can't be computed. Move the cursors around the step." | Place C1 before the step and C2 after it. |
+| "L can't be computed: the PV ramps with the same slope before and after the step. Move the cursors around the step." | The two lines are parallel: the step did not change the slope, or it is outside the cursors. |
+| "L is negative: C1 is after the start of the response. Move C1 before the step." | Move C1 earlier. |
+| "The PV levels off after the step: is this a self-regulating process? Choose Self-regulating in Process type." | Shown for a plain step when the PV slope at the end is less than 30 % of its largest slope. Choose **Self-regulating**. |
+| "The PV was already ramping before the step: the model takes it into account, but a balanced start gives a better Kv." | Information only. Start the step with OUT at the value that holds the level, if you can. |
+| "The model does not fit the response well (fit error > 8 %)." | Check the cursors and the model curve. |
+
+**Tuning.** The **Tuning** group gives the settings from Kv and L (there is no time constant). With
+lam = λ, the rules for an integrating process are:
+
+| Rule | Controller | Kp | Ti (s) | Td (s) |
+|---|---|---|---|---|
+| Ziegler-Nichols (open loop) | P | 1 / (Kv · L) | — | — |
+| | PI | 0.9 / (Kv · L) | L / 0.3 | — |
+| | PID | 1.2 / (Kv · L) | 2 · L | 0.5 · L |
+| Cohen-Coon | P, PI, PID | not defined | not defined | not defined |
+| IMC / lambda (λ is the arrest time) | P | not defined | — | — |
+| | PI | (2 · λ + L) / (Kv · (λ + L)²) | 2 · λ + L | — |
+| | PID | not defined | not defined | not defined |
+| SIMC | P | 1 / (Kv · (λ + L)) | — | — |
+| | PI | 1 / (Kv · (λ + L)) | 4 · (λ + L) | — |
+| | PID | not defined | not defined | not defined |
+
+- λ works as before: enter 0 (**Auto (= L)**) to use λ = L. For an integrating process it is the time
+  in which the controller arrests a disturbance. A larger λ gives a gentler controller.
+- Cohen-Coon was derived for self-regulating processes, so its rows say "not defined for an integrating
+  process". Choose another rule.
+- A PI controller on an integrating process overshoots a setpoint step by a large amount, even when it
+  rejects disturbances well. This is normal. A larger λ lowers the overshoot.
+- If Kv is negative, Kp is negative too, and the note says "Kv is negative: the controller must be
+  direct acting (Kp is shown negative)."
+- The Controller group, the tooltips and **Copy results** work as for a self-regulating process.
+
+The Closed loop area can predict the response with an integrating model: see
+[5. Prediction](#5-prediction).
+
+#### Kept results
+
+A process is rarely linear. The gain at one level of the PV is not the gain at another, and a valve
+with hysteresis gives a different gain going up than going down. The **Kept results** group, under
+**4. Tuning**, lets you do several steps (at different operating points, up and down) and compare them.
+
+- **Keep this result** adds the current result to the table. It is enabled when the result is valid
+  with K (or Kv), L and, for a self-regulating process, T. Otherwise its tooltip says what is missing
+  ("Needs a valid result with K, L and T." or "Needs a valid result with Kv and L."). At most 50
+  results can be kept: at the limit the button is disabled and says "The maximum of 50 kept results
+  is reached: remove one first."
+- Each kept result is a row of the table, labelled **Step 1**, **Step 2**, and so on. Double-click the
+  **Label** to rename it. The columns are **Label**, **Type** (Self-regulating or Integrating),
+  **PV at start** (the operating point, the PV level at C1), **ΔCO**, **K or Kv**, **L (s)**, **T (s)**
+  and **Fit**.
+- **Remove** deletes the selected rows. The kept results are saved in the project, so you can close the
+  program and compare later. **Copy results** includes the table.
+
+When at least two kept results have the same type, a small plot appears. It shows the gain (K or Kv)
+against the PV at start, one symbol for each result. A filled symbol is a step up and a hollow symbol is
+a step down. A flat line means that the process is linear. The checks below the table say what the plot
+shows:
+
+| Message | What to do |
+|---|---|
+| "K varies by more than 20 % with the operating point: the process is not linear. Tune at the operating point with the highest K (the safest)." | The largest gain is more than 1.2 times the smallest. Tune for the operating point with the highest gain: it is the one where the loop is the closest to unstable. For an integrating process the message says Kv. |
+| "Steps up and down give different gains: valve hysteresis or stiction?" | A step up and a step down made at nearly the same level (within 10 % of the PV range of the kept results) differ in gain by more than 20 %. Check the valve. |
+
+Results of different types are not compared with each other.
 
 ### Closed loop
 
@@ -1339,8 +1507,8 @@ overshoot (or at the maximum deviation).
 
 Before you run a test on the real loop, the panel can predict the response from the process model and
 the controller settings. After the test, you compare the prediction with what happened. The prediction
-simulates the model of the process (first order with dead time) with a PID controller in the ideal
-form. It starts from the PV and the controller output at the start of the test. The controller output is
+simulates the model of the process (first order with dead time, or a ramp with dead time for an
+integrating process) with a PID controller in the ideal form. It starts from the PV and the controller output at the start of the test. The controller output is
 limited to the CO range. There is no noise, no valve stroke and no
 transmitter damping.
 
@@ -1355,6 +1523,13 @@ transmitter damping.
     cursors (the button is enabled while that result is valid), or
   - type **K**, **L (s)** and **T (s)** yourself, for example from a lab handout or another tool.
     L must be 0 or more, and T more than 0.
+
+  When **Process type** in the Open loop area is **Integrating**, the model is an integrating one:
+  the line reads "Model: Kv = ..., L = ... s", the box is labelled **Kv** (in the PV unit per second
+  per CO unit), and there is no T. **Use the open-loop model** then copies Kv and L of the integrating
+  result. The prediction takes the controller output at the start of the test as the one that holds
+  the PV still, so start the test with the loop balanced. The **Load step** has the same meaning as
+  before: a change at the process input, in CO units.
 
   Without a model the line says "No model yet: do the open-loop step test first (Open loop area), or
   type one." and there is no prediction.
@@ -1372,6 +1547,102 @@ transmitter damping.
 The **Predicted** column has the same rows as **Measured**. Comparing the two columns shows how well
 the model describes the loop. They differ when the process is not first order or not linear, or when
 there are lags that the model does not have. The difference is larger for aggressive tunings.
+
+### Ultimate test
+
+Use this area to tune from the **ultimate gain** Ku and the **ultimate period** Pu. Ku is the controller
+gain at which the loop oscillates steadily, and Pu is the period of that oscillation. From these two
+numbers the closed-loop rules (Ziegler-Nichols and others) give PID settings. There is no step to
+measure and no model: you record the oscillation, and put C1 and C2 around at least three full
+cycles of it, in a part where the amplitude is steady. In **1. Signals**, choose the PV and, for the
+relay test, the CO.
+
+#### 3. Test
+
+**Test** has two choices:
+
+- **Sustained oscillation**: the controller is P-only (no integral, no derivative) and you raised its
+  gain, a little at a time, until the PV oscillates with a steady amplitude. Ku is that gain. Type it in
+  **Gain in use** (the label follows the **Controller** group, for example **Gain in use (Kp)**). It is
+  the gain that you set in the controller, in the form that the group shows. Pu is measured on the PV.
+  This test drives the loop to the limit of stability: use small steps of gain, and watch the output
+  limits.
+- **Relay test**: an on-off output replaces the controller. It switches the output to its bias plus
+  **d** when the PV is below the setpoint (minus the hysteresis), and to the bias minus d when the PV
+  is above the setpoint (plus the hysteresis). The loop then oscillates by itself, with a small amplitude
+  and no risk of going unstable. **Relay amplitude d** is the swing of the output, in CO units. Leave it
+  at **From the CO** to take it from the CO tag: half of the CO's maximum minus minimum between the
+  cursors. Or type it. **Hysteresis h** is the dead band of the relay switch, in the PV unit (0 for
+  none). Type the value that your relay uses: it enters the formula for Ku.
+
+The Loop Simulator has a relay test on its faceplate: see [The relay test](LOOP_SIMULATOR.md#the-relay-test).
+
+#### 4. Results
+
+The PV peaks are found on the raw signal. A maximum counts once the signal has fallen below it by more
+than the larger of 5 % of the PV swing between the cursors and three times the noise. A minimum is the
+same the other way. The rows are:
+
+| Row | Meaning |
+|---|---|
+| Ku | The ultimate gain, in the CO unit per PV unit. Sustained oscillation: the gain in use. Relay: Ku = 4 d / (π a). With a hysteresis h smaller than a: Ku = 4 d / (π √(a² − h²)). |
+| Ku (%/%) | The same in percent of the ranges. Shown only when both ranges are set. |
+| Pu | The ultimate period: the mean of the times between consecutive maxima and between consecutive minima. |
+| Cycles | The number of full cycles between the cursors (the number of maxima minus 1). At least 3 are needed. |
+| Amplitude a | Half of the mean peak-to-peak swing of the PV. |
+| Amplitude trend | **Sustained**, **Growing** or **Decaying**, with the ratio last / first peak-to-peak swing. Sustained means a ratio between 0.85 and 1.15. |
+| Relay amplitude d | The d that was used. Relay test only. |
+
+Hover over a value to see the formula with the numbers. On the Trend, a marker is drawn on every
+maximum and minimum, and a dashed line joins the first and the last maximum, labelled "Pu = 41.2 s" for
+example.
+
+**The relay estimate of Ku is approximate.** The formula uses the first harmonic of the oscillation (the
+describing function). The PV of a lag-dominant process, a tank level for example, is close to a
+triangle, not to a sine wave, so the estimate of Ku comes out low: typically 10 to 20 % below the gain
+that really makes the loop oscillate, and sometimes more. This is on the safe side: settings made from
+it are a little gentler than the rules intend. Use them as a starting point, and compare Ku and Pu with
+a sustained-oscillation test if you need more accuracy.
+
+**Checks.** The list below the results:
+
+| Message | What to do |
+|---|---|
+| "Fewer than three full cycles between the cursors: Pu is uncertain. Move the cursors to include more cycles." | Record more cycles, or move the cursors. |
+| "The amplitude is growing: the gain in use is above Ku. Lower the gain a little: Ku is reached when the amplitude stays constant." | Sustained oscillation: lower the gain. |
+| "The amplitude is decaying: the gain in use is below Ku. Raise the gain a little: Ku is reached when the amplitude stays constant." | Sustained oscillation: raise the gain. |
+| "The amplitude is growing (or decaying) between the cursors: the relay oscillation has not settled yet, so Ku is uncertain. Move the cursors to the part where the amplitude stays constant." | Relay test: leave out the first cycles. |
+| "The controller output reached the limit of its range: the oscillation is clipped, so Ku and Pu are not reliable. Use a smaller relay amplitude or a lower gain." | Use a smaller d, or a lower gain. |
+| "The PV spends much more time on one side of its mean than on the other: the oscillation is not symmetric. This can come from an offset in the output or from a non-linear valve, and Ku is less reliable." | The PV is above its mean for less than 40 % or more than 60 % of the cycle. Use a bias that holds the PV near the setpoint. |
+| "Ku can't be computed: choose the controller output (CO) tag in step 1 or type the relay amplitude d." | Relay test without a d. |
+
+The amplitude check applies when the last swing differs from the first by more than 15 %.
+
+#### 5. Tuning
+
+Choose a rule in **Rule**. The table has a row for each controller type and follows the **Controller**
+group, like the tuning table of the Open loop area. A row that the rule does not define says "not
+defined". The rules, in the ideal form, are:
+
+| Rule | Controller | Kp | Ti (s) | Td (s) |
+|---|---|---|---|---|
+| Ziegler-Nichols (closed loop) | P | 0.5 · Ku | — | — |
+| | PI | 0.45 · Ku | Pu / 1.2 | — |
+| | PID | 0.6 · Ku | Pu / 2 | Pu / 8 |
+| Tyreus-Luyben | P | not defined | — | — |
+| | PI | Ku / 3.2 | 2.2 · Pu | — |
+| | PID | Ku / 2.2 | 2.2 · Pu | Pu / 6.3 |
+| Some overshoot | PID only | 0.33 · Ku | Pu / 2 | Pu / 3 |
+| No overshoot | PID only | 0.2 · Ku | Pu / 2 | Pu / 3 |
+
+Ziegler-Nichols is the classic rule, and a lively one: it aims at a quarter-amplitude decay, so
+expect a large overshoot. Tyreus-Luyben, Some overshoot and No overshoot are gentler. Test the settings
+on the loop with the **Closed loop** area before you rely on them.
+
+**Copy results** copies the results and tuning tables of this area. **Export > Analysis results (CSV)...**
+and the CSV button of the panel cover the open-loop results only. With **Include Analysis results**
+ticked, the graph image shows a line such as "Ultimate test (relay): Ku = 5.43 %/%, Pu = 19.2 s, 4 cycles,
+amplitude sustained".
 
 ### Setpoints and options
 
@@ -1461,12 +1732,14 @@ of the model. Numbers in the tooltips have 4 significant digits.
 
 - **Copy results** (the button at the top of the panel) copies the tables of the area that is shown,
   with a blank line between them.
-  - **Open loop**: the results table, the **Compare** table (while it is shown), the tuning table and
-    the setpoint table. The tuning rows start with the controller type (P, PI or PID), and their
+  - **Open loop**: the results table, the **Compare** table (while it is shown), the tuning table, the
+    **Kept results** table (when it has rows) and the setpoint table. The tuning rows start with the controller type (P, PI or PID), and their
     columns follow the **Controller** group.
   - **Closed loop**: the performance table, with its header row (**Quantity**, **Measured** and, when
     shown, **Predicted**), then the setpoint table. The button is enabled when there is a closed-loop
     result.
+  - **Ultimate test**: the results table and the tuning table. The button is enabled when there is
+    an ultimate-test result.
 - **Ctrl+C** on a table copies the selected cells. With nothing selected, it copies the whole table,
   with its header row.
 
@@ -1484,7 +1757,8 @@ Documents.
 - The file holds the open-loop results only, whichever area is shown. While the **Closed loop** area is
   shown, the button on the panel is disabled, and its tooltip says "The CSV export covers the open-loop
   results. Use Copy results for the closed-loop numbers." Use **Copy results** for the closed-loop
-  table. **Export > Analysis results (CSV)...** does not depend on the area.
+  table. The button is disabled in the **Ultimate test** area too, with a similar tooltip.
+  **Export > Analysis results (CSV)...** does not depend on the area.
 
 **Export > Graph image...** exports the Trend with the setpoint markers and the overlays of the area
 that is shown. With **Include Analysis results** ticked, the box (see [Graph image](#graph-image))
@@ -1492,6 +1766,9 @@ holds the analysis summary, after the cursor readout.
 
 - **Open loop**: the times of C1 and C2, the K, L, T and fit error of the PV, and the setpoint times of
   the other tags.
+- **Ultimate test**: a line with Ku, Pu, the number of cycles and the amplitude trend, for example
+  "Ultimate test (relay): Ku = 5.43 %/%, Pu = 19.2 s, 4 cycles, amplitude sustained", then the setpoint
+  times of the other tags.
 - **Closed loop**: a line with the measured numbers of the test instead of the K, L and T line, for
   example "SP step 50 → 60 %: overshoot 0.5 % (5 % of the step), settling 21.0 s (2 % band), IAE
   40.1" (or "max deviation ..." for a disturbance). With the prediction shown, a second line starts
@@ -1501,8 +1778,9 @@ holds the analysis summary, after the cursor readout.
 
 The Analysis settings are saved in the project: the PV, CO and SP choices, the ranges, the area that is
 shown, the Controller group, the method (Tangent included) and its options, the methods compared, the
-setpoints, the reference, the model and tuning options, the plot labels, the model curve and the guide
-lines. For the Closed loop area: the kind of test, the typed setpoints, the settling band, the
+setpoints, the reference, the model and tuning options, the process type, the kept results, the plot
+labels, the model curve and the guide lines. For the Ultimate test area: the kind of test, the gain in
+use, the relay amplitude and hysteresis, and the rule. For the Closed loop area: the kind of test, the typed setpoints, the settling band, the
 prediction and its controller settings, the process model and the load step. The cursors are not saved
 in a project. A session keeps them (see [Sessions](#sessions)).
 
@@ -1545,7 +1823,7 @@ only when the limit is set). The Analysis settings are in an `analysis` object: 
 (`"cursor"` or `"mean"`), `referenceWindowS`, `smoothingS`, `pvRange`, `coRange`, `showModel`,
 `modelColor` (`"#RRGGBB"`, default `"#202020"`), `guideLines`, `detailedLabels`, `tuningRule` (`"zn"`, `"cohen-coon"`, `"imc"` or `"simc"`), `lambdaS`
 and `timeUnit` (`"s"` or `"min"`). The keys of the Closed loop area and of the Controller group are also in the `analysis` object, all optional:
-`mode` (`"open"` or `"closed"`, the area that is shown), `spTag` (the SP tag; 0 means a typed setpoint), `tangentT632` (true or false, the "T from the 63.2 % point" variant), `compareMethods` (an array of `"0-63.2"`, `"smith"`, `"sundaresan"` and `"tangent"`), `controller` (`form`: `"ideal"`, `"series"` or `"parallel"`; `gain`: `"kp"` or `"pb"`; `integral`: `"time"` or `"repeats"`) and `closedLoop`: `test` (`"setpoint"` or `"disturbance"`), `spBefore` and `spAfter` (the typed setpoints), `band` (the settling band in %, above 0 and up to 50), `prediction` (`show`, `kp`, `ti` and `td`, in the ideal form, in s), `model` (`set`, `k`, `l` in s, `t` in s and `source`, a text) and `loadStep`. A missing key keeps the default (the Open loop area, a typed setpoint, the ideal form). A project saved with a `method` keeps it. An older project whose `analysis` object has no `method` keeps `"0-63.2"` (or `"custom"` when its `modelPercents` are not 0 and 63.2); a new project starts with `"smith"`. A top-level `yAxes` object holds the fixed Y-axis ranges of the Trend: `left` and `right` are each `"auto"` or a pair `[min, max]` with min less than max (for example `"left": [0, 100]`). A missing key means `"auto"`. A top-level `hiddenColumns` array lists the tag-table columns hidden in this project (for example `"raw"`, `"gain"`, `"quickA"`). All of these are optional: a file without them loads with the defaults (the compact view for `hiddenColumns`).
+`mode` (`"open"`, `"closed"` or `"ultimate"`, the area that is shown), `spTag` (the SP tag; 0 means a typed setpoint), `tangentT632` (true or false, the "T from the 63.2 % point" variant), `compareMethods` (an array of `"0-63.2"`, `"smith"`, `"sundaresan"` and `"tangent"`), `controller` (`form`: `"ideal"`, `"series"` or `"parallel"`; `gain`: `"kp"` or `"pb"`; `integral`: `"time"` or `"repeats"`) and `closedLoop`: `test` (`"setpoint"` or `"disturbance"`), `spBefore` and `spAfter` (the typed setpoints), `band` (the settling band in %, above 0 and up to 50), `prediction` (`show`, `kp`, `ti` and `td`, in the ideal form, in s), `model` (`set`, `k`, `l` in s, `t` in s and `source`, a text) and `loadStep`. The keys added with the Ultimate test area, the integrating process and the kept results are optional too: `processType` (`"self-regulating"` or `"integrating"`), `ultimate` (`test`: `"sustained"` or `"relay"`; `ku`, the gain in use, above 0; `relayD` and `relayH`, 0 or more; `rule`: `"zn"`, `"tyreus-luyben"`, `"some-overshoot"` or `"no-overshoot"`), `kept` (an array of at most 50 kept results, each with `label`, `processType`, `method`, `c1`, `c2`, `pvAtStart`, `deltaCo`, `deltaPv`, `gain`, `l`, `t` and `fit`) and, in `closedLoop.model`, `integrating` (true when the model is an integrating one, with `k` holding Kv). A missing key keeps the default (the Open loop area, a typed setpoint, the ideal form, a self-regulating process). A project saved with a `method` keeps it. An older project whose `analysis` object has no `method` keeps `"0-63.2"` (or `"custom"` when its `modelPercents` are not 0 and 63.2); a new project starts with `"smith"`. A top-level `yAxes` object holds the fixed Y-axis ranges of the Trend: `left` and `right` are each `"auto"` or a pair `[min, max]` with min less than max (for example `"left": [0, 100]`). A missing key means `"auto"`. A top-level `hiddenColumns` array lists the tag-table columns hidden in this project (for example `"raw"`, `"gain"`, `"quickA"`). All of these are optional: a file without them loads with the defaults (the compact view for `hiddenColumns`).
 
 | Menu item | Shortcut | Action |
 |---|---|---|
@@ -1582,8 +1860,11 @@ section).
 
 The **Simulation** menu loads a simulation of the [Loop simulator](LOOP_SIMULATOR.md) in one step.
 Choose **Simulation > Load simulation...**. The window lists the simulations that the Loop Simulator
-supports, with a one-line description of the selected one. There is no file dialog. The list has one
-entry for now, "Level loop LIC-101, step test", which uses `loop101-step.mbloop` and `loop101.mbproj`.
+supports, with a one-line description of the selected one. There is no file dialog. The list has two
+entries: "Level loop LIC-101, step test", which uses `loop101-step.mbloop` and `loop101.mbproj`, and
+"Level loop LIC-101, pumped outlet (integrating)", which uses `loop101-integrating.mbloop` and the same
+project. The second one has a constant-flow pump instead of the hand valve, so the level is an
+integrating process.
 
 Choose a simulation and press **Load**. Modbus Control then:
 

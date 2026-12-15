@@ -998,7 +998,7 @@ Export > Graph image... (Ctrl+E).
 - **Include cursor readout** : offerte lorsqu'un curseur est placé. Dessine le texte du panneau
   Cursors dans un encadré. Cochée par défaut.
 - **Include Analysis results** : offerte lorsque le panneau Analysis a un résultat valide. Dessine le
-  résumé de l'analyse (K, L, T et l'erreur d'ajustement, ou les nombres en boucle fermée quand la zone Closed loop est affichée ; voir [Analysis](#analyse-réponse-à-léchelon))
+  résumé de l'analyse (K, L, T et l'erreur d'ajustement, ou Kv et L pour un procédé intégrateur, ou les nombres en boucle fermée quand la zone Closed loop est affichée, ou Ku et Pu quand la zone Ultimate test est affichée ; voir [Analysis](#analyse-réponse-à-léchelon))
   dans le même encadré, après le texte des curseurs, séparé par une ligne vide. Cochée par défaut.
 - **Readout position** : l'emplacement de l'encadré. **Below the graph** est la valeur par défaut : l'image
   grandit de la hauteur de l'encadré, de sorte que rien ne couvre les courbes. Les autres choix sont
@@ -1033,10 +1033,48 @@ partie de l'unité est omise lorsqu'elle est vide).
 - Les valeurs sont les valeurs mises à l'échelle, avec `.` comme séparateur décimal. Un échantillon
   manquant est une cellule vide.
 
+### Rapport de laboratoire (PDF)
+
+Export > Lab report (PDF)... produit un PDF d'un seul fichier qu'un étudiant peut remettre. Cet élément
+est toujours activé. Il rend compte de la zone d'Analysis affichée (Open loop, Closed loop ou Ultimate
+test) : choisissez donc la zone et placez les curseurs d'abord. Une boîte de dialogue demande ce qu'il
+faut y mettre :
+
+- **Students** (un ou plusieurs noms), **Group**, **Title** (« Lab report » par défaut) et **Comments**
+  (texte libre ; une ligne vide commence un nouveau paragraphe).
+- Les sections à inclure. Une section que la zone affichée n'a pas est désactivée, et son infobulle
+  dit pourquoi.
+- Le format de page, **Letter** ou **A4**.
+
+Cliquez sur OK (**Export PDF...**), puis donnez un nom de fichier. Le nom par défaut est le nom du
+projet suivi de « lab report.pdf », dans le dossier de votre dernière exportation. Les choix sont
+mémorisés pour le rapport suivant, sauf les commentaires.
+
+Le rapport contient, dans cet ordre :
+
+- Un en-tête avec le titre, les étudiants, le groupe, la date, le nom du projet, le serveur (hôte,
+  port et unité, si vous vous êtes connecté), la version de Modbus Control et la zone d'Analysis.
+- Les commentaires.
+- Le **graphique** : Trend tel que l'exportation de l'image du graphique le dessine, avec les curseurs,
+  les superpositions de l'analyse et l'encadré de lecture.
+- Les sections de la zone affichée : **Settings** (signaux, curseurs, réglages de la méthode ou de
+  l'essai), **Results** (le tableau des résultats), **Checks** (les avertissements, ou « No warnings. »),
+  **Tuning** (le tableau de réglage, dans la forme choisie dans le groupe Controller), et **Performance**
+  (le tableau mesuré et prédit, zone Closed loop seulement) ou **Kept results** (les échelons conservés,
+  zone Open loop seulement).
+- Le **journal des écritures** : les écritures envoyées à l'appareil entre C1 et C2, avec l'heure,
+  l'étiquette, la valeur et le résultat. Sans les deux curseurs, il énumère toutes les écritures de la
+  session. Il montre ce que l'étudiant a fait pendant l'essai.
+
+La page est en portrait, avec des marges de 15 mm, et les textes sont dans la langue de l'interface.
+Une boîte de message affiche une erreur, par exemple quand le fichier ne peut pas être écrit. En cas de
+succès, la barre d'état affiche « Lab report saved: » suivi du chemin.
+
 ## Analyse (réponse à l'échelon)
 
 Le panneau Analysis mesure une réponse sur le graphique Trend, entre les deux curseurs C1 et C2. Il a
-deux zones, parce que le réglage d'une boucle est un cycle en trois étapes :
+trois zones. Deux d'entre elles suivent le cycle en trois étapes que forme habituellement le réglage
+d'une boucle :
 
 1. **Identifier.** Le régulateur étant en manuel, faites un échelon de la sortie du régulateur et
    mesurez le procédé : son gain K, son temps mort L et sa constante de temps T. C'est un essai en
@@ -1048,9 +1086,13 @@ deux zones, parce que le réglage d'une boucle est un cycle en trois étapes :
    ce qui permet de comparer la prédiction avec ce que la boucle a vraiment fait.
 
 La zone **Open loop** (boucle ouverte) couvre les étapes 1 et 2. La zone **Closed loop** (boucle
-fermée) couvre l'étape 3. Passez de l'une à l'autre avec les boutons **Open loop** et **Closed loop**,
-sous le groupe Controller. Le panneau garde tous ses paramètres et tous ses résultats quand vous
-changez de zone, et les superpositions sur Trend suivent la zone affichée.
+fermée) couvre l'étape 3. La troisième zone, **Ultimate test** (essai ultime), est une autre façon de
+faire les étapes 1 et 2 : au lieu d'un échelon en manuel, vous amenez la boucle à une oscillation
+entretenue (ou vous laissez un relais le faire) et vous réglez à partir du gain ultime et de la période
+ultime. Voir [Essai ultime](#essai-ultime). Passez d'une zone à l'autre avec les boutons **Open loop**,
+**Closed loop** et **Ultimate test**, sous le groupe Controller. Le panneau garde tous ses paramètres et
+tous ses résultats quand vous changez de zone, et les superpositions sur Trend suivent la zone
+affichée.
 
 Ouvrez le panneau avec **View > Analysis**. C'est le panneau **Analysis**, du côté droit, regroupé en
 onglets avec **Cursors** et **Quick write**. Ses commandes sont réparties en groupes numérotés, un
@@ -1066,6 +1108,8 @@ En dessous, la zone choisie affiche ses propres groupes :
   4. **Tuning** (les réglages PID).
 - **Closed loop** : 3. **Test** (le type d'essai), 4. **Performance** (les nombres mesurés et leurs
   vérifications) et 5. **Prediction** (la réponse prédite à partir du modèle).
+- **Ultimate test** : 3. **Test** (oscillation entretenue ou relais), 4. **Results** (Ku, Pu et leurs
+  vérifications) et 5. **Tuning** (les réglages PID).
 
 Les options des repères et le tableau des repères se trouvent dans leur propre onglet **Setpoints**, à
 côté d'Analysis (voir [Repères et options](#repères-et-options)). Placez le curseur de la souris sur
@@ -1075,7 +1119,8 @@ Les superpositions sont dessinées sur le graphique Trend, et l'exportation de l
 inclut. Les marqueurs de repères et les lignes de repère sont affichés dans les deux zones. La courbe
 du modèle, la tangente et les courbes des modèles comparés sont affichées dans la zone Open loop. La
 bande de stabilisation, le marqueur de dépassement et les courbes prédites sont affichés dans la zone
-Closed loop.
+Closed loop. Les marqueurs sur les crêtes et la ligne de la période sont affichés dans la zone Ultimate
+test.
 
 ### 1. Signaux
 
@@ -1142,7 +1187,9 @@ d'abord. Il procède ensuite ainsi :
 Si aucun échelon n'est trouvé, la ligne d'aide affiche « No step found in the controller output in
 the visible range. » Find step est un point de départ. Vérifiez ensuite les curseurs sur Trend. Find
 step cherche un saut de la sortie du régulateur : il convient donc à la zone Open loop. Pour un essai en
-boucle fermée, placez les curseurs vous-même (voir [4. Performance](#4-performance)).
+boucle fermée, placez les curseurs vous-même (voir [4. Performance](#4-performance)). Dans la zone
+Ultimate test, Find step est désactivé et la ligne d'aide affiche « Place C1 and C2 around at least
+three full oscillations. »
 
 ### Régulateur
 
@@ -1184,9 +1231,23 @@ Utilisez cette zone pour un essai à l'échelon avec le régulateur en manuel : 
 la sortie du régulateur, et la PV réagit seule. Placez C1 juste avant l'échelon et C2 après la
 stabilisation de la PV. La zone trouve K, L et T d'un modèle du premier ordre avec temps mort, et les
 transforme en réglages PID. Elle donne par exemple les valeurs du réglage en boucle ouverte de
-Ziegler-Nichols.
+Ziegler-Nichols. Pour un procédé dont la PV continue de monter en rampe après l'échelon, comme le niveau
+d'un réservoir à sortie par pompe, choisissez **Integrating** dans **Process type** : voir
+[Procédé intégrateur](#procédé-intégrateur). Plusieurs échelons peuvent être conservés et comparés : voir
+[Résultats conservés](#résultats-conservés).
 
 #### 3. Modèle
+
+**Process type** est la première liste du groupe :
+
+- **Self-regulating** (valeur par défaut) : la PV se stabilise à un nouveau niveau après un échelon de
+  la sortie du régulateur. Le modèle est un retard du premier ordre avec temps mort (gain K, constante
+  de temps T, temps mort L). Tout ce qui suit, jusqu'aux règles de réglage, décrit ce type.
+- **Integrating** : la PV continue de monter en rampe après l'échelon. Le modèle est une rampe avec temps
+  mort. Il a ses propres résultats, vérifications et règles : voir [Procédé intégrateur](#procédé-intégrateur).
+
+Le choix est enregistré dans le projet. Avec Integrating, **Method**, **From %**, **To %** et **Compare
+with:** sont masqués, parce qu'il n'y a pas deux points à trouver.
 
 **Method** choisit les deux points de la réponse qui donnent L et T. Soit ta et tb les temps auxquels
 la PV atteint les deux points a et b (en fractions). Tous les temps sont mesurés à partir du temps de
@@ -1294,6 +1355,7 @@ message et ce qu'il faut faire :
 | "L is taken at the first movement of the PV, so lags such as transmitter damping are counted in T and L is short. Ziegler-Nichols and Cohen-Coon then give a Kp that is too high: choose the Smith method, or IMC / lambda or SIMC." | Affiché quand le point inférieur du modèle est à 0 % et que la règle est Ziegler-Nichols ou Cohen-Coon. Choisissez la méthode **Smith**, ou choisissez **IMC / lambda** ou **SIMC**. Voir Quelle méthode ? plus haut. |
 | « The tangent is taken on noisy data, so its slope is uncertain. Set a smoothing S, or choose the Smith method. » | Affiché avec la méthode Tangent quand il n'y a pas de lissage et que le bruit dépasse 2 % de ΔPV. Réglez **Smoothing** dans l'onglet Setpoints, cochez **T from the 63.2 % point**, ou choisissez la méthode **Smith**. |
 | « The model does not fit the response well (fit error > 8 %). » | Vérifiez que les curseurs encadrent l'échelon et que la courbe du modèle suit la PV. La réponse n'est peut-être pas du premier ordre : K, L et T sont alors approximatifs. |
+| « The PV is still ramping at C2: is this an integrating process? Choose Integrating in Process type. » | Affiché (avec **The PV is still moving at C2**) quand la PV monte encore, à la fin, à la même vitesse qu'à son maximum. Choisissez **Integrating** dans **Process type**, ou déplacez C2 plus tard si la PV n'a pas fini sa montée. |
 | « The controller output changes after the step: the loop looks closed. Put the controller in manual for an open-loop test, or use the Closed loop area. » | L'étiquette de la CO a bougé d'elle-même pendant que la PV réagissait (de plus de 10 % de ΔCO) : le régulateur agissait. Refaites l'essai avec le régulateur en manuel, ou passez à la zone **Closed loop** pour mesurer cette réponse. |
 
 #### 4. Réglage
@@ -1343,6 +1405,122 @@ sont :
 
 Les règles ne sont qu'un point de départ. Essayez le régulateur sur le procédé avant de vous fier aux
 valeurs. La zone Closed loop vous aide à le faire : voir [5. Prédiction](#5-prédiction).
+
+#### Procédé intégrateur
+
+Un procédé intégrateur n'a pas de niveau stable qui lui soit propre. Un réservoir à sortie par pompe en
+est l'exemple : le débit de sortie ne dépend pas du niveau. Quand le débit d'entrée diffère de celui de
+la sortie, le niveau monte ou descend en rampe jusqu'à ce que le réservoir soit plein ou vide. Après un
+échelon de la sortie du régulateur, la PV ne se stabilise pas : elle monte en rampe avec une nouvelle
+pente. Choisissez **Integrating** dans **Process type** (groupe **3. Model**) pour la mesurer.
+
+Le modèle est une rampe avec temps mort : deux droites. Avant l'échelon, la PV suit une droite de pente
+*Slope before*. Après l'échelon, elle suit une droite de pente *Slope after*, qui commence L secondes
+après l'échelon. L est le temps entre l'échelon et le point où les deux droites se croisent.
+
+- **Temps de l'échelon.** Avec une étiquette de CO, l'échelon est le plus grand saut de la sortie du
+  régulateur entre les curseurs. Sans étiquette de CO (**Typed ΔCO**), l'échelon est à C1.
+- **Essai par impulsion (pulse, bump).** La sortie du régulateur fait un échelon puis revient à sa
+  première valeur (à 20 % près du premier saut). Le panneau le reconnaît et mesure la pente après sur la
+  partie qui précède le retour de la sortie. Les infobulles de *Slope after* et de Kv indiquent que
+  l'essai est une impulsion. L'impulsion est la façon de mesurer un procédé intégrateur sans laisser
+  le niveau s'emballer : la PV finit à un nouveau niveau et y reste. ΔCO est le premier saut.
+- **Curseurs.** Placez C1 un peu avant l'échelon, pendant que la PV est stable (ou monte à une vitesse
+  constante), et C2 une fois la rampe bien établie, ou après le retour de la sortie pour une impulsion.
+  La pente après est mesurée sur les derniers 40 % du temps entre l'échelon et la fin (la fin est C2, ou
+  le moment où la sortie revient pour une impulsion). Cette partie doit être sur la rampe droite. La
+  pente avant est mesurée entre C1 et l'échelon, sur au moins 3 échantillons. Avec moins d'échantillons,
+  elle vaut 0 (un départ équilibré).
+
+Le tableau des résultats comporte ces lignes :
+
+| Ligne | Signification |
+|---|---|
+| Slope before | La vitesse de la PV avant l'échelon, en unité de la PV par seconde. Près de 0 pour un départ équilibré. |
+| Slope after | La vitesse de la PV après l'échelon. |
+| ΔCO | Le premier changement de la sortie du régulateur, ou la valeur saisie. |
+| Kv | Le gain intégrateur, Kv = (pente après − pente avant) / ΔCO, en unité de la PV par seconde par unité de la CO, par exemple `%/s/%`. |
+| Kv (%/s/%) | Le même, en pourcentage des plages. Affiché seulement quand les deux plages sont définies. |
+| L | Le temps mort, en secondes. |
+| Fit error | L'écart entre le modèle en rampe et la PV mesurée, de C1 à la fin, en valeur RMS et en pourcentage du changement de la PV après l'échelon, avec les mêmes mots qu'avant (**Good**, **Acceptable**, **Poor**). |
+
+Placez le curseur de la souris sur une valeur pour voir comment elle a été calculée, avec les nombres de
+ce résultat. **Show model curve** dessine le modèle en rampe par-dessus la PV.
+
+**Checks.** Voici les vérifications d'un résultat intégrateur :
+
+| Message | Quoi faire |
+|---|---|
+| « Kv can't be computed: choose the controller output (CO) or type ΔCO in step 1. » | Choisissez l'étiquette de la CO, ou choisissez **Typed ΔCO** et saisissez l'échelon. |
+| « The controller output (CO) does not change between the cursors: Kv can't be computed. Move the cursors around the step. » | Placez C1 avant l'échelon et C2 après. |
+| « L can't be computed: the PV ramps with the same slope before and after the step. Move the cursors around the step. » | Les deux droites sont parallèles : l'échelon n'a pas changé la pente, ou il est hors des curseurs. |
+| « L is negative: C1 is after the start of the response. Move C1 before the step. » | Déplacez C1 plus tôt. |
+| « The PV levels off after the step: is this a self-regulating process? Choose Self-regulating in Process type. » | Affiché pour un échelon simple quand la pente de la PV à la fin est inférieure à 30 % de sa plus grande pente. Choisissez **Self-regulating**. |
+| « The PV was already ramping before the step: the model takes it into account, but a balanced start gives a better Kv. » | Information seulement. Si possible, faites l'échelon à partir de la valeur de OUT qui maintient le niveau. |
+| « The model does not fit the response well (fit error > 8 %). » | Vérifiez les curseurs et la courbe du modèle. |
+
+**Tuning.** Le groupe **Tuning** donne les réglages à partir de Kv et de L (il n'y a pas de constante de
+temps). Avec λ, les règles pour un procédé intégrateur sont :
+
+| Règle | Régulateur | Kp | Ti (s) | Td (s) |
+|---|---|---|---|---|
+| Ziegler-Nichols (open loop) | P | 1 / (Kv · L) | — | — |
+| | PI | 0.9 / (Kv · L) | L / 0.3 | — |
+| | PID | 1.2 / (Kv · L) | 2 · L | 0.5 · L |
+| Cohen-Coon | P, PI, PID | not defined | not defined | not defined |
+| IMC / lambda (λ est le temps d'arrêt) | P | not defined | — | — |
+| | PI | (2 · λ + L) / (Kv · (λ + L)²) | 2 · λ + L | — |
+| | PID | not defined | not defined | not defined |
+| SIMC | P | 1 / (Kv · (λ + L)) | — | — |
+| | PI | 1 / (Kv · (λ + L)) | 4 · (λ + L) | — |
+| | PID | not defined | not defined | not defined |
+
+- λ fonctionne comme avant : entrez 0 (**Auto (= L)**) pour utiliser λ = L. Pour un procédé
+  intégrateur, c'est le temps dans lequel le régulateur arrête une perturbation. Un λ plus grand donne
+  un régulateur plus doux.
+- Cohen-Coon a été établi pour les procédés autorégulants : ses lignes affichent « not defined for an
+  integrating process ». Choisissez une autre règle.
+- Un régulateur PI sur un procédé intégrateur dépasse beaucoup la consigne lors d'un échelon de
+  consigne, même s'il rejette bien les perturbations. C'est normal. Un λ plus grand réduit le
+  dépassement.
+- Si Kv est négatif, Kp l'est aussi, et la note affiche « Kv is negative: the controller must be direct
+  acting (Kp is shown negative). »
+- Le groupe Controller, les infobulles et **Copy results** fonctionnent comme pour un procédé
+  autorégulant.
+
+La zone Closed loop peut prédire la réponse avec un modèle intégrateur : voir
+[5. Prédiction](#5-prédiction).
+
+#### Résultats conservés
+
+Un procédé est rarement linéaire. Le gain à un niveau de la PV n'est pas le gain à un autre, et une
+vanne qui a de l'hystérésis donne un gain différent à la montée et à la descente. Le groupe **Kept
+results**, sous **4. Tuning**, permet de faire plusieurs échelons (à différents points de
+fonctionnement, vers le haut et vers le bas) et de les comparer.
+
+- **Keep this result** ajoute le résultat actuel au tableau. Il est activé quand le résultat est valide
+  avec K (ou Kv), L et, pour un procédé autorégulant, T. Sinon, son infobulle dit ce qui manque
+  (« Needs a valid result with K, L and T. » ou « Needs a valid result with Kv and L. »). On peut
+  conserver au plus 50 résultats : à la limite, le bouton est désactivé et dit « The maximum of 50 kept
+  results is reached: remove one first. »
+- Chaque résultat conservé est une ligne du tableau, nommée **Step 1**, **Step 2**, et ainsi de suite.
+  Double-cliquez sur **Label** pour la renommer. Les colonnes sont **Label**, **Type** (Self-regulating
+  ou Integrating), **PV at start** (le point de fonctionnement, le niveau de la PV à C1), **ΔCO**,
+  **K or Kv**, **L (s)**, **T (s)** et **Fit**.
+- **Remove** supprime les lignes sélectionnées. Les résultats conservés sont enregistrés dans le projet :
+  vous pouvez fermer le logiciel et comparer plus tard. **Copy results** inclut le tableau.
+
+Quand au moins deux résultats conservés sont du même type, un petit graphique apparaît. Il montre le
+gain (K ou Kv) en fonction de la PV au départ, un symbole par résultat. Un symbole plein est un échelon
+vers le haut, et un symbole vide est un échelon vers le bas. Une ligne plate signifie que le procédé
+est linéaire. Les vérifications sous le tableau disent ce que le graphique montre :
+
+| Message | Quoi faire |
+|---|---|
+| « K varies by more than 20 % with the operating point: the process is not linear. Tune at the operating point with the highest K (the safest). » | Le plus grand gain dépasse 1.2 fois le plus petit. Réglez pour le point de fonctionnement où le gain est le plus élevé : c'est celui où la boucle est la plus proche de l'instabilité. Pour un procédé intégrateur, le message parle de Kv. |
+| « Steps up and down give different gains: valve hysteresis or stiction? » | Un échelon vers le haut et un échelon vers le bas, faits à peu près au même niveau (à 10 % de la plage de PV des résultats conservés), ont des gains qui diffèrent de plus de 20 %. Vérifiez la vanne. |
+
+Les résultats de types différents ne sont pas comparés entre eux.
 
 ### Boucle fermée
 
@@ -1417,8 +1595,8 @@ un marqueur au dépassement (ou à la déviation maximale).
 
 Avant de faire un essai sur la vraie boucle, le panneau peut prédire la réponse à partir du modèle du
 procédé et des réglages du régulateur. Après l'essai, vous comparez la prédiction avec ce qui s'est
-passé. La prédiction simule le modèle du procédé (premier ordre avec temps mort) avec un régulateur PID
-de forme idéale. Elle part de la PV et de la sortie du régulateur au début de l'essai. La sortie du
+passé. La prédiction simule le modèle du procédé (premier ordre avec temps mort, ou rampe avec temps mort pour
+un procédé intégrateur) avec un régulateur PID de forme idéale. Elle part de la PV et de la sortie du régulateur au début de l'essai. La sortie du
 régulateur est limitée à la plage de la CO. Il n'y a ni bruit, ni course de vanne, ni amortissement du
 transmetteur.
 
@@ -1434,6 +1612,13 @@ transmetteur.
     curseurs actuels (le bouton est activé tant que ce résultat est valide), ou
   - saisissez vous-même **K**, **L (s)** et **T (s)**, par exemple à partir d'un énoncé de laboratoire
     ou d'un autre outil. L doit être 0 ou plus, et T plus grand que 0.
+
+  Quand **Process type** de la zone Open loop est **Integrating**, le modèle est intégrateur : la ligne
+  affiche « Model: Kv = ..., L = ... s », la case porte l'étiquette **Kv** (en unité de la PV par seconde
+  par unité de la CO), et il n'y a pas de T. **Use the open-loop model** copie alors Kv et L du résultat
+  intégrateur. La prédiction prend la sortie du régulateur au début de l'essai comme celle qui maintient
+  la PV immobile : commencez donc l'essai avec la boucle équilibrée. **Load step** a la même signification
+  qu'avant : un changement à l'entrée du procédé, en unités de la CO.
 
   Sans modèle, la ligne affiche « No model yet: do the open-loop step test first (Open loop area), or
   type one. », et il n'y a pas de prédiction.
@@ -1453,6 +1638,106 @@ La colonne **Predicted** a les mêmes lignes que **Measured**. La comparaison de
 quel point le modèle décrit la boucle. Elles diffèrent quand le procédé n'est pas du premier ordre ou
 n'est pas linéaire, ou quand il y a des retards que le modèle n'a pas. La différence est plus grande
 pour des réglages agressifs.
+
+### Essai ultime
+
+Utilisez cette zone pour régler à partir du **gain ultime** Ku et de la **période ultime** Pu. Ku est le
+gain du régulateur auquel la boucle oscille de façon entretenue, et Pu est la période de cette
+oscillation. À partir de ces deux nombres, les règles en boucle fermée (Ziegler-Nichols et d'autres)
+donnent des réglages PID. Il n'y a pas d'échelon à mesurer ni de modèle : vous enregistrez l'oscillation
+et vous placez C1 et C2 autour d'au moins trois cycles complets, dans une partie où l'amplitude est
+stable. Dans **1. Signals**, choisissez la PV et, pour l'essai à relais, la CO.
+
+#### 3. Essai
+
+**Test** a deux choix :
+
+- **Sustained oscillation** (oscillation entretenue) : le régulateur est proportionnel seulement (ni
+  intégrale ni dérivée) et vous avez augmenté son gain, un peu à la fois, jusqu'à ce que la PV oscille
+  avec une amplitude stable. Ku est ce gain. Saisissez-le dans **Gain in use** (l'étiquette suit le
+  groupe **Controller**, par exemple **Gain in use (Kp)**). C'est le gain que vous avez réglé dans le
+  régulateur, dans la forme qu'affiche le groupe. Pu est mesurée sur la PV. Cet essai amène la boucle à la
+  limite de stabilité : augmentez le gain par petits pas, et surveillez les limites de la sortie.
+- **Relay test** (test à relais) : une sortie tout ou rien remplace le régulateur. Elle met la sortie à
+  son biais plus **d** quand la PV est sous la consigne (moins l'hystérésis), et au biais moins d quand
+  la PV est au-dessus de la consigne (plus l'hystérésis). La boucle oscille alors d'elle-même, avec une
+  petite amplitude et sans risque d'instabilité. **Relay amplitude d** est l'excursion de la sortie, en
+  unités de la CO. Laissez **From the CO** pour la prendre de l'étiquette de la CO : la moitié du
+  maximum moins le minimum de la CO entre les curseurs. Ou saisissez-la. **Hysteresis h** est la bande
+  morte de l'interrupteur du relais, en unité de la PV (0 pour aucune). Saisissez la valeur qu'utilise
+  votre relais : elle entre dans la formule de Ku.
+
+Le simulateur de boucle a un test à relais sur sa face avant : voir
+[Le test à relais](SIMULATEUR_DE_BOUCLE.md#le-test-à-relais).
+
+#### 4. Résultats
+
+Les crêtes de la PV sont trouvées sur le signal brut. Un maximum compte quand le signal est descendu
+sous lui de plus que la plus grande valeur entre 5 % de l'excursion de la PV entre les curseurs et trois
+fois le bruit. Un minimum, c'est la même chose dans l'autre sens. Les lignes sont :
+
+| Ligne | Signification |
+|---|---|
+| Ku | Le gain ultime, en unité de la CO par unité de la PV. Oscillation entretenue : le gain utilisé. Relais : Ku = 4 d / (π a). Avec une hystérésis h inférieure à a : Ku = 4 d / (π √(a² − h²)). |
+| Ku (%/%) | Le même, en pourcentage des plages. Affiché seulement quand les deux plages sont définies. |
+| Pu | La période ultime : la moyenne des temps entre maximums consécutifs et entre minimums consécutifs. |
+| Cycles | Le nombre de cycles complets entre les curseurs (le nombre de maximums moins 1). Il en faut au moins 3. |
+| Amplitude a | La moitié de l'excursion crête à crête moyenne de la PV. |
+| Amplitude trend | **Sustained**, **Growing** ou **Decaying**, avec le rapport de la dernière excursion crête à crête sur la première. Sustained signifie un rapport entre 0.85 et 1.15. |
+| Relay amplitude d | Le d utilisé. Test à relais seulement. |
+
+Placez le curseur de la souris sur une valeur pour voir la formule avec les nombres. Sur Trend, un
+marqueur est dessiné sur chaque maximum et chaque minimum, et une ligne en tirets joint le premier et
+le dernier maximum, avec l'étiquette « Pu = 41.2 s », par exemple.
+
+**L'estimation de Ku par relais est approximative.** La formule utilise l'harmonique fondamentale de
+l'oscillation (la fonction de description). La PV d'un procédé dominé par un retard, comme le niveau
+d'un réservoir, est proche d'un triangle, et non d'une sinusoïde : l'estimation de Ku sort donc trop
+basse, en général de 10 à 20 % sous le gain qui fait vraiment osciller la boucle, et parfois davantage.
+C'est du côté sûr : les réglages qui en découlent sont un peu plus doux que ceux que les règles
+prévoient. Prenez-les comme un point de départ, et comparez Ku et Pu avec un essai d'oscillation
+entretenue si vous avez besoin de plus de précision.
+
+**Checks.** La liste sous les résultats :
+
+| Message | Quoi faire |
+|---|---|
+| « Fewer than three full cycles between the cursors: Pu is uncertain. Move the cursors to include more cycles. » | Enregistrez plus de cycles, ou déplacez les curseurs. |
+| « The amplitude is growing: the gain in use is above Ku. Lower the gain a little: Ku is reached when the amplitude stays constant. » | Oscillation entretenue : baissez le gain. |
+| « The amplitude is decaying: the gain in use is below Ku. Raise the gain a little: Ku is reached when the amplitude stays constant. » | Oscillation entretenue : augmentez le gain. |
+| « The amplitude is growing (or decaying) between the cursors: the relay oscillation has not settled yet, so Ku is uncertain. Move the cursors to the part where the amplitude stays constant. » | Test à relais : laissez de côté les premiers cycles. |
+| « The controller output reached the limit of its range: the oscillation is clipped, so Ku and Pu are not reliable. Use a smaller relay amplitude or a lower gain. » | Utilisez un d plus petit, ou un gain plus bas. |
+| « The PV spends much more time on one side of its mean than on the other: the oscillation is not symmetric. This can come from an offset in the output or from a non-linear valve, and Ku is less reliable. » | La PV est au-dessus de sa moyenne pendant moins de 40 % ou plus de 60 % du cycle. Utilisez un biais qui maintient la PV près de la consigne. |
+| « Ku can't be computed: choose the controller output (CO) tag in step 1 or type the relay amplitude d. » | Test à relais sans d. |
+
+La vérification de l'amplitude s'applique quand la dernière excursion diffère de la première de plus de
+15 %.
+
+#### 5. Réglage
+
+Choisissez une règle dans **Rule**. Le tableau a une ligne pour chaque type de régulateur et suit le
+groupe **Controller**, comme le tableau de réglage de la zone Open loop. Une ligne que la règle ne
+définit pas affiche « not defined ». Les règles, dans la forme idéale, sont :
+
+| Règle | Régulateur | Kp | Ti (s) | Td (s) |
+|---|---|---|---|---|
+| Ziegler-Nichols (closed loop) | P | 0.5 · Ku | — | — |
+| | PI | 0.45 · Ku | Pu / 1.2 | — |
+| | PID | 0.6 · Ku | Pu / 2 | Pu / 8 |
+| Tyreus-Luyben | P | not defined | — | — |
+| | PI | Ku / 3.2 | 2.2 · Pu | — |
+| | PID | Ku / 2.2 | 2.2 · Pu | Pu / 6.3 |
+| Some overshoot | PID seulement | 0.33 · Ku | Pu / 2 | Pu / 3 |
+| No overshoot | PID seulement | 0.2 · Ku | Pu / 2 | Pu / 3 |
+
+Ziegler-Nichols est la règle classique, et une règle vive : elle vise un amortissement au quart
+d'amplitude, alors attendez-vous à un grand dépassement. Tyreus-Luyben, Some overshoot et No overshoot
+sont plus douces. Essayez les réglages sur la boucle avec la zone **Closed loop** avant de vous y fier.
+
+**Copy results** copie les tableaux des résultats et du réglage de cette zone. **Export > Analysis
+results (CSV)...** et le bouton CSV du panneau ne couvrent que les résultats en boucle ouverte. Avec
+**Include Analysis results** coché, l'image du graphique affiche une ligne comme « Ultimate test (relay):
+Ku = 5.43 %/%, Pu = 19.2 s, 4 cycles, amplitude sustained ».
 
 ### Repères et options
 
@@ -1549,11 +1834,13 @@ nombres dans les infobulles ont 4 chiffres significatifs.
 - **Copy results** (le bouton en haut du panneau) copie les tableaux de la zone affichée, avec une ligne
   vide entre eux.
   - **Open loop** : le tableau des résultats, le tableau **Compare** (tant qu'il est affiché), le
-    tableau de réglage et le tableau des repères. Les lignes de réglage commencent par le type de
+    tableau de réglage, le tableau **Kept results** (quand il a des lignes) et le tableau des repères. Les lignes de réglage commencent par le type de
     régulateur (P, PI ou PID), et leurs colonnes suivent le groupe **Controller**.
   - **Closed loop** : le tableau de performance, avec sa ligne d'en-tête (**Quantity**, **Measured** et,
     quand elle est affichée, **Predicted**), puis le tableau des repères. Le bouton est activé quand il
     y a un résultat en boucle fermée.
+  - **Ultimate test** : le tableau des résultats et le tableau de réglage. Le bouton est activé quand il
+    y a un résultat d'essai ultime.
 - **Ctrl+C** sur un tableau copie les cellules sélectionnées. Sans sélection, il copie tout le
   tableau, avec sa ligne d'en-tête.
 
@@ -1573,8 +1860,9 @@ d'exportation ou dans Documents.
 - Le fichier ne contient que les résultats en boucle ouverte, quelle que soit la zone affichée. Tant que
   la zone **Closed loop** est affichée, le bouton du panneau est désactivé, et son infobulle indique
   « The CSV export covers the open-loop results. Use Copy results for the closed-loop numbers. »
-  Utilisez **Copy results** pour le tableau en boucle fermée. **Export > Analysis results (CSV)...** ne
-  dépend pas de la zone.
+  Utilisez **Copy results** pour le tableau en boucle fermée. Le bouton est aussi désactivé dans la zone
+  **Ultimate test**, avec une infobulle semblable. **Export > Analysis results (CSV)...** ne dépend pas
+  de la zone.
 
 **Export > Graph image...** exporte Trend avec les marqueurs de repères et les superpositions de la
 zone affichée. Avec **Include Analysis results** coché, la boîte (voir
@@ -1582,6 +1870,9 @@ zone affichée. Avec **Include Analysis results** coché, la boîte (voir
 
 - **Open loop** : les temps de C1 et de C2, les K, L, T et l'erreur d'ajustement de la PV, et les temps
   de repère des autres étiquettes.
+- **Ultimate test** : une ligne avec Ku, Pu, le nombre de cycles et la tendance de l'amplitude, par
+  exemple « Ultimate test (relay): Ku = 5.43 %/%, Pu = 19.2 s, 4 cycles, amplitude sustained », puis les
+  temps de repère des autres étiquettes.
 - **Closed loop** : une ligne avec les nombres mesurés de l'essai à la place de la ligne K, L et T, par
   exemple « SP step 50 → 60 %: overshoot 0.5 % (5 % of the step), settling 21.0 s (2 % band), IAE
   40.1 » (ou « max deviation ... » pour une perturbation). Quand la prédiction est affichée, une
@@ -1592,8 +1883,9 @@ zone affichée. Avec **Include Analysis results** coché, la boîte (voir
 
 Les paramètres d'Analysis sont enregistrés dans le projet : les choix de PV, de CO et de SP, les
 plages, la zone affichée, le groupe Controller, la méthode (Tangent compris) et ses options, les
-méthodes comparées, les repères, la référence, les options du modèle et du réglage, les étiquettes du
-graphique, la courbe du modèle et les lignes de repère. Pour la zone Closed loop : le type d'essai, les
+méthodes comparées, les repères, la référence, les options du modèle et du réglage, le type de procédé, les résultats conservés, les étiquettes du
+graphique, la courbe du modèle et les lignes de repère. Pour la zone Ultimate test : le type d'essai, le
+gain utilisé, l'amplitude et l'hystérésis du relais, et la règle. Pour la zone Closed loop : le type d'essai, les
 consignes saisies, la bande de stabilisation, la prédiction et ses réglages de régulateur, le modèle du
 procédé et l'échelon de charge. Les curseurs ne sont pas enregistrés dans un projet. Une session les
 conserve (voir [Sessions](#sessions)).
@@ -1641,7 +1933,7 @@ dans un objet `analysis` : `pvTag` et `setpointTags` (la PV et les étiquettes d
 affichés), `deltaCoTag` et `deltaCo`, `method` (`"0-63.2"`, `"smith"`, `"sundaresan"`, `"tangent"` ou `"custom"`),
 `modelPercents`, `percents`, `reference` (`"cursor"` ou `"mean"`), `referenceWindowS`, `smoothingS`,
 `pvRange`, `coRange`, `showModel`, `modelColor` (`"#RRGGBB"`, `"#202020"` par défaut), `guideLines`, `detailedLabels`, `tuningRule` (`"zn"`,
-`"cohen-coon"`, `"imc"` ou `"simc"`), `lambdaS` et `timeUnit` (`"s"` ou `"min"`). Les clés de la zone Closed loop et du groupe Controller sont aussi dans l'objet `analysis`, toutes facultatives : `mode` (`"open"` ou `"closed"`, la zone affichée), `spTag` (l'étiquette de la SP ; 0 signifie une consigne saisie), `tangentT632` (vrai ou faux, la variante « T from the 63.2 % point »), `compareMethods` (un tableau de `"0-63.2"`, `"smith"`, `"sundaresan"` et `"tangent"`), `controller` (`form` : `"ideal"`, `"series"` ou `"parallel"` ; `gain` : `"kp"` ou `"pb"` ; `integral` : `"time"` ou `"repeats"`) et `closedLoop` : `test` (`"setpoint"` ou `"disturbance"`), `spBefore` et `spAfter` (les consignes saisies), `band` (la bande de stabilisation en %, plus grande que 0 et jusqu'à 50), `prediction` (`show`, `kp`, `ti` et `td`, en forme idéale, en s), `model` (`set`, `k`, `l` en s, `t` en s et `source`, un texte) et `loadStep`. Une clé absente garde la valeur par défaut (la zone Open loop, une consigne saisie, la forme idéale). Un projet enregistré avec une `method` la conserve. Un ancien projet dont l'objet `analysis` n'a pas de `method` garde `"0-63.2"` (ou `"custom"` si ses `modelPercents` ne sont pas 0 et 63.2) ; un nouveau projet commence avec `"smith"`. Un objet
+`"cohen-coon"`, `"imc"` ou `"simc"`), `lambdaS` et `timeUnit` (`"s"` ou `"min"`). Les clés de la zone Closed loop et du groupe Controller sont aussi dans l'objet `analysis`, toutes facultatives : `mode` (`"open"`, `"closed"` ou `"ultimate"`, la zone affichée), `spTag` (l'étiquette de la SP ; 0 signifie une consigne saisie), `tangentT632` (vrai ou faux, la variante « T from the 63.2 % point »), `compareMethods` (un tableau de `"0-63.2"`, `"smith"`, `"sundaresan"` et `"tangent"`), `controller` (`form` : `"ideal"`, `"series"` ou `"parallel"` ; `gain` : `"kp"` ou `"pb"` ; `integral` : `"time"` ou `"repeats"`) et `closedLoop` : `test` (`"setpoint"` ou `"disturbance"`), `spBefore` et `spAfter` (les consignes saisies), `band` (la bande de stabilisation en %, plus grande que 0 et jusqu'à 50), `prediction` (`show`, `kp`, `ti` et `td`, en forme idéale, en s), `model` (`set`, `k`, `l` en s, `t` en s et `source`, un texte) et `loadStep`. Les clés ajoutées avec la zone Ultimate test, le procédé intégrateur et les résultats conservés sont aussi facultatives : `processType` (`"self-regulating"` ou `"integrating"`), `ultimate` (`test` : `"sustained"` ou `"relay"` ; `ku`, le gain utilisé, plus grand que 0 ; `relayD` et `relayH`, 0 ou plus ; `rule` : `"zn"`, `"tyreus-luyben"`, `"some-overshoot"` ou `"no-overshoot"`), `kept` (un tableau d'au plus 50 résultats conservés, chacun avec `label`, `processType`, `method`, `c1`, `c2`, `pvAtStart`, `deltaCo`, `deltaPv`, `gain`, `l`, `t` et `fit`) et, dans `closedLoop.model`, `integrating` (vrai quand le modèle est intégrateur, `k` contenant alors Kv). Une clé absente garde la valeur par défaut (la zone Open loop, une consigne saisie, la forme idéale, un procédé autorégulant). Un projet enregistré avec une `method` la conserve. Un ancien projet dont l'objet `analysis` n'a pas de `method` garde `"0-63.2"` (ou `"custom"` si ses `modelPercents` ne sont pas 0 et 63.2) ; un nouveau projet commence avec `"smith"`. Un objet
 `yAxes` de premier niveau contient les plages fixées des axes Y de la tendance : `left` et `right` valent chacun `"auto"` ou une paire `[min, max]` avec min inférieur à max (par exemple `"left": [0, 100]`). Une clé absente vaut `"auto"`. Un tableau
 `hiddenColumns` de premier niveau énumère les colonnes du tableau des étiquettes masquées dans ce
 projet (par exemple `"raw"`, `"gain"`, `"quickA"`). Toutes ces clés sont facultatives : un fichier
@@ -1683,9 +1975,11 @@ section suivante).
 Le menu **Simulation** charge une simulation du [simulateur de boucle](SIMULATEUR_DE_BOUCLE.md) en une
 seule étape. Choisissez **Simulation > Charger une simulation...**. La boîte de dialogue liste les
 simulations prises en charge par le simulateur de boucle, avec une description d'une ligne pour celle
-qui est sélectionnée. Il n'y a pas de sélecteur de fichier. Pour l'instant, la liste ne contient qu'une
-entrée, « Boucle de niveau LIC-101, essai à l'échelon », qui utilise `loop101-step.mbloop` et
-`loop101.mbproj`.
+qui est sélectionnée. Il n'y a pas de sélecteur de fichier. La liste contient deux
+entrées : « Boucle de niveau LIC-101, essai à l'échelon », qui utilise `loop101-step.mbloop` et
+`loop101.mbproj`, et « Boucle de niveau LIC-101, sortie par pompe (intégrateur) », qui utilise
+`loop101-integrating.mbloop` et le même projet. La seconde a une pompe à débit constant à la place de la
+vanne manuelle : le niveau est donc un procédé intégrateur.
 
 Choisissez une simulation et cliquez sur **Charger**. Modbus Control fait alors ce qui suit.
 
