@@ -163,8 +163,22 @@ if (Test-Path $settingsDir) { Remove-Item -Recurse -Force $settingsDir }
 $zipPath = Join-Path $installerDir "ModbusControl-$Version-portable.zip"
 New-Item -ItemType Directory -Force -Path $installerDir | Out-Null
 if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
-Compress-Archive -Path $portableStage -DestinationPath $zipPath -CompressionLevel Optimal
-if (-not (Test-Path $zipPath)) { Fail "Compress-Archive did not create $zipPath" }
+# Entries are written one by one with forward slashes: Compress-Archive in Windows PowerShell 5.1
+# stores backslashes, which some unzip tools don't treat as folders.
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$stageParent = (Resolve-Path $portableRoot).Path.TrimEnd('\') + '\'
+$zip = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create)
+try {
+    Get-ChildItem -LiteralPath $portableStage -Recurse -File | ForEach-Object {
+        $entryName = $_.FullName.Substring($stageParent.Length).Replace('\', '/')
+        [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+            $zip, $_.FullName, $entryName, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+    }
+} finally {
+    $zip.Dispose()
+}
+if (-not (Test-Path $zipPath)) { Fail "The portable zip was not created: $zipPath" }
 
 $zipMB = [math]::Round((Get-Item $zipPath).Length / 1MB, 2)
 Write-Host "Portable zip created: $zipPath ($zipMB MB)" -ForegroundColor Green

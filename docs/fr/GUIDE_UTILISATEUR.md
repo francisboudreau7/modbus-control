@@ -60,7 +60,7 @@ anglais ; les libellés français sont ceux de l'interface en français.
 ## Version portable
 
 Une version portable, `ModbusControl-<version>-portable.zip`, est aussi offerte avec chaque version. Elle contient
-le même dossier de programmes que l'installateur, sans installation : extrayez-la où vous voulez, puis lancez
+le même dossier de programmes que le programme d'installation, sans installation : extrayez-la où vous voulez, puis lancez
 `bin\modbus_control.exe`. Débloquez d'abord le fichier zip avant de l'extraire : clic droit, **Propriétés**,
 cochez **Débloquer**, puis cliquez sur **OK**.
 
