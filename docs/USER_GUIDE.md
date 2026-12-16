@@ -1336,8 +1336,11 @@ The model is a ramp with a dead time: two straight lines. Before the step the PV
 the slope before. After the step it follows a line with the slope after, which starts L seconds after
 the step. L is the time from the step to the point where the two lines meet.
 
-- **Step time.** With a CO tag, the step is the largest jump of the controller output between the
-  cursors. Without a CO tag (**Typed ΔCO**), the step is at C1.
+- **Step time.** With a CO tag, the step is the first jump of the controller output between the
+  cursors that is at least half of the largest jump. Moves in the same direction that follow it (a
+  step that takes several samples, for example a rate-limited output) count as one step, and ΔCO is
+  the whole move. A jump that does not stand out from the noise of the output is not a step. Without
+  a CO tag (**Typed ΔCO**), the step is at C1.
 - **Pulse (bump) test.** The controller output steps and comes back to its first value (within 20 % of
   the first jump). The panel recognises it and measures the slope after on the part before the output
   comes back. The tooltips of the slope after and of Kv say that the test is a pulse. A pulse is the way
@@ -1386,7 +1389,7 @@ lam = λ, the rules for an integrating process are:
 | | PI | 0.9 / (Kv · L) | L / 0.3 | — |
 | | PID | 1.2 / (Kv · L) | 2 · L | 0.5 · L |
 | Cohen-Coon | P, PI, PID | not defined | not defined | not defined |
-| IMC / lambda (λ is the arrest time) | P | not defined | — | — |
+| IMC / lambda (λ is the arrest time) | P | 1 / (Kv · (λ + L)) | — | — |
 | | PI | (2 · λ + L) / (Kv · (λ + L)²) | 2 · λ + L | — |
 | | PID | not defined | not defined | not defined |
 | SIMC | P | 1 / (Kv · (λ + L)) | — | — |
@@ -1580,8 +1583,8 @@ The Loop Simulator has a relay test on its faceplate: see [The relay test](LOOP_
 #### 4. Results
 
 The PV peaks are found on the raw signal. A maximum counts once the signal has fallen below it by more
-than the larger of 5 % of the PV swing between the cursors and three times the noise. A minimum is the
-same the other way. The rows are:
+than the larger of 5 % of the PV swing between the cursors and three times the noise, but never more
+than 30 % of that swing. A minimum is the same the other way. The rows are:
 
 | Row | Meaning |
 |---|---|
@@ -1614,7 +1617,8 @@ a sustained-oscillation test if you need more accuracy.
 | "The amplitude is growing (or decaying) between the cursors: the relay oscillation has not settled yet, so Ku is uncertain. Move the cursors to the part where the amplitude stays constant." | Relay test: leave out the first cycles. |
 | "The controller output reached the limit of its range: the oscillation is clipped, so Ku and Pu are not reliable. Use a smaller relay amplitude or a lower gain." | Use a smaller d, or a lower gain. |
 | "The PV spends much more time on one side of its mean than on the other: the oscillation is not symmetric. This can come from an offset in the output or from a non-linear valve, and Ku is less reliable." | The PV is above its mean for less than 40 % or more than 60 % of the cycle. Use a bias that holds the PV near the setpoint. |
-| "Ku can't be computed: choose the controller output (CO) tag in step 1 or type the relay amplitude d." | Relay test without a d. |
+| "Ku can't be computed: the relay amplitude d is unknown. Choose the controller output (CO) tag in step 1 (it must move between the cursors), or type d." | Relay test without a d: no CO tag, or a CO tag that does not move between the cursors. |
+| "The hysteresis h is not smaller than the amplitude of the PV: it does not match this oscillation, so Ku is computed without it and comes out low. Check the value of h that your relay uses." | The typed **Hysteresis h** is at least the amplitude a. Ku is then 4 d / (π a). Type the h that the relay really uses. |
 
 The amplitude check applies when the last swing differs from the first by more than 15 %.
 
@@ -1634,6 +1638,9 @@ defined". The rules, in the ideal form, are:
 | | PID | Ku / 2.2 | 2.2 · Pu | Pu / 6.3 |
 | Some overshoot | PID only | 0.33 · Ku | Pu / 2 | Pu / 3 |
 | No overshoot | PID only | 0.2 · Ku | Pu / 2 | Pu / 3 |
+
+Ku is always positive here, so Kp is shown positive. For a direct-acting loop (the PV falls when the
+output rises), set the controller's action to direct and use these values as they are.
 
 Ziegler-Nichols is the classic rule, and a lively one: it aims at a quarter-amplitude decay, so
 expect a large overshoot. Tyreus-Luyben, Some overshoot and No overshoot are gentler. Test the settings

@@ -34,7 +34,8 @@ struct UltimateSettings {
     /// max - min between the cursors).
     double relayAmplitude = 0.0;
     /// Relay: the hysteresis h of the relay switch in PV units (0 = none). When 0 < h < a:
-    /// Ku = 4 d / (pi sqrt(a^2 - h^2)).
+    /// Ku = 4 d / (pi sqrt(a^2 - h^2)); when h >= a, Ku = 4 d / (pi a) and the HysteresisLarge
+    /// check is raised.
     double relayHysteresis = 0.0;
     UltimateRule rule = UltimateRule::ZieglerNichols;
     friend bool operator==(const UltimateSettings &, const UltimateSettings &) = default;
@@ -49,7 +50,12 @@ enum class UltimateCheck : quint8 {
     AmplitudeNotConstant, ///< |last / first peak-to-peak - 1| > 0.15 (see AmplitudeTrend)
     OutputSaturated,    ///< the CO touched its range limits (within 0.1 % of the span)
     Asymmetric,         ///< the PV spends < 40 % or > 60 % of the cycle above the mean
-    NoOutput,           ///< Relay with relayAmplitude 0 and no CO tag: Ku can't be computed
+    /// Relay with relayAmplitude 0 and no CO tag, or a CO tag that does not move between the
+    /// cursors (d = 0): Ku can't be computed
+    NoOutput,
+    /// Relay with a hysteresis h >= a: the typed h does not match the oscillation, the formula
+    /// without h is used (Ku = 4 d / (pi a)) and Ku is underestimated
+    HysteresisLarge,
 };
 
 struct UltimateResult {
@@ -60,10 +66,11 @@ struct UltimateResult {
     UltimateTest test = UltimateTest::SustainedOscillation;
     double t1 = std::numeric_limits<double>::quiet_NaN();
     double t2 = std::numeric_limits<double>::quiet_NaN();
-    /// Peaks of the raw PV found with a hysteresis h = max(5 % of (max - min) of the PV between the
-    /// cursors, 3 sigma of the noise) (noise as in analyzeClosedLoopSeries(): residual of a
-    /// least-squares line over the first 10 % of the window): a maximum counts once the signal has
-    /// fallen by h below it; minima likewise. Times in the recorder's time base, ascending.
+    /// Peaks of the raw PV found with a hysteresis h = min(max(5 % of (max - min) of the PV between
+    /// the cursors, 3 sigma of the noise), 30 % of (max - min)); the noise sigma is the median
+    /// |second difference| of the PV samples / 0.6745 / sqrt(6) (robust, independent of the
+    /// swing): a maximum counts once the signal has fallen by h below it; minima likewise. Times
+    /// in the recorder's time base, ascending.
     QList<double> maxTimes;
     QList<double> maxValues;
     QList<double> minTimes;

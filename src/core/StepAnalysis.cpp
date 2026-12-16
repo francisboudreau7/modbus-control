@@ -202,6 +202,7 @@ struct LineFit {
     double slope = 0.0;
     double meanT = 0.0;
     double meanV = 0.0;
+    double residualSd = 0.0; ///< standard deviation of the samples around the line
 };
 
 /// Needs at least 3 samples with distinct times.
@@ -228,7 +229,13 @@ std::optional<LineFit> fitLine(const Series &s)
     if (!(sxx > 0.0)) {
         return std::nullopt;
     }
-    return LineFit{sxy / sxx, mt, mv};
+    const double slope = sxy / sxx;
+    double ss = 0.0;
+    for (qsizetype i = 0; i < s.t.size(); ++i) {
+        const double e = s.v[i] - (mv + slope * (s.t[i] - mt));
+        ss += e * e;
+    }
+    return LineFit{slope, mt, mv, std::sqrt(ss / n)};
 }
 
 /// Line fitted to the raw samples of `tag` with time in [from, to].
@@ -854,8 +861,7 @@ QList<KeptCheck> checkKept(const QList<KeptResult> &kept)
             if (!(up.deltaCo > 0.0) || !(down.deltaCo < 0.0) || up.processType != down.processType) {
                 continue;
             }
-            const double reference = pvSpan > 0.0 ? pvSpan : std::abs(up.deltaPv);
-            if (std::abs(up.pvAtStart - down.pvAtStart) > 0.1 * reference) {
+            if (pvSpan > 0.0 && std::abs(up.pvAtStart - down.pvAtStart) > 0.1 * pvSpan) {
                 continue;
             }
             const double ga = std::abs(up.gain);
@@ -911,31 +917,59 @@ IntegratingResult analyzeIntegrating(const Recorder &recorder, TagId pvTag, doub
                           && recorder.tagIds().contains(settings.deltaCoTagId);
     if (coUsable) {
         const Series co = dropNaN(extractRows(recorder, settings.deltaCoTagId, t1, t2));
-        qsizetype jump = -1;
+        const qsizetype n = co.t.size();
         double best = 0.0;
-        for (qsizetype i = 1; i < co.t.size(); ++i) {
+        QList<double> absInc;
+        for (qsizetype i = 1; i < n; ++i) {
             const double d = std::abs(co.v[i] - co.v[i - 1]);
-            if (d > best) { // ties: the earliest, so a pulse is read from its first edge
-                best = d;
+            best = std::max(best, d);
+            absInc.append(d);
+        }
+        // The step is the first edge of at least half the largest jump, so a pulse whose return
+        // edge is larger (it comes back a little past its start) is still read from its first
+        // edge. Consecutive moves in the same direction (a rate-limited or mid-poll step) are
+        // merged into one edge.
+        qsizetype jump = -1;
+        for (qsizetype i = 1; i < n && best > 0.0; ++i) {
+            if (std::abs(co.v[i] - co.v[i - 1]) >= 0.5 * best) {
                 jump = i;
+                break;
             }
         }
         if (jump > 0) {
-            r.stepTime = co.t[jump];
-            const double before = referenceLevel(recorder, settings.deltaCoTagId, t1, settings.reference,
-                                           settings.referenceWindowS)
-                                .value_or(co.v[jump - 1]);
-            const double first = co.v[jump] - co.v[jump - 1];
-            r.deltaCo = co.v[jump] - before;
-            if (*r.deltaCo == 0.0) {
-                r.deltaCo.reset();
+            const double sign = co.v[jump] - co.v[jump - 1] > 0.0 ? 1.0 : -1.0;
+            qsizetype edgeEnd = jump;
+            while (edgeEnd + 1 < n && (co.v[edgeEnd + 1] - co.v[edgeEnd]) * sign >= 0.1 * best) {
+                ++edgeEnd;
             }
-            for (qsizetype j = jump + 1; j < co.t.size(); ++j) {
-                const double d = co.v[j] - co.v[j - 1];
-                if (d * first < 0.0 && std::abs(co.v[j] - before) <= 0.2 * std::abs(first)) {
-                    r.pulse = true;
-                    r.pulseEnd = co.t[j];
-                    break;
+            const double first = co.v[edgeEnd] - co.v[jump - 1];
+            // A real step stands out from the CO noise: robust noise of the increments.
+            std::sort(absInc.begin(), absInc.end());
+            const double noise = 1.4826 * absInc[absInc.size() / 2];
+            if (std::abs(first) > 5.0 * noise) {
+                r.stepTime = co.t[jump];
+                const double before = referenceLevel(recorder, settings.deltaCoTagId, t1,
+                                                     settings.reference, settings.referenceWindowS)
+                                          .value_or(co.v[jump - 1]);
+                r.deltaCo = co.v[edgeEnd] - before;
+                if (*r.deltaCo == 0.0) {
+                    r.deltaCo.reset();
+                }
+                qsizetype returnStart = -1;
+                for (qsizetype j = edgeEnd + 1; j < n; ++j) {
+                    const double d = co.v[j] - co.v[j - 1];
+                    if (d * first < 0.0) {
+                        if (returnStart < 0) {
+                            returnStart = j;
+                        }
+                        if (std::abs(co.v[j] - before) <= 0.2 * std::abs(first)) {
+                            r.pulse = true;
+                            r.pulseEnd = co.t[returnStart];
+                            break;
+                        }
+                    } else if (d != 0.0) {
+                        returnStart = -1;
+                    }
                 }
             }
         }
@@ -974,7 +1008,14 @@ IntegratingResult analyzeIntegrating(const Recorder &recorder, TagId pvTag, doub
     r.slopeAfter = after->slope;
     r.afterTime = after->meanT;
     r.afterValue = after->meanV;
-    if (std::abs(r.slopeAfter) < 1e-12 && std::abs(r.slopeBefore) < 1e-12) {
+    // No ramp: neither line moves the PV by more than its noise (3 sigma of the residuals), and
+    // the PV did not move after the step either (a self-regulating step stays valid, so its
+    // LooksSelfRegulating check can be shown).
+    const double noiseTol = std::max(3.0 * after->residualSd, 1e-12);
+    const double afterMove = std::abs(r.slopeAfter) * (end - r.stepTime);
+    const double beforeMove = std::abs(r.slopeBefore) * std::max(r.stepTime - t1, end - r.stepTime);
+    const double levelMove = std::abs(r.afterValue - r.levelAtStep);
+    if (afterMove <= noiseTol && beforeMove <= noiseTol && levelMove <= noiseTol) {
         r.error = QCoreApplication::translate("mb::StepAnalysis", "The PV does not ramp after the step");
         return r;
     }

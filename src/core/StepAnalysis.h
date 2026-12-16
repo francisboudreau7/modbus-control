@@ -76,8 +76,9 @@ enum class KeptCheck : quint8 {
     /// the operating point with the highest K (the safest)."
     GainVaries,
     /// At least one kept step up (deltaCo > 0) and one down (deltaCo < 0) of the same process type
-    /// whose operating points differ by at most 10 % of the PV span of all kept results (or of
-    /// |deltaPv| when that span is 0), and whose |gain| differ by more than 20 % of the larger:
+    /// whose operating points (pvAtStart) differ by at most 10 % of the span of pvAtStart over all
+    /// kept results (when that span is 0, all operating points are equal and every up/down pair of
+    /// the same type is compared), and whose |gain| differ by more than 20 % of the larger:
     /// "Steps up and down give different gains: valve hysteresis or stiction?"
     UpDownDiffer,
 };
@@ -368,7 +369,7 @@ struct IntegratingResult {
     /// Time of the CO step: the ΔCO tag's step (see below), else t1.
     double stepTime = kNaN;
     /// Pulse (bump) test: the CO tag steps and comes back between the cursors. pulseEnd = time of
-    /// the return (50 % crossing back); NaN for a plain step.
+    /// the start of the return (see analyzeIntegrating()); NaN for a plain step.
     bool pulse = false;
     double pulseEnd = kNaN;
     /// Least-squares slopes (PV units per s) of the raw PV samples:
@@ -385,8 +386,8 @@ struct IntegratingResult {
     /// afterValue) = its centroid.
     double afterTime = kNaN;
     double afterValue = kNaN;
-    /// ΔCO as in analyzeStep() (CO tag or manualDeltaCo); for a pulse, the CO change of the first
-    /// jump (CO between the jumps minus CO at t1).
+    /// ΔCO: CO at the end of the step edge minus the CO reference at t1 (see analyzeIntegrating()),
+    /// or manualDeltaCo; for a pulse, the change of the first edge.
     std::optional<double> deltaCo;
     /// Kv = (slopeAfter - slopeBefore) / deltaCo, PV units per s per CO unit (sign kept).
     std::optional<double> kv;
@@ -404,11 +405,19 @@ struct IntegratingResult {
 /// or without deadTime.
 double integratingModelValue(const IntegratingResult &result, double t);
 
-/// The CO step: when settings.deltaCoTagId is a recorded tag other than pvTag, the largest CO jump
-/// between consecutive samples in [t1, t2] gives stepTime (later sample of the jump); a pulse is
-/// recognised when a later jump of the opposite sign brings the CO back to within 20 % of |first
-/// jump| of the CO at t1 (pulseEnd = later sample of that jump). Without a CO tag: stepTime = t1,
+/// The CO step: when settings.deltaCoTagId is a recorded tag other than pvTag, take the CO samples
+/// in [t1, t2] and their consecutive jumps. The step starts at the first jump of at least half the
+/// largest |jump| (stepTime = later sample of that jump, so a pulse whose return edge is larger is
+/// still read from its first edge); following jumps of the same sign of at least 0.1 times the
+/// largest are merged into the edge (a rate-limited or mid-poll step). The edge must exceed 5 times
+/// the CO noise (1.4826 x median |jump|), otherwise there is no step (stepTime = t1, no deltaCo).
+/// deltaCo = CO at the end of the edge minus the CO reference at t1. A pulse is recognised when a
+/// later run of opposite-sign jumps brings the CO back to within 20 % of |edge| of the CO at t1
+/// (pulseEnd = later sample of the first jump of that run). Without a CO tag: stepTime = t1,
 /// deltaCo = manualDeltaCo (nonzero) or none, never a pulse.
+/// Error "The PV does not ramp after the step" when the after line, the before line (over the
+/// longer of the two windows) and the after-line centroid minus levelAtStep all move the PV by no
+/// more than 3 times the residual standard deviation of the after line.
 IntegratingResult analyzeIntegrating(const Recorder &recorder, TagId pvTag, double t1, double t2,
                                      const AnalysisSettings &settings);
 

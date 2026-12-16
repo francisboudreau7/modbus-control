@@ -349,8 +349,8 @@ void TstUltimatePage::noOutputCheck()
     o.relay = true;
     o.coTag = false;
     Fx fx(o);
-    QVERIFY2(anyContains(fx.checks(), QStringLiteral("choose the controller output (CO) tag in step 1 "
-                                                     "or type the relay amplitude d")),
+    QVERIFY2(anyContains(fx.checks(), QStringLiteral("the relay amplitude d is unknown. Choose the "
+                                                     "controller output (CO) tag in step 1")),
              qPrintable(fx.checks().join('|')));
     QCOMPARE(cell(fx.results(), rowOf(fx.results(), QStringLiteral("Ku")), 1), QStringLiteral("—"));
     QCOMPARE(fx.tuning()->rowCount(), 0); // no Ku: no tuning

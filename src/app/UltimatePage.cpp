@@ -604,8 +604,13 @@ QStringList UltimatePage::checkSentences() const
                       "from a non-linear valve, and Ku is less reliable.");
             break;
         case UltimateCheck::NoOutput:
-            out << tr("Ku can't be computed: choose the controller output (CO) tag in step 1 or type "
-                      "the relay amplitude d.");
+            out << tr("Ku can't be computed: the relay amplitude d is unknown. Choose the controller "
+                      "output (CO) tag in step 1 (it must move between the cursors), or type d.");
+            break;
+        case UltimateCheck::HysteresisLarge:
+            out << tr("The hysteresis h is not smaller than the amplitude of the PV: it does not "
+                      "match this oscillation, so Ku is computed without it and comes out low. "
+                      "Check the value of h that your relay uses.");
             break;
         }
     }

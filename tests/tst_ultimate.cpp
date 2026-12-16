@@ -190,6 +190,31 @@ private slots:
         QVERIFY(has(r, UltimateCheck::AmplitudeNotConstant));
     }
 
+    void decayingOverManyCycles()
+    {
+        // Twelve cycles decaying to under a tenth of the first swing: every cycle is still found
+        // (the noise estimate does not grow with the oscillation).
+        Recorder rec;
+        fill(rec, 0.05, 120.0, [](double t) {
+            return 5.0 + std::exp(-0.02 * t) * 2.0 * std::sin(2.0 * kPi * t / 10.0 + 0.5);
+        });
+        const auto r = analyzeUltimate(rec, kPv, 0, 0.0, 120.0, sustained(), 0.0, 100.0);
+        QVERIFY2(r.valid, qPrintable(r.error));
+        QCOMPARE(r.cycles, 11);
+        QVERIFY(r.pu && near(*r.pu, 10.0, 0.1));
+        QCOMPARE(r.trend, AmplitudeTrend::Decaying);
+        QVERIFY(r.amplitudeRatio && *r.amplitudeRatio < 0.2);
+        // Growing over many cycles likewise.
+        Recorder up;
+        fill(up, 0.05, 120.0, [](double t) {
+            return 5.0 + std::exp(0.02 * (t - 120.0)) * 2.0 * std::sin(2.0 * kPi * t / 10.0 + 0.5);
+        });
+        const auto g = analyzeUltimate(up, kPv, 0, 0.0, 120.0, sustained(), 0.0, 100.0);
+        QVERIFY2(g.valid, qPrintable(g.error));
+        QCOMPARE(g.cycles, 11);
+        QCOMPARE(g.trend, AmplitudeTrend::Growing);
+    }
+
     void amplitudeWithinTolerance()
     {
         // 10 % growth over the window stays "sustained".
@@ -280,9 +305,17 @@ private slots:
         // Hysteresis not smaller than a: plain formula.
         const auto big = analyzeUltimate(rec, kPv, 0, 0.0, 100.0, relay(3.0, 2.5), 0.0, 100.0);
         QVERIFY(big.ku && near(*big.ku, 4.0 * 3.0 / (kPi * 2.0), 0.02));
+        QVERIFY(has(big, UltimateCheck::HysteresisLarge));
+        QVERIFY(!has(r, UltimateCheck::HysteresisLarge));
         // Negative hysteresis is ignored.
         const auto neg = analyzeUltimate(rec, kPv, 0, 0.0, 100.0, relay(3.0, -1.0), 0.0, 100.0);
         QVERIFY(neg.ku && near(*neg.ku, 4.0 * 3.0 / (kPi * 2.0), 0.02));
+        QVERIFY(!has(neg, UltimateCheck::HysteresisLarge));
+        // Sustained oscillation: the hysteresis is not used.
+        UltimateSettings so = sustained();
+        so.relayHysteresis = 2.5;
+        QVERIFY(!has(analyzeUltimate(rec, kPv, 0, 0.0, 100.0, so, 0.0, 100.0),
+                     UltimateCheck::HysteresisLarge));
     }
 
     void relayMeasuredAmplitude()

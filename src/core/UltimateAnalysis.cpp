@@ -106,39 +106,21 @@ QList<Extremum> findExtrema(const QList<double> &t, const QList<double> &f, doub
     return out;
 }
 
-/// Standard deviation of the residual of a least-squares line over the first 10 % of the window
-/// (at least 5 samples), as analyzeClosedLoopSeries() does over its tail.
-double noiseSigma(const QList<double> &t, const QList<double> &f)
+/// Robust noise sigma from the second differences of the samples over the whole window:
+/// median |f[i+1] - 2 f[i] + f[i-1]| / 0.6745 / sqrt(6). The second difference removes the slope of
+/// the oscillation, so the estimate does not grow with the swing (at least 5 samples, else 0).
+double noiseSigma(const QList<double> &f)
 {
-    const double to = t.first() + 0.1 * (t.last() - t.first());
-    qsizetype n = 0;
-    while (n < t.size() && t[n] <= to) {
-        ++n;
-    }
-    if (n < 5) {
+    if (f.size() < 5) {
         return 0.0;
     }
-    double st = 0.0;
-    double sv = 0.0;
-    for (qsizetype i = 0; i < n; ++i) {
-        st += t[i];
-        sv += f[i];
+    QList<double> d2;
+    d2.reserve(f.size() - 2);
+    for (qsizetype i = 1; i + 1 < f.size(); ++i) {
+        d2.append(std::abs(f[i + 1] - 2.0 * f[i] + f[i - 1]));
     }
-    const double mt = st / double(n);
-    const double mv = sv / double(n);
-    double stt = 0.0;
-    double stv = 0.0;
-    for (qsizetype i = 0; i < n; ++i) {
-        stt += (t[i] - mt) * (t[i] - mt);
-        stv += (t[i] - mt) * (f[i] - mv);
-    }
-    const double slope = stt > 0.0 ? stv / stt : 0.0;
-    double ss = 0.0;
-    for (qsizetype i = 0; i < n; ++i) {
-        const double res = (f[i] - mv) - slope * (t[i] - mt);
-        ss += res * res;
-    }
-    return std::sqrt(ss / double(n - 2));
+    std::nth_element(d2.begin(), d2.begin() + d2.size() / 2, d2.end());
+    return d2[d2.size() / 2] / 0.6745 / std::sqrt(6.0);
 }
 
 } // namespace
@@ -232,12 +214,11 @@ UltimateResult analyzeUltimate(const Recorder &recorder, TagId pvTag, TagId coTa
         r.outMax = coHi;
     }
 
-    // Peaks with hysteresis h = max(5 % of the PV range, 3 sigma of the noise). The noise is
-    // estimated on the first 10 % of the window, which over many cycles also contains the
-    // oscillation itself, so h is capped at 30 % of the range to keep real swings detectable.
+    // Peaks with hysteresis h = max(5 % of the PV range, 3 sigma of the noise), capped at 30 % of
+    // the range so that a very noisy record still shows its real swings.
     const auto [mnIt, mxIt] = std::minmax_element(pv.begin(), pv.end());
     const double range = *mxIt - *mnIt;
-    const double h = std::min(std::max(0.05 * range, 3.0 * noiseSigma(ts, pv)), 0.3 * range);
+    const double h = std::min(std::max(0.05 * range, 3.0 * noiseSigma(pv)), 0.3 * range);
     const QList<Extremum> ext = findExtrema(ts, pv, h);
     for (const Extremum &e : ext) {
         if (e.isMax) {
@@ -293,6 +274,7 @@ UltimateResult analyzeUltimate(const Recorder &recorder, TagId pvTag, TagId coTa
 
     // Ku.
     bool noOutput = false;
+    bool hysteresisLarge = false;
     if (settings.test == UltimateTest::SustainedOscillation) {
         if (std::isfinite(settings.kuTyped) && settings.kuTyped > 0.0) {
             r.ku = settings.kuTyped;
@@ -308,6 +290,7 @@ UltimateResult analyzeUltimate(const Recorder &recorder, TagId pvTag, TagId coTa
             r.relayAmplitude = d;
             if (a > 0.0) {
                 const double hy = settings.relayHysteresis;
+                hysteresisLarge = hy > 0.0 && hy >= a;
                 const double eff = (hy > 0.0 && hy < a) ? std::sqrt(a * a - hy * hy) : a;
                 r.ku = 4.0 * d / (kPi * eff);
             }
@@ -358,6 +341,9 @@ UltimateResult analyzeUltimate(const Recorder &recorder, TagId pvTag, TagId coTa
     }
     if (noOutput) {
         r.checks.append(UltimateCheck::NoOutput);
+    }
+    if (hysteresisLarge) {
+        r.checks.append(UltimateCheck::HysteresisLarge);
     }
 
     r.valid = true;

@@ -121,6 +121,10 @@ private slots:
     void cursorsInAnyOrder();
     void slopeBeforeTheStep();
     void pulseTest();
+    void pulseWithLargerReturn();
+    void coStepOverSeveralSamples();
+    void coNoiseIsNotAStep();
+    void noisyFlatPvDoesNotRamp();
     void negativeResponses();
     void parallelLines();
     void withNoise();
@@ -278,6 +282,89 @@ void TstIntegrating::pulseTest()
         return (t >= 20.0 && t < 50.0) ? 30.0 : (t < 20.0 ? 20.0 : 23.0);
     });
     QVERIFY(!analyzeIntegrating(notQuite, kPv, 10.0, 90.0, withCo()).pulse);
+}
+
+void TstIntegrating::pulseWithLargerReturn()
+{
+    // The CO comes back a little past its start (18.5): the return edge (-11.5) is larger than the
+    // first (+10), but the step is still the first edge and the pulse is recognised.
+    const Recorder rec = build(100.0, pulsePv, [](double t) {
+        return (t >= 20.0 && t < 50.0) ? 30.0 : (t < 20.0 ? 20.0 : 18.5);
+    });
+    const IntegratingResult r = analyzeIntegrating(rec, kPv, 10.0, 90.0, withCo());
+    QVERIFY2(r.valid, qPrintable(r.error));
+    QVERIFY(r.pulse);
+    QVERIFY(std::abs(r.stepTime - 20.0) < 1e-9);
+    QVERIFY(std::abs(r.pulseEnd - 50.0) < 1e-9);
+    QVERIFY(std::abs(*r.deltaCo - 10.0) < 1e-9);
+    QVERIFY(std::abs(*r.kv - 0.05) < 1e-9);
+    QVERIFY(std::abs(*r.deadTime - 2.0) < 1e-6);
+}
+
+void TstIntegrating::coStepOverSeveralSamples()
+{
+    // A rate-limited CO: 20 -> 30 in five moves of 2 (20.0 .. 20.4 s). ΔCO is the whole move.
+    const auto ramp = [](double t) {
+        if (t < 19.95)
+            return 20.0;
+        const int k = int(std::lround((t - 20.0) * 10.0)) + 1;
+        return 20.0 + 2.0 * std::min(k, 5);
+    };
+    const Recorder rec = build(100.0, [](double t) { return tank(t, 2.0, 0.5); }, ramp);
+    const IntegratingResult r = analyzeIntegrating(rec, kPv, 10.0, 80.0, withCo());
+    QVERIFY2(r.valid, qPrintable(r.error));
+    QVERIFY(std::abs(r.stepTime - 20.0) < 1e-9);
+    QVERIFY2(std::abs(*r.deltaCo - 10.0) < 1e-9, qPrintable(QString::number(*r.deltaCo)));
+    QVERIFY(std::abs(*r.kv - 0.05) < 1e-9);
+    // A step caught mid-transition by the poll: 20, 25, 30.
+    const Recorder mid = build(100.0, [](double t) { return tank(t, 2.0, 0.5); }, [](double t) {
+        return t < 19.95 ? 20.0 : (t < 20.05 ? 25.0 : 30.0);
+    });
+    const IntegratingResult m = analyzeIntegrating(mid, kPv, 10.0, 80.0, withCo());
+    QVERIFY2(m.valid, qPrintable(m.error));
+    QVERIFY(std::abs(*m.deltaCo - 10.0) < 1e-9);
+    QVERIFY(std::abs(*m.kv - 0.05) < 1e-9);
+}
+
+void TstIntegrating::coNoiseIsNotAStep()
+{
+    // C1 after the real step: the CO readback only has noise, so there is no step and no ΔCO.
+    std::mt19937 gen(3);
+    std::normal_distribution<double> noise(0.0, 0.05);
+    Recorder rec;
+    for (int i = 0; i <= 1000; ++i) {
+        const double t = i / 10.0;
+        rec.append(batch(t, {good(kPv, tank(t, 2.0, 0.5)), good(kCo, 30.0 + noise(gen))}));
+    }
+    const IntegratingResult r = analyzeIntegrating(rec, kPv, 30.0, 80.0, withCo());
+    QVERIFY(!r.deltaCo.has_value());
+    QVERIFY(!r.kv.has_value());
+    QVERIFY(std::abs(r.stepTime - 30.0) < 1e-9);
+    // A real step with the same noise is still found.
+    Recorder stepped;
+    std::mt19937 gen2(3);
+    for (int i = 0; i <= 1000; ++i) {
+        const double t = i / 10.0;
+        stepped.append(batch(t, {good(kPv, tank(t, 2.0, 0.5)), good(kCo, coStep(t) + noise(gen2))}));
+    }
+    const IntegratingResult s = analyzeIntegrating(stepped, kPv, 10.0, 80.0, withCo());
+    QVERIFY2(s.valid, qPrintable(s.error));
+    QVERIFY(std::abs(s.stepTime - 20.0) < 1e-9);
+    QVERIFY(std::abs(*s.deltaCo - 10.0) < 0.3);
+}
+
+void TstIntegrating::noisyFlatPvDoesNotRamp()
+{
+    std::mt19937 gen(11);
+    std::normal_distribution<double> noise(0.0, 0.05);
+    Recorder rec;
+    for (int i = 0; i <= 1000; ++i) {
+        const double t = i / 10.0;
+        rec.append(batch(t, {good(kPv, 40.0 + noise(gen)), good(kCo, coStep(t))}));
+    }
+    const IntegratingResult r = analyzeIntegrating(rec, kPv, 10.0, 80.0, withCo());
+    QVERIFY(!r.valid);
+    QCOMPARE(r.error, QStringLiteral("The PV does not ramp after the step"));
 }
 
 void TstIntegrating::negativeResponses()
@@ -591,7 +678,7 @@ void TstIntegrating::keptUpDownDiffer()
     const QList<KeptCheck> apart = checkKept({kept(20, 5, 1.0), kept(40, -5, 0.7), far});
     QVERIFY(!apart.contains(KeptCheck::UpDownDiffer));
     QVERIFY(apart.contains(KeptCheck::GainVaries));
-    // Two steps at the same operating point: the span is 0, |deltaPv| is the reference.
+    // Two steps at the same operating point: the span is 0, every up/down pair is compared.
     QCOMPARE(checkKept({kept(20, 5, 1.0), kept(20, -5, 0.7)}),
              (QList<KeptCheck>{KeptCheck::GainVaries, KeptCheck::UpDownDiffer}));
     // Two steps up are not an up/down pair.
