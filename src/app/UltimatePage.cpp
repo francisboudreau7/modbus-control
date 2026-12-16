@@ -923,7 +923,10 @@ QList<LabReportSection> UltimatePage::reportSections() const
                         u.relayAmplitude > 0.0
                             ? withUnit(g4(u.relayAmplitude), m_ctx->coUnit())
                             : tr("From the CO") + (m_result.relayAmplitude
-                                                       ? QStringLiteral(" (") + g4(*m_result.relayAmplitude) + u')'
+                                                       ? QStringLiteral(" (")
+                                                             + withUnit(g4(*m_result.relayAmplitude),
+                                                                        m_ctx->coUnit())
+                                                             + u')'
                                                        : QString()));
         kv << qMakePair(tr("Hysteresis h"), withUnit(g4(u.relayHysteresis), m_ctx->pvUnit()));
     } else {

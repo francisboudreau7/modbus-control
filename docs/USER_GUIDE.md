@@ -992,8 +992,9 @@ area and place the cursors first. A dialog asks what to put in it:
 - The page size, **Letter** or **A4**.
 
 Press OK (**Export PDF...**), then give a file name. The default is the project name followed by
-"lab report.pdf", in the folder of your last export. The choices are remembered for the next report,
-except the comments.
+"lab report.pdf", in the folder of your last lab report (Documents the first time). The choices are
+remembered for the next report, except the comments. If the graph cannot be drawn, the report says so
+in place of the graph.
 
 The report has, in this order:
 
@@ -1422,8 +1423,10 @@ with hysteresis gives a different gain going up than going down. The **Kept resu
   is reached: remove one first."
 - Each kept result is a row of the table, labelled **Step 1**, **Step 2**, and so on. Double-click the
   **Label** to rename it. The columns are **Label**, **Type** (Self-regulating or Integrating),
-  **PV at start** (the operating point, the PV level at C1), **ΔCO**, **K or Kv**, **L (s)**, **T (s)**
+  **PV at start** (the operating point: the PV level at C1 for a self-regulating result, and the level at
+  the time of the step, from the line before the step, for an integrating result), **ΔCO**, **K or Kv**, **L (s)**, **T (s)**
   and **Fit**.
+- The units shown in the table are those of the current PV and CO.
 - **Remove** deletes the selected rows. The kept results are saved in the project, so you can close the
   program and compare later. **Copy results** includes the table.
 
@@ -1741,11 +1744,12 @@ of the model. Numbers in the tooltips have 4 significant digits.
   with a blank line between them.
   - **Open loop**: the results table, the **Compare** table (while it is shown), the tuning table, the
     **Kept results** table (when it has rows) and the setpoint table. The tuning rows start with the controller type (P, PI or PID), and their
-    columns follow the **Controller** group.
+    columns follow the **Controller** group. Without a valid result, the button is still enabled when
+    the **Kept results** table has rows, and it then copies that table and the setpoint table.
   - **Closed loop**: the performance table, with its header row (**Quantity**, **Measured** and, when
     shown, **Predicted**), then the setpoint table. The button is enabled when there is a closed-loop
     result.
-  - **Ultimate test**: the results table and the tuning table. The button is enabled when there is
+  - **Ultimate test**: the results table and the tuning table only (no setpoint table). The button is enabled when there is
     an ultimate-test result.
 - **Ctrl+C** on a table copies the selected cells. With nothing selected, it copies the whole table,
   with its header row.
@@ -1766,6 +1770,9 @@ Documents.
   results. Use Copy results for the closed-loop numbers." Use **Copy results** for the closed-loop
   table. The button is disabled in the **Ultimate test** area too, with a similar tooltip.
   **Export > Analysis results (CSV)...** does not depend on the area.
+- The file holds the self-regulating numbers, so both the button and **Export > Analysis results
+  (CSV)...** are disabled while the **Process type** is **Integrating**. The tooltip says "The CSV
+  export covers the self-regulating open-loop results. Use Copy results for the integrating numbers."
 
 **Export > Graph image...** exports the Trend with the setpoint markers and the overlays of the area
 that is shown. With **Include Analysis results** ticked, the box (see [Graph image](#graph-image))

@@ -1196,6 +1196,13 @@ void OpenLoopPage::rebuildOverlays()
 
 QString OpenLoopPage::copyText() const
 {
+    // Without a current valid result only the kept table has anything to copy.
+    const bool haveResult = integratingShown()
+                                ? integratingResult() != nullptr
+                                : !m_ctx->results.isEmpty() && m_ctx->results.first().valid;
+    if (!haveResult) {
+        return m_keptTable->rowCount() > 0 ? tableToTsv(m_keptTable->model(), {}) : QString();
+    }
     // The tuning table's controller names are row headers, which tableToTsv() does not include.
     QString tuning = tableToTsv(m_tuningTable->model(), {});
     QStringList lines = tuning.split(QStringLiteral("\r\n"));
@@ -1963,25 +1970,25 @@ QStringList OpenLoopPage::keptCheckTexts() const
 {
     QStringList out;
     const QList<KeptResult> &kept = m_ctx->settings.keptResults;
-    bool allIntegrating = !kept.isEmpty();
+    // K and Kv cannot be compared: the gain check runs on each process type's results separately
+    // and the text names the gain that varies (both texts when both do).
+    QList<KeptResult> selfRegulating;
+    QList<KeptResult> integrating;
     for (const KeptResult &k : kept)
-        allIntegrating = allIntegrating && k.processType == ProcessType::Integrating;
-    for (KeptCheck c : checkKept(kept)) {
-        switch (c) {
-        case KeptCheck::GainVaries:
-            out << (allIntegrating
-                        ? tr("Kv varies by more than 20 % with the operating point: the process is "
-                             "not linear. Tune at the operating point with the highest Kv (the "
-                             "safest).")
-                        : tr("K varies by more than 20 % with the operating point: the process is "
-                             "not linear. Tune at the operating point with the highest K (the "
-                             "safest)."));
-            break;
-        case KeptCheck::UpDownDiffer:
-            out << tr("Steps up and down give different gains: valve hysteresis or stiction?");
-            break;
-        }
-    }
+        (k.processType == ProcessType::Integrating ? integrating : selfRegulating).append(k);
+    const auto gainVaries = [](const QList<KeptResult> &group) {
+        return checkKept(group).contains(KeptCheck::GainVaries);
+    };
+    if (gainVaries(selfRegulating))
+        out << tr("K varies by more than 20 % with the operating point: the process is "
+                  "not linear. Tune at the operating point with the highest K (the "
+                  "safest).");
+    if (gainVaries(integrating))
+        out << tr("Kv varies by more than 20 % with the operating point: the process is "
+                  "not linear. Tune at the operating point with the highest Kv (the "
+                  "safest).");
+    if (checkKept(kept).contains(KeptCheck::UpDownDiffer))
+        out << tr("Steps up and down give different gains: valve hysteresis or stiction?");
     return out;
 }
 

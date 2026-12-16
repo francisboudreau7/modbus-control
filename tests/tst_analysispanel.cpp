@@ -298,6 +298,7 @@ private slots:
     void ultimateModeSwitch();
     void ultimateModeHintAndButtons();
     void integratingContext();
+    void integratingModeButtonsAndHint();
     void reportApiOpenLoop();
 };
 
@@ -2662,6 +2663,51 @@ void TstAnalysisPanel::integratingContext()
     QVERIFY(!fx.panel.m_ctx->integrating.has_value());
 }
 
+void TstAnalysisPanel::integratingModeButtonsAndHint()
+{
+    Fx fx;
+    auto *hint = child<QLabel>(fx.panel, "hintLabel");
+    auto *exportButton = child<QPushButton>(fx.panel, "exportButton");
+    auto *copy = child<QPushButton>(fx.panel, "copyResultsButton");
+    QVERIFY(exportButton->isEnabled());
+    QVERIFY(copy->isEnabled());
+    fx.apply([](AnalysisSettings &a) { a.processType = ProcessType::Integrating; });
+    const auto &ir = fx.panel.m_ctx->integrating;
+    QVERIFY(ir.has_value());
+    // The CSV holds the self-regulating numbers: disabled while Integrating, with a tooltip.
+    QVERIFY(!exportButton->isEnabled());
+    QVERIFY(exportButton->toolTip().contains(QStringLiteral("integrating numbers")));
+    // Copy and the hint follow the integrating result.
+    QCOMPARE(copy->isEnabled(), ir->valid);
+    if (!ir->valid) {
+        QVERIFY(!ir->error.isEmpty());
+        QCOMPARE(hint->text(), ir->error);
+        QVERIFY(fx.panel.readoutText().isEmpty());
+        // The kept table can still be copied.
+        fx.apply([](AnalysisSettings &a) {
+            KeptResult k;
+            k.label = QStringLiteral("Step 1");
+            k.processType = ProcessType::SelfRegulating;
+            k.pvAtStart = 20.0;
+            k.deltaCo = 10.0;
+            k.gain = 1.0;
+            k.deadTimeS = 2.0;
+            k.timeConstantS = 5.0;
+            a.keptResults = {k};
+        });
+        QVERIFY(copy->isEnabled());
+        QGuiApplication::clipboard()->setText(QString());
+        copy->click();
+        QVERIFY(QGuiApplication::clipboard()->text().contains(QStringLiteral("Step 1")));
+        QVERIFY(!QGuiApplication::clipboard()->text().contains(QStringLiteral("Controller")));
+    } else {
+        QVERIFY(!fx.panel.readoutText().startsWith(u'\n'));
+    }
+    fx.apply([](AnalysisSettings &a) { a.processType = ProcessType::SelfRegulating; });
+    QVERIFY(exportButton->isEnabled());
+    QVERIFY(exportButton->toolTip().isEmpty());
+}
+
 void TstAnalysisPanel::reportApiOpenLoop()
 {
     Fx fx;
@@ -2672,7 +2718,7 @@ void TstAnalysisPanel::reportApiOpenLoop()
     fx.apply([](AnalysisSettings &a) { a.mode = AnalysisMode::ClosedLoop; });
     QCOMPARE(fx.panel.areaName(), QStringLiteral("Closed loop"));
     QCOMPARE(fx.panel.availableReportKinds(),
-             (QList<Kind>{Kind::Settings, Kind::Results, Kind::Checks, Kind::Performance}));
+             (QList<Kind>{Kind::Settings, Kind::Checks, Kind::Performance}));
     fx.apply([](AnalysisSettings &a) { a.mode = AnalysisMode::Ultimate; });
     QCOMPARE(fx.panel.areaName(), QStringLiteral("Ultimate test"));
     QCOMPARE(fx.panel.availableReportKinds(),

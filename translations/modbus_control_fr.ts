@@ -518,6 +518,10 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
         <translation>L&apos;exportation CSV couvre les résultats en boucle ouverte. Utilisez Copier les résultats pour les valeurs de l&apos;essai ultime.</translation>
     </message>
     <message>
+        <source>The CSV export covers the self-regulating open-loop results. Use Copy results for the integrating numbers.</source>
+        <translation>L&apos;export CSV couvre les résultats en boucle ouverte du procédé autorégulant. Utilisez Copier les résultats pour les valeurs du procédé intégrateur.</translation>
+    </message>
+    <message>
         <source>Choose the process value (PV) in step 1.</source>
         <translation>Choisissez la variable mesurée (PV) à l&apos;étape 1.</translation>
     </message>
@@ -1713,6 +1717,10 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
     <message>
         <source>unit %1</source>
         <translation>unité %1</translation>
+    </message>
+    <message>
+        <source>The graph could not be rendered.</source>
+        <translation>Le graphique n&apos;a pas pu être dessiné.</translation>
     </message>
     <message>
         <source>Write log</source>
@@ -2953,6 +2961,157 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
     <message>
         <source>The graph could not be exported.</source>
         <translation>Le graphique n&apos;a pas pu être exporté.</translation>
+    </message>
+</context>
+<context>
+    <name>mb::LabReport</name>
+    <message>
+        <source>Lab report</source>
+        <translation>Rapport de laboratoire</translation>
+    </message>
+    <message>
+        <source>Students</source>
+        <translation>Étudiants</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>Groupe</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Date</translation>
+    </message>
+    <message>
+        <source>Project</source>
+        <translation>Projet</translation>
+    </message>
+    <message>
+        <source>Server</source>
+        <translation>Serveur</translation>
+    </message>
+    <message>
+        <source>App version</source>
+        <translation>Version de l&apos;application</translation>
+    </message>
+    <message>
+        <source>Analysis area</source>
+        <translation>Zone d&apos;analyse</translation>
+    </message>
+    <message>
+        <source>Comments</source>
+        <translation>Commentaires</translation>
+    </message>
+    <message>
+        <source>Graph</source>
+        <translation>Graphique</translation>
+    </message>
+    <message>
+        <source>Graph (Trend with the analysis overlays)</source>
+        <translation>Graphique (Tendance avec les superpositions de l&apos;analyse)</translation>
+    </message>
+    <message>
+        <source>Settings (signals, cursors, method)</source>
+        <translation>Paramètres (signaux, curseurs, méthode)</translation>
+    </message>
+    <message>
+        <source>Results</source>
+        <translation>Résultats</translation>
+    </message>
+    <message>
+        <source>Checks</source>
+        <translation>Vérifications</translation>
+    </message>
+    <message>
+        <source>Tuning</source>
+        <translation>Réglage</translation>
+    </message>
+    <message>
+        <source>Performance (measured and predicted)</source>
+        <translation>Performance (mesurée et prédite)</translation>
+    </message>
+    <message>
+        <source>Kept results</source>
+        <translation>Résultats conservés</translation>
+    </message>
+    <message>
+        <source>Write log (between the cursors)</source>
+        <translation>Journal des écritures (entre les curseurs)</translation>
+    </message>
+    <message>
+        <source>settings</source>
+        <translation>paramètres</translation>
+    </message>
+    <message>
+        <source>results</source>
+        <translation>résultats</translation>
+    </message>
+    <message>
+        <source>checks</source>
+        <translation>vérifications</translation>
+    </message>
+    <message>
+        <source>tuning</source>
+        <translation>réglage</translation>
+    </message>
+    <message>
+        <source>performance</source>
+        <translation>performance</translation>
+    </message>
+    <message>
+        <source>kept results</source>
+        <translation>résultats conservés</translation>
+    </message>
+    <message>
+        <source>write log</source>
+        <translation>journal des écritures</translation>
+    </message>
+    <message>
+        <source>Could not write %1</source>
+        <translation>Impossible d&apos;écrire %1</translation>
+    </message>
+    <message>
+        <source>Letter</source>
+        <translation>Letter</translation>
+    </message>
+    <message>
+        <source>A4</source>
+        <translation>A4</translation>
+    </message>
+    <message>
+        <source>Students:</source>
+        <translation>Étudiants :</translation>
+    </message>
+    <message>
+        <source>Group:</source>
+        <translation>Groupe :</translation>
+    </message>
+    <message>
+        <source>Title:</source>
+        <translation>Titre :</translation>
+    </message>
+    <message>
+        <source>Comments:</source>
+        <translation>Commentaires :</translation>
+    </message>
+    <message>
+        <source>There is no graph to include.</source>
+        <translation>Il n&apos;y a pas de graphique à inclure.</translation>
+    </message>
+    <message>
+        <source>This analysis area has no %1 section.</source>
+        <translation>Cette zone d&apos;analyse n&apos;a pas de section %1.</translation>
+    </message>
+    <message>
+        <source>Include:</source>
+        <translation>Inclure :</translation>
+    </message>
+    <message>
+        <source>Page size:</source>
+        <translation>Format de page :</translation>
+    </message>
+    <message>
+        <source>Export PDF...</source>
+        <translation>Exporter en PDF...</translation>
     </message>
 </context>
 <context>

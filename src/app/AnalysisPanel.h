@@ -50,8 +50,13 @@ struct Context;
 ///
 /// Children (object names, for tests), top to bottom, in a QScrollArea:
 /// - Buttons "Copy results" ("copyResultsButton") and "Export results (CSV)..." ("exportButton",
-///   emits exportResultsRequested()). Open loop mode: both enabled while the PV (open-loop) result
-///   is valid. Closed loop mode (v1.4.0): "Copy results" is enabled while the closed-loop page's
+///   emits exportResultsRequested()). Open loop mode: "Copy results" is enabled while the PV
+///   (open-loop) result is valid (Integrating process type: the integrating result) or the kept
+///   table has rows (then only that table and setpointTable are copied); the CSV button needs a
+///   valid self-regulating result and is disabled with the tooltip "The CSV export covers the
+///   self-regulating open-loop results. Use Copy results for the integrating numbers." while the
+///   process type is Integrating. In Ultimate mode "Copy results" copies the results and tuning
+///   tables only (no setpointTable). Closed loop mode (v1.4.0): "Copy results" is enabled while the closed-loop page's
 ///   copyText() is not empty and copies that text (not the open-loop tables) followed by
 ///   setpointTable; "Export results (CSV)..." is disabled with the tooltip "The CSV export covers
 ///   the open-loop results. Use Copy results for the closed-loop numbers." (no tooltip in Open
