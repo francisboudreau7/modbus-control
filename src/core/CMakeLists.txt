@@ -22,6 +22,7 @@ add_library(mbcore STATIC
   ClosedLoopAnalysis.h ClosedLoopAnalysis.cpp
   ClosedLoopSim.h ClosedLoopSim.cpp
   UltimateAnalysis.h UltimateAnalysis.cpp
+  PortableSettings.h PortableSettings.cpp
 )
 target_include_directories(mbcore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(mbcore PRIVATE MBCORE_VERSION="${PROJECT_VERSION}")
