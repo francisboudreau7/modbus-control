@@ -16,6 +16,10 @@ French), or in this repository: start with the [Quick Start](docs/QUICK_START.md
 En français : [Guide de démarrage rapide](docs/fr/GUIDE_DEMARRAGE_RAPIDE.md) ·
 [Guide de l'utilisateur](docs/fr/GUIDE_UTILISATEUR.md).
 
+A portable zip, `ModbusControl-<version>-portable.zip`, is also attached to the release. Extract it anywhere and
+run `bin\modbus_control.exe`; the settings are kept in `bin\settings` next to the programs. Unblock the zip before
+extracting it (right-click > Properties > Unblock), so that Windows SmartScreen does not warn on every program.
+
 ## Features
 
 - Holding registers (FC03 read, FC06/FC16 write) and input registers (FC04 read)

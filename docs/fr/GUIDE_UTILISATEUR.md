@@ -57,6 +57,22 @@ que soit la langue (une virgule décimale reste acceptée à la saisie). Seule e
 d'une écriture qui échoue, dans le journal des écritures, suit la langue de l'interface. Ce guide cite surtout les libellés
 anglais ; les libellés français sont ceux de l'interface en français.
 
+## Version portable
+
+Une version portable, `ModbusControl-<version>-portable.zip`, est aussi offerte avec chaque version. Elle contient
+le même dossier de programmes que le programme d'installation, sans installation : extrayez-la où vous voulez, puis lancez
+`bin\modbus_control.exe`. Débloquez d'abord le fichier zip avant de l'extraire : clic droit, **Propriétés**,
+cochez **Débloquer**, puis cliquez sur **OK**.
+
+Les réglages sont enregistrés dans le dossier `settings` situé dans `bin` (`bin\settings`), à côté des programmes,
+au lieu du registre Windows. Cela se produit parce que le fichier `bin\portable.txt` est présent. Le Simulateur de
+boucle fait de même. Le dossier doit être accessible en écriture : s'il est en lecture seule, les programmes
+utilisent le registre. Pour revenir au registre, supprimez `bin\portable.txt` ; les réglages enregistrés dans
+`bin\settings` sont alors ignorés.
+
+La version portable n'associe pas les fichiers `.mbproj`, n'ajoute pas d'entrées au menu Démarrer et n'a pas de
+désinstallateur : supprimez le dossier pour l'enlever.
+
 ## Connexion
 
 Remplissez les champs, puis cliquez sur **Connect** (ou appuyez sur Entrée dans le champ Host). Cliquez sur **Disconnect**

@@ -347,6 +347,14 @@ Get the latest installer from the
 Run the installer and follow the steps. It installs over an earlier version and keeps your
 settings, so updating is the same as installing.
 
+## Portable version
+
+A portable zip, `ModbusControl-<version>-portable.zip`, is also attached to each release. It needs no
+installation: extract it anywhere and run `bin\\modbus_control.exe`. Settings are kept in `bin\\settings`, next to
+the programs. To use the Windows registry instead, delete `bin\\portable.txt`. The portable version has no
+`.mbproj` file association, no Start menu entries and no uninstaller; delete the folder to remove it.
+Unblock the zip before you extract it: right-click it, choose **Properties**, tick **Unblock**, then click **OK**.
+
 ## "Unknown publisher" warning
 
 The installer is not code-signed, so Windows SmartScreen may show **Windows protected your PC**
@@ -386,6 +394,15 @@ Téléchargez le dernier programme d'installation depuis la
 
 Lancez le programme d'installation et suivez les étapes. Il s'installe par-dessus une version
 précédente et conserve vos réglages : mettre à jour revient donc à installer.
+
+## Version portable
+
+Une version portable, `ModbusControl-<version>-portable.zip`, est aussi jointe à chaque version. Elle ne
+s'installe pas : extrayez-la où vous voulez et lancez `bin\\modbus_control.exe`. Les réglages sont conservés dans
+`bin\\settings`, à côté des programmes. Pour utiliser plutôt le registre Windows, supprimez `bin\\portable.txt`.
+La version portable n'associe pas les fichiers `.mbproj`, n'ajoute pas d'entrées dans le menu Démarrer et n'a pas
+de désinstallateur : supprimez le dossier pour l'enlever. Débloquez le fichier zip avant de l'extraire : clic droit,
+**Propriétés**, cochez **Débloquer**, puis cliquez sur **OK**.
 
 ## Avertissement « éditeur inconnu »
 

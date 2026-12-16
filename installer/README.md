@@ -24,6 +24,9 @@ Parameters:
 
 - `-Preset` (default `msvc-release`): CMake preset to build. `msvc-debug` also works.
 - `-Version` (default: read from `project(ModbusControl VERSION x.y.z)` in `CMakeLists.txt`).
+- `-SkipBuild`: skips the CMake configure, build and install and the `ISCC.exe` step. The script then only
+  builds the portable zip from the existing `out\install` folder. It stops with a message if
+  `bin\modbus_control.exe` is missing there.
 
 The script runs these steps and stops with a message and a non-zero exit code if one fails:
 
@@ -31,6 +34,7 @@ The script runs these steps and stops with a message and a non-zero exit code if
 2. Runs `cmake --preset`, `cmake --build` and `cmake --install` in a `cmd` session with the MSVC
    environment. The build tree is `out\build` and the installed folder is `out\install`.
 3. Compiles `installer\modbus_control.iss` with `ISCC.exe`.
+4. Builds the portable zip (see [Portable zip](#portable-zip)).
 
 The first configure downloads and builds Qwt, so it takes several minutes.
 
@@ -38,9 +42,10 @@ The first configure downloads and builds Qwt, so it takes several minutes.
 
 ```
 out\installer\ModbusControl-<version>-setup.exe
+out\installer\ModbusControl-<version>-portable.zip
 ```
 
-`out\` is git-ignored. Remove it to start from a clean build.
+`out\portable` is the staging folder of the portable zip. `out\` is git-ignored. Remove it to start from a clean build.
 
 ## What is installed
 
@@ -96,3 +101,32 @@ Silent uninstall:
 ```
 
 The uninstaller can also be started from **Settings > Apps** or from **Programs and Features**.
+
+## Portable zip
+
+The script also writes `out\installer\ModbusControl-<version>-portable.zip`: a folder that runs without
+installing, with a single top folder `ModbusControl-<version>\`.
+
+```
+ModbusControl-<version>\
+  bin\                         the same programs and DLLs as the installer, plus bin\portable.txt
+  examples\, docs\, docs\fr\   the same example and documentation files as the installer
+  README.md
+```
+
+It is built in `out\portable\ModbusControl-<version>\`: a copy of `out\install`, the extra files, and
+`installer\portable.txt` copied to `bin\portable.txt`. A `bin\settings` folder is removed from the copy if it
+exists. The archive is made with `Compress-Archive`.
+
+- The marker file `bin\portable.txt` makes Modbus Control and the Modbus Loop Simulator save their settings in
+  `bin\settings`, next to the programs, instead of the registry. The folder must be writable: on a read-only
+  folder the programs use the registry. Delete `bin\portable.txt` to use the registry again; the settings saved
+  in `bin\settings` are then ignored.
+- Compared with the installer, the portable zip has no `.mbproj` file association, no Start menu entries and no
+  uninstaller. Delete the folder to remove it.
+
+Rebuild only the zip from an existing `out\install`:
+
+```bat
+powershell -NoProfile -ExecutionPolicy Bypass -File installer\build_installer.ps1 -SkipBuild
+```

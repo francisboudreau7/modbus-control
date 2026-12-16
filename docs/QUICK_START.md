@@ -15,6 +15,7 @@ Version française : [Guide de démarrage rapide](fr/GUIDE_DEMARRAGE_RAPIDE.md).
 **Before you start**
 
 - The CM50 needs its Ethernet option, and this PC must be on the same network.
+- Install Modbus Control with the installer, or run the portable zip (see the [User Guide](USER_GUIDE.md#portable-version)).
 - Note the controller's IP address and its Modbus **Device Address** (1..247).
 - The CM50 accepts at most 3 Modbus connections at the same time. Close other Modbus programs if
   the connection fails.
