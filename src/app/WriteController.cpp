@@ -97,7 +97,7 @@ QString quotedNames(const QStringList &names)
     return quoted.join(QStringLiteral(", "));
 }
 
-/// Write log texts (T233): oldValue / newValue use the confirmation's format (valueText + " unit",
+/// Write log texts: oldValue / newValue use the confirmation's format (valueText + " unit",
 /// "unknown" when there is no Good reading; kept in English, WriteLogPanel translates it for display); raw is each register as "0x%04X", space-separated.
 QString rawHex(const QList<quint16> &regs)
 {

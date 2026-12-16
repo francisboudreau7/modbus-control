@@ -70,7 +70,7 @@ public:
 
 private:
     friend class ::TstLoopWindow;
-    // Implementation-defined; T214 may change the private section freely.
+    // Implementation-defined; the private section may change freely.
     void build();
     QGraphicsView *m_view = nullptr;
     QGraphicsScene *m_scene = nullptr;
@@ -88,7 +88,7 @@ private:
 /// and the mA of PV and OUT; buttons "▲" / "▼" ("outUpButton", "outDownButton") change OUT by
 /// 1 % (5 % with Shift), "outEdit" (QLineEdit, Enter applies a typed value 0..100), "spEdit"
 /// likewise for SP. Out-of-range typed values are clamped.
-/// v1.3.1 (T224): a mode button ("modeButton", text "MAN" in Manual / "AUTO" in Auto, amber / green)
+/// v1.3.1: a mode button ("modeButton", text "MAN" in Manual / "AUTO" in Auto, amber / green)
 /// switches LoopController::setAuto; in Auto the OUT buttons and "outEdit" are disabled (SP stays
 /// editable). A "Tuning" section: "kpEdit", "tiEdit" (s), "tdEdit" (s) (QLineEdit, Enter applies,
 /// clamped to PidSettings ranges) and "actionCombo" ("Reverse", "Direct") -> setPid.
@@ -107,7 +107,7 @@ public:
 
 private:
     friend class ::TstLoopWindow;
-    // Implementation-defined; T214 may change the private section freely.
+    // Implementation-defined; the private section may change freely.
     bool eventFilter(QObject *watched, QEvent *event) override;
     void changeOut(double delta);
     void applyEdit(bool isOut);
@@ -145,7 +145,7 @@ private:
 /// "Modbus server on 127.0.0.1:1601, 1 client" (or the start error). File menu: "Open
 /// scenario...", "Save scenario...", "Reset", "Quit"; Help: "About". The window refreshes at the
 /// controller's stateChanged(). File dialogs go through seams (tests).
-/// Modbus panel (T227, "modbusPanel", a light framed group "Modbus TCP - connect Modbus Control
+/// Modbus panel ("modbusPanel", a light framed group "Modbus TCP - connect Modbus Control
 /// here" across the width under the schematic and faceplate; hidden by default, shown with the
 /// "Show Modbus registers" check box "modbusCheck" in the bottom bar): "modbusConnLabel"
 /// ("Server 127.0.0.1 : 1601   Unit 1 (any unit answered)  -  N client(s) connected", or
@@ -171,7 +171,7 @@ public:
 
 private:
     friend class ::TstLoopWindow;
-    // Implementation-defined; T214 may change the private section freely.
+    // Implementation-defined; the private section may change freely.
     void refresh();
     void syncControls();
     void openScenario();

@@ -1938,7 +1938,7 @@ private slots:
         }
     }
 
-    // Header menu (T132): one checkable action per column, Name locked, titles = header text.
+    // Header menu: one checkable action per column, Name locked, titles = header text.
     void headerMenuListsColumns()
     {
         TagTableModel m;
@@ -2066,11 +2066,11 @@ private slots:
         delete menu;
     }
 
-    // Key-dependent: needs TagTableModel::columnFromKey (T131).
+    // Key-dependent: needs TagTableModel::columnFromKey.
     void headerMenuCompactHidesPreset()
     {
         if (TagTableModel::columnFromKey(QStringLiteral("raw")) < 0)
-            QSKIP("column keys not implemented yet (T131)");
+            QSKIP("column keys not implemented yet");
         TagTableModel m;
         TagTableWidget w(&m);
         QSignalSpy spy(&w, &TagTableWidget::hiddenColumnsChanged);
@@ -2099,11 +2099,11 @@ private slots:
             QVERIFY2(!w.view()->isColumnHidden(c), qPrintable(QStringLiteral("column %1 hidden").arg(c)));
     }
 
-    // Key-dependent: needs TagTableModel::columnFromKey (T131).
+    // Key-dependent: needs TagTableModel::columnFromKey.
     void setHiddenColumnsByKey()
     {
         if (TagTableModel::columnFromKey(QStringLiteral("raw")) < 0)
-            QSKIP("column keys not implemented yet (T131)");
+            QSKIP("column keys not implemented yet");
         TagTableModel m;
         TagTableWidget w(&m);
         QSignalSpy spy(&w, &TagTableWidget::hiddenColumnsChanged);

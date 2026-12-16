@@ -139,7 +139,7 @@ class TagTableModel;
 /// detectNow on a 16-bit tag: when its latest sample is Exception → this flow; otherwise the split
 /// check as described above.
 ///
-/// Off-by-one numbering check (v1.3.3, T244; PLAN.md "v1.3.3 classroom corrections" item 1).
+/// Off-by-one numbering check (v1.3.3).
 /// Once per tag per connection, for a tag whose sample has Quality::Exception and whose read
 /// alone (readRequested(id, area, address, count), the tag's own count) answers Modbus exception
 /// 2 — for 16-bit tags only after the refused-16-bit flow above found that neither pair reads —

@@ -773,7 +773,7 @@ private slots:
         QVERIFY(!trend->axisRange(QwtAxis::YRight));
         QVERIFY(!modified());
 
-        // Save and load through the real file (needs the ProjectIO part, T222).
+        // Save and load through the real file (through ProjectIO).
         trend->setAxisRange(QwtAxis::YRight, std::make_pair(10.0, 20.0));
         QVERIFY(ctl->saveTo(P(QStringLiteral("axes.mbproj"))));
         trend->setAxisRange(QwtAxis::YLeft, std::nullopt);
@@ -1906,7 +1906,7 @@ private slots:
         QCOMPARE(b.setpointTagIds, a.setpointTagIds);
         QCOMPARE(b.deltaCoTagId, a.deltaCoTagId);
         QVERIFY(b == a);
-        // pvTagId / setpointTagIds travel through ProjectIO once T193 is merged.
+        // pvTagId / setpointTagIds travel through ProjectIO.
         QVERIFY(!modified());
         noUnexpected();
     }

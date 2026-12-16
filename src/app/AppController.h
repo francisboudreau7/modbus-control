@@ -38,19 +38,19 @@ class WriteController;
 /// - cursorsChanged -> CursorPanel::setCursors.
 /// - File actions: New/Open/Save/Save As with "unsaved changes" prompts; last directory
 ///   and the last connection settings (used for New) are kept in QSettings.
-/// - Start (v1.3.3, T245): an empty Untitled project (no tags, unmodified, default analysis
+/// - Start (v1.3.3): an empty Untitled project (no tags, unmodified, default analysis
 ///   settings (v1.3.5: method Smith, percents 0 / 28.3 / 63.2), compact columns) with the last connection settings; the demo tags are no longer
 ///   loaded. File > Open example... (after the unsaved-changes prompt) opens m_prompts.openFileName
 ///   ("Open example", examplesDir(), "Modbus Control projects (*.mbproj)") and loads the chosen
 ///   file like Open (the project path is that file). examplesDir(): the first existing of
 ///   <appDir>/../examples (installed) and <appDir>/../../../examples (build tree
 ///   build/<preset>/bin); else the last project directory.
-/// - Cursors (v1.3.3, T242): PlotCursors::cursorsChanged -> CursorPanel::setCursors(all cursors)
+/// - Cursors (v1.3.3): PlotCursors::cursorsChanged -> CursorPanel::setCursors(all cursors)
 ///   and the Analysis panel (C1/C2 only, as before); CursorPanel::removeCursorRequested ->
 ///   PlotCursors::removeCursor. Sessions save and restore C3..C6 (SessionCursors::trendExtra).
 ///   The image export passes CursorPanel::readoutText() and AnalysisPanel::readoutText()
 ///   separately (ExportImageDialog's two-readout constructor).
-/// - Numbering (v1.3.3, T244): EncodingMonitor::addressBaseChangeRequested(base) ->
+/// - Numbering (v1.3.3): EncodingMonitor::addressBaseChangeRequested(base) ->
 ///   setAddressBase(base) and the project is marked modified.
 /// - v1.4.1: Export > Lab report (PDF)...: LabReportDialog (initial = readLabReportOptions(),
 ///   available = AnalysisPanel::availableReportKinds() + WriteLog, hasGraph true), then a save
@@ -60,7 +60,7 @@ class WriteController;
 ///   section (write log entries whose time lies between C1 and C2, or all of them without both
 ///   cursors: time, tag, value, result). Remembers the options (writeLabReportOptions). Errors in
 ///   a message box; success in the status bar "Lab report saved: <path>".
-/// - v1.2.6 (T195): the Analysis tab is replaced by the Analysis dock (AnalysisPanel): it gets the
+/// - v1.2.6: the Analysis tab is replaced by the Analysis dock (AnalysisPanel): it gets the
 ///   Recorder, the main TrendPlot (setPlot), the tags, the 10 Hz refresh and the data reset; its
 ///   settings are saved/loaded with the project (and mark it modified); "Copy cursors from Trend"
 ///   is gone (one set of cursors); the results export (button and Export menu action, enabled
@@ -91,14 +91,14 @@ class WriteController;
 /// - Help > Quick Start / User Guide: opens docs::siteUrl(page, language of the interface:
 ///   French when mb::currentLanguage() is "fr", English otherwise) through m_prompts.openUrl; when that returns false, opens the installed copy
 ///   (QUrl::fromLocalFile(docs::localPath(QCoreApplication::applicationDirPath(), ...))) if the
-///   file exists; otherwise warns "Open documentation": "Could not open <url>." (T202)
-/// - Trend Y-axis ranges (v1.3.1, T221): Project::yLeft/yRight are applied with
+///   file exists; otherwise warns "Open documentation": "Could not open <url>."
+/// - Trend Y-axis ranges (v1.3.1): Project::yLeft/yRight are applied with
 ///   TrendPlot::setAxisRange on load (Auto for a new project) and saved from axisRange(); the
 ///   plot's axisRangesChanged() marks the project modified.
 /// - Tag-table columns: the project's hiddenColumns are applied on load (compact view for a new
 ///   project); changing them from the header menu marks the project modified.
 /// - Export actions open ExportImageDialog / ExportCsvDialog.
-/// - Classroom safety (v1.3.3, PLAN.md "v1.3.3 Classroom safety", T234):
+/// - Classroom safety (v1.3.3):
 ///   - TagTableModel::setConnected(state != Disconnected) on every connection state change;
 ///     the Options action "Use 1-based register numbers" is disabled while connected or locked.
 ///   - Teacher lock: Project::locked is applied on load (TagTableModel::setLocked, the lockTags
@@ -243,7 +243,7 @@ private:
     /// Export > Lab report (PDF)... (see the class comment). Server = the connection bar's
     /// current "host:port, unit N"; the graph is 1200 x 675 px.
     void exportLabReport();
-    /// Help > Quick Start / User Guide (see the class comment). Stub until T202.
+    /// Help > Quick Start / User Guide (see the class comment).
     void openDocumentation(bool userGuide);
 
     enum class ContinueChoice { Continue, StartNew, Cancel };

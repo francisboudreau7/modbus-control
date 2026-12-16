@@ -9,8 +9,7 @@
 
 namespace mb {
 
-/// One write sent to the device, as recorded by the write log (v1.3.3, PLAN.md "v1.3.3 Classroom
-/// safety"). A multi-tag (selection) write gives one entry per tag, all with the same function
+/// One write sent to the device, as recorded by the write log (v1.3.3). A multi-tag (selection) write gives one entry per tag, all with the same function
 /// code and result. Every text is ready to show; nothing is reformatted by the log.
 struct WriteLogEntry {
     QDateTime time;          ///< when the request was sent (local time)

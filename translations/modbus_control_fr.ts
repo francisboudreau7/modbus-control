@@ -1414,8 +1414,12 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
         <translation>La PV passe beaucoup plus de temps d&apos;un côté de sa moyenne que de l&apos;autre : l&apos;oscillation n&apos;est pas symétrique. Cela peut provenir d&apos;un décalage de la sortie ou d&apos;une vanne non linéaire, et Ku est moins fiable.</translation>
     </message>
     <message>
-        <source>Ku can&apos;t be computed: choose the controller output (CO) tag in step 1 or type the relay amplitude d.</source>
-        <translation>Ku ne peut pas être calculé : choisissez l&apos;étiquette de sortie du régulateur (CO) à l&apos;étape 1 ou saisissez l&apos;amplitude d du relais.</translation>
+        <source>Ku can&apos;t be computed: the relay amplitude d is unknown. Choose the controller output (CO) tag in step 1 (it must move between the cursors), or type d.</source>
+        <translation>Impossible de calculer Ku : l&apos;amplitude d du relais est inconnue. Choisissez l&apos;étiquette de la sortie du régulateur (CO) à l&apos;étape 1 (elle doit bouger entre les curseurs), ou saisissez d.</translation>
+    </message>
+    <message>
+        <source>The hysteresis h is not smaller than the amplitude of the PV: it does not match this oscillation, so Ku is computed without it and comes out low. Check the value of h that your relay uses.</source>
+        <translation>L&apos;hystérésis h n&apos;est pas plus petite que l&apos;amplitude de la PV : elle ne correspond pas à cette oscillation, donc Ku est calculé sans elle et sort trop bas. Vérifiez la valeur de h qu&apos;utilise votre relais.</translation>
     </message>
     <message>
         <source>%1 gives no %2 setting.</source>

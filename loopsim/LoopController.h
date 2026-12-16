@@ -76,7 +76,7 @@ signals:
     void speedFactorChanged(double k);
 
 private:
-    // Implementation-defined; T212 may change the private section freely.
+    // Implementation-defined; the private section may change freely.
     void tick();
     void applyClientWrites(); ///< Modbus writes -> model
     void publish();           ///< model -> Modbus registers

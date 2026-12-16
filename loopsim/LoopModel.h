@@ -183,7 +183,7 @@ public:
     static double balancingOutPct(const LoopParams &params);
 
 private:
-    // Implementation-defined; T211 may change the private section freely.
+    // Implementation-defined; the private section may change freely.
     LoopParams m_params;
     LoopState m_state;
     std::deque<double> m_pipe;

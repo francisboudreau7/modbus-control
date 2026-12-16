@@ -40,7 +40,7 @@ public:
     quint16 boundPort() const;
 
 private:
-    // Implementation-defined; T12 may change the private section freely.
+    // Implementation-defined; the private section may change freely.
     ServerConfig m_config;
     _modbus *m_ctx = nullptr;
     _modbus_mapping_t *m_mapping = nullptr;

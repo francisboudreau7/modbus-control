@@ -76,7 +76,7 @@ protected:
     bool eventFilter(QObject *obj, QEvent *event) override;
 
 private:
-    // Implementation-defined; T242 may change the private section freely.
+    // Implementation-defined; the private section may change freely.
     void setMarker(int n, double t);
     int markerAt(double px) const;
     int lowestMissing() const; ///< lowest number without a cursor, 0 when all exist

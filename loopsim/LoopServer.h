@@ -96,7 +96,7 @@ public:
     void setOutWritable(bool writable);
 
 private:
-    // Implementation-defined; T212 may change the private section freely.
+    // Implementation-defined; the private section may change freely.
     void run();
     mutable std::mutex m_mutex;
     RegulatorRegisters m_regs;

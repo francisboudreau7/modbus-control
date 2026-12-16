@@ -61,7 +61,7 @@ namespace mb {
 /// register may be half of a 32-bit value. Right-click > Detect encoding... to check it; writes
 /// ask first."
 ///
-/// v1.3.3 classroom safety (PLAN.md "v1.3.3 Classroom safety"):
+/// v1.3.3 classroom safety:
 /// - Register settings = Area, Address, Type, ByteOrder and Writable. While setConnected(true)
 ///   their cells are not editable (flags() without ItemIsEditable / ItemIsUserCheckable for
 ///   Writable) and setData on them returns false; their ToolTipRole reads "Disconnect to change
@@ -92,7 +92,7 @@ namespace mb {
 /// - Was-input tracking: when setData changes a tag's Area from Input to Holding, the tag is
 ///   remembered (until setTags or its removal) and WritableAsk::wasInput is true for it.
 ///
-/// v1.3.4 coils and discrete inputs (PLAN.md "v1.3.4 Schools, phase 1"):
+/// v1.3.4 coils and discrete inputs:
 /// - Area accepts "Coil" and "Discrete" too (toString(Area), case-insensitive on input; the full
 ///   areaLabel() text is accepted as well). The Area cell's ToolTipRole is areaLabel() (the lock
 ///   tooltips win). Changing Area between a register area and a bit area changes Type with it:

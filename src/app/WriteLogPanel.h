@@ -14,7 +14,7 @@ class TstWriteLogPanel;
 
 namespace mb {
 
-/// Content of the "Write log" dock (v1.3.3, PLAN.md "v1.3.3 Classroom safety"): the writes sent
+/// Content of the "Write log" dock (v1.3.3): the writes sent
 /// in this session.
 /// - "writeLogTable" (QTableWidget, read-only, row selection, no sorting): one row per entry,
 ///   newest at the bottom; columns "Time" (hh:mm:ss.zzz), "Tag", "Register", "FC" ("FC06" /
@@ -48,7 +48,7 @@ private:
     friend class ::TstWriteLogPanel;
     bool eventFilter(QObject *watched, QEvent *event) override;
     void updateFolderLabel();
-    // Implementation-defined; T233 may change the private section freely.
+    // Implementation-defined; the private section may change freely.
     QTableWidget *m_table = nullptr;
     QLabel *m_folderLabel = nullptr;
     QPushButton *m_openFolder = nullptr;

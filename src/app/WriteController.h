@@ -184,7 +184,7 @@ private:
     /// the tags changed meanwhile).
     QHash<quint64, int> m_pendingRegisters;
     QString m_server;
-    /// Log entries waiting for the reply of each pending request (T233).
+    /// Log entries waiting for the reply of each pending request.
     QHash<quint64, QList<WriteLogEntry>> m_pendingLog;
 };
 
