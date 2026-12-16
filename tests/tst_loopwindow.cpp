@@ -682,6 +682,30 @@ private slots:
         QCOMPARE(w.faceplate()->findChild<QPushButton *>("modeButton")->text(), QString("RELAY"));
     }
 
+    void relayScenarioSavesBiasNotSwitchedOut()
+    {
+        LoopController c;
+        LoopWindow w(&c);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("rb.mbloop");
+        w.m_saveFileName = [&](const QString &) { return path; };
+        w.m_openFileName = [&](const QString &) { return path; };
+        c.setOut(40.0);
+        c.setRelayOn(true);
+        for (int i = 0; i < 200 && c.model().state().outPct == 40.0; ++i)
+            c.tickFor(0.05);
+        QVERIFY(c.model().state().outPct != 40.0); // switched to bias +- d
+        w.findChild<QAction *>("saveAction")->trigger();
+        c.setRelayOn(false);
+        c.setOut(10.0);
+        w.findChild<QAction *>("openAction")->trigger();
+        QVERIFY(c.model().isRelay());
+        QCOMPARE(c.model().state().relayBiasPct, 40.0);
+        c.setRelayOn(false);
+        QCOMPARE(c.model().state().outPct, 40.0);
+    }
+
     void coilWriteSwitchesModeAndFaceplate()
     {
         LoopController c;

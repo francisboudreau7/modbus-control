@@ -173,7 +173,7 @@ full (the overflow takes the excess). There is no steady level except when the f
 must be controlled. With the pump at 100 % speed and a pump flow of 150 L/min, OUT = 50 % holds the
 level. In the window, the **HV-102** slider is replaced by **Outlet pump flow (L/min)** (0 to 300), and
 the schematic shows P-102 instead of HV-102. **Reset** then sets OUT to the value that balances the
-pump, so the level holds at 50 %. [examples/loop101-integrating.mbloop](../examples/loop101-integrating.mbloop)
+pump, and SP to the starting level (50 %), so the level holds at 50 %. [examples/loop101-integrating.mbloop](../examples/loop101-integrating.mbloop)
 starts this way; in Modbus Control choose **Level loop LIC-101, pumped outlet (integrating)**.
 
 ## Modbus registers
@@ -230,7 +230,10 @@ In Manual, a written OUT takes effect at once on FCV-101 (the stem then moves at
 coil: coil 1 or coil 2, a count of 1), FC05 writes it (`0xFF00` / `0x0000`) and FC15 with one coil at
 coil 2 is accepted too. Like the A/M coil it is accepted in every mode. Switching it on takes the present
 OUT as the bias; switching it off returns to Manual with OUT equal to the bias. While the relay is on, a
-write of OUT is refused as in Auto. Writing coil 1 to Auto while the relay is on ends the relay first.
+write of OUT is refused as in Auto. Writing coil 1 to Auto while the relay is on ends the relay first. While the relay is on, coil 1 reads
+`1` (Manual); writing `1` to it ends the relay and goes to Manual, with OUT held at the relay bias, like
+leaving the relay from the faceplate. If coil 1 and coil 2 are written in the same tick, coil 1 is applied
+first and coil 2 second.
 The registers 5-8 (d and h) can be written at any time, also while the relay runs.
 
 `examples/loop101.mbproj` has this coil as the tag **LIC-101 A/M** (writable, not plotted). Connect, double-click its **Value** cell and choose `ON` (Manual) or `OFF` (Auto).
@@ -315,7 +318,8 @@ present OUT becomes the **bias**. Then, every 0.1 s of simulation time:
 This is for the default Reverse action; with Direct action the two cases are swapped. **d** (amplitude,
 0 to 50 %, default 10) and **h** (hysteresis, 0 to 10 %, default 0.5) are the two fields under the
 button, or holding registers 5-8. PV oscillates around SP, and the amplitude and period of that limit
-cycle give the ultimate gain Ku = 4d / (π a) and period Tu. In Relay the OUT buttons and the OUT box
+cycle give the ultimate gain Ku = 4d / (π √(a² − h²)), where a is the amplitude of the PV oscillation
+(Ku = 4d / (π a) when h is negligible), and the ultimate period Pu. In Relay the OUT buttons and the OUT box
 are disabled, and Modbus writes to OUT are refused. Click the mode button (or switch the test off) to
 return to Manual with OUT equal to the bias; switching to Auto ends the relay too.
 
@@ -552,7 +556,7 @@ before the step and C2 about 15 s after OUT came back, with **Place cursors**. R
 | Slope after | 0.71 %/s | A step of +10 % of OUT is +30 L/min. The tank area is 0.0707 m², so the level rises at 0.0005 m³/s ÷ 0.0707 m² = 0.0071 m/s. |
 | ΔCO | 10 % | The first jump of the pulse. |
 | Kv | 0.071 %/s/% | 0.71 %/s ÷ 10 %. |
-| L | 4.2 s | The pipe dead time of 2 s, plus half of the 0.5 s stroke of FCV-101 (0.25 s), plus the 2 s damping of LT-101. |
+| L | 4.2 s | The pipe dead time of 2 s, plus half of the 0.5 s that FCV-101 needs for the 10 % move (0.25 s; the full stroke is 5 s), plus the 2 s damping of LT-101. |
 | Fit error | Good (below 1 %) | The ramp model is a straight line. |
 
 The checks list should be empty. The panel recognises the pulse by itself. If you only step OUT and

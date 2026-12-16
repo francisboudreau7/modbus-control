@@ -117,7 +117,8 @@ class LoopModel
 public:
     explicit LoopModel(quint32 seed = 1);
 
-    /// Resets to the initial state for `params` with OUT = SP = `outPct`: stem = OUT, level at
+    /// Resets to the initial state for `params` with OUT = SP = `outPct` (Pump outlet: SP = the
+    /// starting level, 50 %, while OUT = `outPct`): stem = OUT, level at
     /// the steady state for that OUT (clamped to kOverflowLevelM), the dead-time buffer filled
     /// with the steady qFcv, LT lag at the level, noise cleared to 0, time 0. Manual (Auto and
     /// Relay end). Pump outlet: there is no steady level, so the level starts at 50 % and the
