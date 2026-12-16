@@ -1418,8 +1418,12 @@ Le modèle est une rampe avec temps mort : deux droites. Avant l'échelon, la PV
 *Slope before*. Après l'échelon, elle suit une droite de pente *Slope after*, qui commence L secondes
 après l'échelon. L est le temps entre l'échelon et le point où les deux droites se croisent.
 
-- **Temps de l'échelon.** Avec une étiquette de CO, l'échelon est le plus grand saut de la sortie du
-  régulateur entre les curseurs. Sans étiquette de CO (**Typed ΔCO**), l'échelon est à C1.
+- **Temps de l'échelon.** Avec une étiquette de CO, l'échelon est le premier saut de la sortie du
+  régulateur entre les curseurs qui atteint au moins la moitié du plus grand saut. Les mouvements dans
+  le même sens qui le suivent (un échelon qui prend plusieurs échantillons, par exemple une sortie à
+  vitesse limitée) comptent comme un seul échelon, et ΔCO est le mouvement entier. Un saut qui ne se
+  distingue pas du bruit de la sortie n'est pas un échelon. Sans étiquette de CO (**Typed ΔCO**),
+  l'échelon est à C1.
 - **Essai par impulsion (pulse, bump).** La sortie du régulateur fait un échelon puis revient à sa
   première valeur (à 20 % près du premier saut). Le panneau le reconnaît et mesure la pente après sur la
   partie qui précède le retour de la sortie. Les infobulles de *Slope after* et de Kv indiquent que
@@ -1468,7 +1472,7 @@ temps). Avec λ, les règles pour un procédé intégrateur sont :
 | | PI | 0.9 / (Kv · L) | L / 0.3 | — |
 | | PID | 1.2 / (Kv · L) | 2 · L | 0.5 · L |
 | Cohen-Coon | P, PI, PID | not defined | not defined | not defined |
-| IMC / lambda (λ est le temps d'arrêt) | P | not defined | — | — |
+| IMC / lambda (λ est le temps d'arrêt) | P | 1 / (Kv · (λ + L)) | — | — |
 | | PI | (2 · λ + L) / (Kv · (λ + L)²) | 2 · λ + L | — |
 | | PID | not defined | not defined | not defined |
 | SIMC | P | 1 / (Kv · (λ + L)) | — | — |
@@ -1674,7 +1678,7 @@ Le simulateur de boucle a un test à relais sur sa face avant : voir
 
 Les crêtes de la PV sont trouvées sur le signal brut. Un maximum compte quand le signal est descendu
 sous lui de plus que la plus grande valeur entre 5 % de l'excursion de la PV entre les curseurs et trois
-fois le bruit. Un minimum, c'est la même chose dans l'autre sens. Les lignes sont :
+fois le bruit, sans jamais dépasser 30 % de cette excursion. Un minimum, c'est la même chose dans l'autre sens. Les lignes sont :
 
 | Ligne | Signification |
 |---|---|
@@ -1708,7 +1712,8 @@ entretenue si vous avez besoin de plus de précision.
 | « The amplitude is growing (or decaying) between the cursors: the relay oscillation has not settled yet, so Ku is uncertain. Move the cursors to the part where the amplitude stays constant. » | Test à relais : laissez de côté les premiers cycles. |
 | « The controller output reached the limit of its range: the oscillation is clipped, so Ku and Pu are not reliable. Use a smaller relay amplitude or a lower gain. » | Utilisez un d plus petit, ou un gain plus bas. |
 | « The PV spends much more time on one side of its mean than on the other: the oscillation is not symmetric. This can come from an offset in the output or from a non-linear valve, and Ku is less reliable. » | La PV est au-dessus de sa moyenne pendant moins de 40 % ou plus de 60 % du cycle. Utilisez un biais qui maintient la PV près de la consigne. |
-| « Ku can't be computed: choose the controller output (CO) tag in step 1 or type the relay amplitude d. » | Test à relais sans d. |
+| « Ku can't be computed: the relay amplitude d is unknown. Choose the controller output (CO) tag in step 1 (it must move between the cursors), or type d. » | Test à relais sans d : pas d'étiquette de CO, ou une étiquette de CO qui ne bouge pas entre les curseurs. |
+| « The hysteresis h is not smaller than the amplitude of the PV: it does not match this oscillation, so Ku is computed without it and comes out low. Check the value of h that your relay uses. » | L'hystérésis **Hysteresis h** saisie est au moins égale à l'amplitude a. Ku vaut alors 4 d / (π a). Saisissez le h que le relais utilise vraiment. |
 
 La vérification de l'amplitude s'applique quand la dernière excursion diffère de la première de plus de
 15 %.
@@ -1729,6 +1734,10 @@ définit pas affiche « not defined ». Les règles, dans la forme idéale, sont
 | | PID | Ku / 2.2 | 2.2 · Pu | Pu / 6.3 |
 | Some overshoot | PID seulement | 0.33 · Ku | Pu / 2 | Pu / 3 |
 | No overshoot | PID seulement | 0.2 · Ku | Pu / 2 | Pu / 3 |
+
+Ku est toujours positif ici, donc Kp est affiché positif. Pour une boucle à action directe (la PV
+baisse quand la sortie monte), réglez l'action du régulateur sur directe et utilisez ces valeurs
+telles quelles.
 
 Ziegler-Nichols est la règle classique, et une règle vive : elle vise un amortissement au quart
 d'amplitude, alors attendez-vous à un grand dépassement. Tyreus-Luyben, Some overshoot et No overshoot
