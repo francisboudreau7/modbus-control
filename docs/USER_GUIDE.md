@@ -56,6 +56,20 @@ accepted when you type). The one exception is the error text of a failed write i
 follows the interface language. This guide shows the English labels; the French labels are in the
 French guide.
 
+## Portable version
+
+The release also has a portable zip, `ModbusControl-<version>-portable.zip`. It holds the same program folder as
+the installer, without installing: extract it anywhere and run `bin\modbus_control.exe`. Unblock the zip before
+extracting it (right-click it, choose **Properties**, tick **Unblock**, then click **OK**).
+
+Settings are saved in the `settings` folder inside `bin` (`bin\settings`), next to the programs, instead of the
+Windows registry. This happens because the file `bin\portable.txt` is there. The Loop Simulator does the same. The
+folder must be writable: on a read-only folder the programs use the registry. To use the registry again, delete
+`bin\portable.txt`; the settings saved in `bin\settings` are then ignored.
+
+The portable version has no `.mbproj` file association, no Start menu entries and no uninstaller. Delete the
+folder to remove it.
+
 ## Connecting
 
 Fill in the fields, then click **Connect** (or press Enter in the Host field). Click **Disconnect**

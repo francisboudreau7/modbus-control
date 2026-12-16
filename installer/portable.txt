@@ -1,0 +1,13 @@
+Modbus Control - portable mode
+This file makes Modbus Control and the Modbus Loop Simulator save their settings in the
+"settings" folder next to it (bin\settings) instead of the Windows registry.
+To use the registry instead, delete this file. Settings saved in the "settings" folder are then ignored.
+The "settings" folder must be writable. If the folder is read-only, the programs use the registry.
+
+Modbus Control - mode portable
+Ce fichier fait enregistrer leurs réglages à Modbus Control et au Simulateur de boucle Modbus
+dans le dossier « settings » situé à côté de lui (bin\settings), au lieu du registre Windows.
+Pour revenir au registre, supprimez ce fichier. Les réglages enregistrés dans le dossier « settings »
+sont alors ignorés.
+Le dossier « settings » doit être accessible en écriture. S'il est en lecture seule, les programmes
+utilisent le registre.

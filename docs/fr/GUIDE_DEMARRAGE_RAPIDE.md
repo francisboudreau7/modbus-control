@@ -18,6 +18,7 @@ menus et des champs sont donnés tels qu'ils apparaissent à l'écran.
 **Avant de commencer**
 
 - Le CM50 doit avoir son option Ethernet, et ce PC doit être sur le même réseau.
+- Installez Modbus Control avec le programme d'installation, ou lancez le zip portable (voir le [Guide de l'utilisateur](GUIDE_UTILISATEUR.md#version-portable)).
 - Notez l'adresse IP du régulateur et son adresse Modbus (« Device Address », de 1 à 247).
 - Le CM50 accepte au plus 3 connexions Modbus en même temps. Fermez les autres logiciels Modbus si
   la connexion échoue.
