@@ -4,6 +4,7 @@
 #include "ConnectionBar.h"
 #include "CursorPanel.h"
 #include "Language.h"
+#include "PortableSettings.h"
 #include "QuickWritePanel.h"
 #include "TagTableModel.h"
 #include "TagTableWidget.h"
@@ -14,6 +15,7 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QDir>
 #include <QDockWidget>
 #include <QKeySequence>
 #include <QLabel>
@@ -189,9 +191,15 @@ MainWindow::MainWindow(QWidget *parent)
         const QString name = QApplication::applicationName().isEmpty()
             ? tr("Modbus Control")
             : QApplication::applicationName();
-        QMessageBox::about(this, tr("About %1").arg(name),
-                           tr("<b>%1</b> %2<br><br>Built with Qt, Qwt and libmodbus")
-                               .arg(name, QApplication::applicationVersion()));
+        QString text = tr("<b>%1</b> %2<br><br>Built with Qt, Qwt and libmodbus")
+                           .arg(name, QApplication::applicationVersion());
+        const QString portableDir = portableSettingsDir();
+        if (!portableDir.isEmpty()) {
+            text += QStringLiteral("<br><br>")
+                + tr("Portable copy: settings are saved in %1")
+                      .arg(QDir::toNativeSeparators(portableDir).toHtmlEscaped());
+        }
+        QMessageBox::about(this, tr("About %1").arg(name), text);
     });
 
     // Status bar

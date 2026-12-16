@@ -2,6 +2,7 @@
 #include "Language.h"
 #include "MainWindow.h"
 #include "MetaTypes.h"
+#include "PortableSettings.h"
 #include "Version.h"
 
 #include <QApplication>
@@ -16,6 +17,9 @@ int main(int argc, char *argv[])
     QApplication::setOrganizationName(QStringLiteral("ModbusControl"));
     QApplication::setApplicationName(QStringLiteral("Modbus Control"));
     QApplication::setApplicationVersion(mb::versionString());
+    // Portable copy (portable.txt next to the executable): settings go to ./settings. Must run
+    // before the first QSettings is created.
+    mb::enablePortableSettings(QCoreApplication::applicationDirPath());
     mb::registerMetaTypes();
     // Options > Language (v1.3.4): read once at start; a change applies at the next start.
     mb::installTranslators(
