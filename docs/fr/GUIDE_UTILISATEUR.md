@@ -1047,8 +1047,9 @@ faut y mettre :
 - Le format de page, **Letter** ou **A4**.
 
 Cliquez sur OK (**Export PDF...**), puis donnez un nom de fichier. Le nom par défaut est le nom du
-projet suivi de « lab report.pdf », dans le dossier de votre dernière exportation. Les choix sont
-mémorisés pour le rapport suivant, sauf les commentaires.
+projet suivi de « lab report.pdf », dans le dossier de votre dernier rapport de laboratoire (Documents la
+première fois). Les choix sont mémorisés pour le rapport suivant, sauf les commentaires. Si le graphique
+ne peut pas être dessiné, le rapport l'indique à sa place.
 
 Le rapport contient, dans cet ordre :
 
@@ -1505,8 +1506,10 @@ fonctionnement, vers le haut et vers le bas) et de les comparer.
   results is reached: remove one first. »
 - Chaque résultat conservé est une ligne du tableau, nommée **Step 1**, **Step 2**, et ainsi de suite.
   Double-cliquez sur **Label** pour la renommer. Les colonnes sont **Label**, **Type** (Self-regulating
-  ou Integrating), **PV at start** (le point de fonctionnement, le niveau de la PV à C1), **ΔCO**,
-  **K or Kv**, **L (s)**, **T (s)** et **Fit**.
+  ou Integrating), **PV at start** (le point de fonctionnement : le niveau de la PV à C1 pour un résultat
+  autorégulant, et le niveau à l'instant de l'échelon, pris sur la droite précédant l'échelon, pour un
+  résultat intégrateur), **ΔCO**, **K or Kv**, **L (s)**, **T (s)** et **Fit**.
+- Les unités affichées dans le tableau sont celles de la PV et de la CO actuelles.
 - **Remove** supprime les lignes sélectionnées. Les résultats conservés sont enregistrés dans le projet :
   vous pouvez fermer le logiciel et comparer plus tard. **Copy results** inclut le tableau.
 
@@ -1835,11 +1838,14 @@ nombres dans les infobulles ont 4 chiffres significatifs.
   vide entre eux.
   - **Open loop** : le tableau des résultats, le tableau **Compare** (tant qu'il est affiché), le
     tableau de réglage, le tableau **Kept results** (quand il a des lignes) et le tableau des repères. Les lignes de réglage commencent par le type de
-    régulateur (P, PI ou PID), et leurs colonnes suivent le groupe **Controller**.
+    régulateur (P, PI ou PID), et leurs colonnes suivent le groupe **Controller**. Sans résultat valide,
+    le bouton reste activé quand le tableau **Kept results** a des lignes : il copie alors ce tableau et
+    le tableau des repères.
   - **Closed loop** : le tableau de performance, avec sa ligne d'en-tête (**Quantity**, **Measured** et,
     quand elle est affichée, **Predicted**), puis le tableau des repères. Le bouton est activé quand il
     y a un résultat en boucle fermée.
-  - **Ultimate test** : le tableau des résultats et le tableau de réglage. Le bouton est activé quand il
+  - **Ultimate test** : le tableau des résultats et le tableau de réglage seulement (pas le tableau des
+    repères). Le bouton est activé quand il
     y a un résultat d'essai ultime.
 - **Ctrl+C** sur un tableau copie les cellules sélectionnées. Sans sélection, il copie tout le
   tableau, avec sa ligne d'en-tête.
@@ -1863,6 +1869,10 @@ d'exportation ou dans Documents.
   Utilisez **Copy results** pour le tableau en boucle fermée. Le bouton est aussi désactivé dans la zone
   **Ultimate test**, avec une infobulle semblable. **Export > Analysis results (CSV)...** ne dépend pas
   de la zone.
+- Le fichier contient les nombres du procédé autorégulant : le bouton et **Export > Analysis results
+  (CSV)...** sont donc désactivés tant que le **Process type** est **Integrating**. L'infobulle indique
+  « The CSV export covers the self-regulating open-loop results. Use Copy results for the integrating
+  numbers. »
 
 **Export > Graph image...** exporte Trend avec les marqueurs de repères et les superpositions de la
 zone affichée. Avec **Include Analysis results** coché, la boîte (voir

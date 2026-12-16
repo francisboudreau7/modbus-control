@@ -761,6 +761,8 @@ void TstUltimatePage::copyAndReadout()
     QVERIFY(text.contains(QStringLiteral("Controller\tKp\tKp (%/%)\tTi (s)\tTd (s)")));
     QVERIFY(text.contains(QStringLiteral("\r\nPID\t")));
     QVERIFY(!text.contains(QStringLiteral("Smith")));
+    QVERIFY(!text.contains(QStringLiteral("Tag\t%\tTarget")));
+    QVERIFY(!text.endsWith(QStringLiteral("\r\n\r\n")));
     // Open loop: the export is back.
     child<QToolButton>(fx.panel, "openLoopButton")->click();
     QVERIFY(exportButton->toolTip().isEmpty());
@@ -791,7 +793,7 @@ void TstUltimatePage::reportSections()
     QVERIFY2(settings.contains(QStringLiteral("PV&lt;1&gt; &amp; co [degC]")), qPrintable(settings));
     QVERIFY(!settings.contains(QStringLiteral("PV<1>")));
     QVERIFY(settings.contains(QStringLiteral("Relay test")));
-    QVERIFY(settings.contains(QStringLiteral("From the CO (10)")));
+    QVERIFY(settings.contains(QStringLiteral("From the CO (10 %)")));
     QVERIFY(settings.contains(QStringLiteral("C1 = 0.000 s")));
     // Results: the table.
     const QString results = sections.at(1).html;
@@ -817,7 +819,7 @@ void TstUltimatePage::reportSections()
     child<QToolButton>(fx.panel, "closedLoopButton")->click();
     QCOMPARE(fx.panel.areaName(), QStringLiteral("Closed loop"));
     QCOMPARE(fx.panel.availableReportKinds(),
-             (QList<Kind>{Kind::Settings, Kind::Results, Kind::Checks, Kind::Performance}));
+             (QList<Kind>{Kind::Settings, Kind::Checks, Kind::Performance}));
     child<QToolButton>(fx.panel, "openLoopButton")->click();
     QCOMPARE(fx.panel.areaName(), QStringLiteral("Open loop"));
     QCOMPARE(fx.panel.availableReportKinds(),

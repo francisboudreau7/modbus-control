@@ -75,7 +75,8 @@ public:
     void forgetOverlays();
 
     /// resultsTable, compareTable (when shown) and tuningTable (with the controller names) as TSV,
-    /// separated by empty lines, ending with a line break.
+    /// separated by empty lines, ending with a line break; then the kept table when it has rows.
+    /// Without a current valid result: only the kept table (empty when it has no rows).
     QString copyText() const;
     /// The PV line of AnalysisPanel::readoutText(); empty without a valid PV result.
     QString readoutText() const;

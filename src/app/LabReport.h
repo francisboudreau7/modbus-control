@@ -54,10 +54,11 @@ struct LabReportSection {
 struct LabReportContent {
     QString projectName;  ///< file name without folder, or "Untitled"
     QDateTime created;    ///< local time of the export
-    QString server;       ///< "host:port, unit 1" or empty when never connected
+    QString server;       ///< "host:port, unit 1" as shown in the connection bar
     QString appVersion;   ///< mb::appVersion()
     QString analysisArea; ///< "Open loop" / "Closed loop" / "Ultimate test" (translated)
     QImage graph;         ///< the Trend with its overlays; null = no graph section
+    QString graphNote;    ///< shown in place of the graph when it is null but was asked for (a failed render)
     QList<LabReportSection> sections; ///< in report order; filtered by the options' include flags
 };
 
@@ -69,7 +70,8 @@ QString labReportHtml(const LabReportOptions &options, const LabReportContent &c
 
 /// Lays out labReportHtml() with QTextDocument on the options' page size (portrait, 15 mm
 /// margins, the graph scaled to the text width) and prints it to a PDF at `path` with QPrinter
-/// (QPrinter::PdfFormat, HighResolution). False + error ("Could not write <path>") on failure.
+/// (QPrinter::PdfFormat, HighResolution). An existing file is removed first; if that fails (open in
+/// a viewer, a folder with that name) or nothing is written: false + error ("Could not write <path>").
 bool writeLabReportPdf(const QString &path, const LabReportOptions &options,
                        const LabReportContent &content, QString *error = nullptr);
 

@@ -323,7 +323,10 @@ void AppController::wireData()
     connect(analysis, &AnalysisPanel::exportResultsRequested, this, [this] { exportAnalysisResults(); });
     connect(analysis, &AnalysisPanel::resultsChanged, this, [this] {
         const QList<StepResult> results = m_window->analysisPanel()->results();
-        m_window->actions().exportAnalysisCsv->setEnabled(!results.isEmpty() && results.first().valid);
+        const bool integrating =
+            m_window->analysisPanel()->settings().processType == ProcessType::Integrating;
+        m_window->actions().exportAnalysisCsv->setEnabled(!integrating && !results.isEmpty()
+                                                          && results.first().valid);
     });
 }
 
@@ -1162,6 +1165,8 @@ void AppController::exportLabReport()
             if (ExportImageDialog::render(trend->plot(), cursors, png, image))
                 content.graph.load(png, "PNG");
         }
+        if (content.graph.isNull())
+            content.graphNote = tr("The graph could not be rendered.");
     }
 
     content.sections = analysis->reportSections();
@@ -1220,7 +1225,8 @@ void AppController::exportCsv()
 void AppController::exportAnalysisResults()
 {
     const QList<StepResult> results = m_window->analysisPanel()->results();
-    if (results.isEmpty() || !results.first().valid)
+    if (results.isEmpty() || !results.first().valid
+        || m_window->analysisPanel()->settings().processType == ProcessType::Integrating)
         return;
 
     QSettings settings;

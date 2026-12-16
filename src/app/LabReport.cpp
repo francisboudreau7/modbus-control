@@ -4,6 +4,7 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QFont>
 #include <QUrl>
@@ -27,10 +28,10 @@ namespace mb {
 
 namespace {
 
-QString T(const char *text, const char *disambiguation = nullptr)
-{
-    return QCoreApplication::translate("mb::LabReport", text, disambiguation);
-}
+/// Carries the translation context "mb::LabReport" for lupdate.
+struct LabReportTexts {
+    Q_DECLARE_TR_FUNCTIONS(mb::LabReport)
+};
 
 /// Width of the graph in document units (96 dpi pixels) when no page is known: A4 text width.
 constexpr int kDefaultGraphWidth = 680;
@@ -61,25 +62,25 @@ QString buildHtml(const LabReportOptions &options, const LabReportContent &conte
         "h2 { font-size: 13pt; }"
         "</style></head><body>");
 
-    const QString title = options.title.trimmed().isEmpty() ? T("Lab report") : options.title.trimmed();
+    const QString title = options.title.trimmed().isEmpty() ? LabReportTexts::tr("Lab report") : options.title.trimmed();
     h += QStringLiteral("<h1>%1</h1>").arg(esc(title));
 
     const auto row = [](const QString &label, const QString &value) {
         return QStringLiteral("<tr><td><b>%1</b></td><td>%2</td></tr>").arg(esc(label), escLines(value));
     };
     h += QStringLiteral("<table width=\"100%\" cellspacing=\"0\" cellpadding=\"3\">");
-    h += row(T("Students"), options.students);
-    h += row(T("Group"), options.group);
-    h += row(T("Date"), QLocale().toString(content.created, QLocale::LongFormat));
-    h += row(T("Project"), content.projectName);
-    h += row(T("Server"), content.server);
-    h += row(T("App version"), content.appVersion);
-    h += row(T("Analysis area"), content.analysisArea);
+    h += row(LabReportTexts::tr("Students"), options.students);
+    h += row(LabReportTexts::tr("Group"), options.group);
+    h += row(LabReportTexts::tr("Date"), QLocale().toString(content.created, QLocale::LongFormat));
+    h += row(LabReportTexts::tr("Project"), content.projectName);
+    h += row(LabReportTexts::tr("Server"), content.server);
+    h += row(LabReportTexts::tr("App version"), content.appVersion);
+    h += row(LabReportTexts::tr("Analysis area"), content.analysisArea);
     h += QStringLiteral("</table>");
 
     const QString comments = options.comments.trimmed();
     if (!comments.isEmpty()) {
-        h += QStringLiteral("<h2>%1</h2>").arg(esc(T("Comments")));
+        h += QStringLiteral("<h2>%1</h2>").arg(esc(LabReportTexts::tr("Comments")));
         QString normalized = comments;
         normalized.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
         normalized.replace(QLatin1Char('\r'), QLatin1Char('\n'));
@@ -102,8 +103,11 @@ QString buildHtml(const LabReportOptions &options, const LabReportContent &conte
     }
 
     if (options.includeGraph && !content.graph.isNull()) {
-        h += QStringLiteral("<h2>%1</h2>").arg(esc(T("Graph")));
+        h += QStringLiteral("<h2>%1</h2>").arg(esc(LabReportTexts::tr("Graph")));
         h += QStringLiteral("<p><img src=\"labreport://graph\" width=\"%1\"/></p>").arg(graphWidth);
+    } else if (options.includeGraph && !content.graphNote.isEmpty()) {
+        h += QStringLiteral("<h2>%1</h2>").arg(esc(LabReportTexts::tr("Graph")));
+        h += QStringLiteral("<p>%1</p>").arg(esc(content.graphNote));
     }
 
     for (const LabReportSection &s : content.sections) {
@@ -167,27 +171,27 @@ constexpr int kGraphIndex = 0;
 QString checkLabel(int i)
 {
     switch (i) {
-    case 0: return T("Graph (Trend with the analysis overlays)");
-    case 1: return T("Settings (signals, cursors, method)");
-    case 2: return T("Results");
-    case 3: return T("Checks");
-    case 4: return T("Tuning");
-    case 5: return T("Performance (measured and predicted)");
-    case 6: return T("Kept results");
-    default: return T("Write log (between the cursors)");
+    case 0: return LabReportTexts::tr("Graph (Trend with the analysis overlays)");
+    case 1: return LabReportTexts::tr("Settings (signals, cursors, method)");
+    case 2: return LabReportTexts::tr("Results");
+    case 3: return LabReportTexts::tr("Checks");
+    case 4: return LabReportTexts::tr("Tuning");
+    case 5: return LabReportTexts::tr("Performance (measured and predicted)");
+    case 6: return LabReportTexts::tr("Kept results");
+    default: return LabReportTexts::tr("Write log (between the cursors)");
     }
 }
 
 QString sectionName(int i)
 {
     switch (i) {
-    case 1: return T("settings");
-    case 2: return T("results");
-    case 3: return T("checks");
-    case 4: return T("tuning");
-    case 5: return T("performance");
-    case 6: return T("kept results");
-    default: return T("write log");
+    case 1: return LabReportTexts::tr("settings");
+    case 2: return LabReportTexts::tr("results");
+    case 3: return LabReportTexts::tr("checks");
+    case 4: return LabReportTexts::tr("tuning");
+    case 5: return LabReportTexts::tr("performance");
+    case 6: return LabReportTexts::tr("kept results");
+    default: return LabReportTexts::tr("write log");
     }
 }
 
@@ -203,10 +207,18 @@ bool writeLabReportPdf(const QString &path, const LabReportOptions &options,
 {
     const auto fail = [&] {
         if (error)
-            *error = T("Could not write %1").arg(QDir::toNativeSeparators(path));
+            *error = LabReportTexts::tr("Could not write %1").arg(QDir::toNativeSeparators(path));
         return false;
     };
     if (path.trimmed().isEmpty())
+        return fail();
+
+    // QTextDocument::print() reports nothing, so an old file that cannot be replaced (open in a PDF
+    // viewer, a folder with that name) would look like a successful write. Remove it first.
+    const QFileInfo existing(path);
+    if (existing.isDir())
+        return fail();
+    if (existing.exists() && !QFile::remove(path))
         return fail();
 
     QPrinter printer(QPrinter::HighResolution);
@@ -244,7 +256,7 @@ LabReportDialog::LabReportDialog(const LabReportOptions &initial,
     : QDialog(parent)
 {
     setObjectName(QStringLiteral("labReportDialog"));
-    setWindowTitle(T("Lab report"));
+    setWindowTitle(LabReportTexts::tr("Lab report"));
 
     m_studentsEdit = new QLineEdit(initial.students, this);
     m_studentsEdit->setObjectName(QStringLiteral("studentsEdit"));
@@ -252,22 +264,22 @@ LabReportDialog::LabReportDialog(const LabReportOptions &initial,
     m_groupEdit->setObjectName(QStringLiteral("groupEdit"));
     m_titleEdit = new QLineEdit(initial.title, this);
     m_titleEdit->setObjectName(QStringLiteral("titleEdit"));
-    m_titleEdit->setPlaceholderText(T("Lab report"));
+    m_titleEdit->setPlaceholderText(LabReportTexts::tr("Lab report"));
     m_commentsEdit = new QPlainTextEdit(initial.comments, this);
     m_commentsEdit->setObjectName(QStringLiteral("commentsEdit"));
     m_commentsEdit->setTabChangesFocus(true);
 
     m_pageSizeCombo = new QComboBox(this);
     m_pageSizeCombo->setObjectName(QStringLiteral("pageSizeCombo"));
-    m_pageSizeCombo->addItem(T("Letter"), int(QPageSize::Letter));
-    m_pageSizeCombo->addItem(T("A4"), int(QPageSize::A4));
+    m_pageSizeCombo->addItem(LabReportTexts::tr("Letter"), int(QPageSize::Letter));
+    m_pageSizeCombo->addItem(LabReportTexts::tr("A4"), int(QPageSize::A4));
     m_pageSizeCombo->setCurrentIndex(normalizedPageSize(initial.pageSize) == QPageSize::A4 ? 1 : 0);
 
     auto *form = new QFormLayout;
-    form->addRow(T("Students:"), m_studentsEdit);
-    form->addRow(T("Group:"), m_groupEdit);
-    form->addRow(T("Title:"), m_titleEdit);
-    form->addRow(T("Comments:"), m_commentsEdit);
+    form->addRow(LabReportTexts::tr("Students:"), m_studentsEdit);
+    form->addRow(LabReportTexts::tr("Group:"), m_groupEdit);
+    form->addRow(LabReportTexts::tr("Title:"), m_titleEdit);
+    form->addRow(LabReportTexts::tr("Comments:"), m_commentsEdit);
 
     auto *checks = new QVBoxLayout;
     for (int i = 0; i < int(std::size(kSpecs)); ++i) {
@@ -278,18 +290,18 @@ LabReportDialog::LabReportDialog(const LabReportOptions &initial,
         const bool enabled = i == kGraphIndex ? hasGraph : available.contains(spec.kind);
         if (!enabled) {
             box->setEnabled(false);
-            box->setToolTip(i == kGraphIndex ? T("There is no graph to include.")
-                                              : T("This analysis area has no %1 section.")
+            box->setToolTip(i == kGraphIndex ? LabReportTexts::tr("There is no graph to include.")
+                                              : LabReportTexts::tr("This analysis area has no %1 section.")
                                                     .arg(sectionName(i)));
         }
         m_checks << box;
         checks->addWidget(box);
     }
-    form->addRow(T("Include:"), checks);
-    form->addRow(T("Page size:"), m_pageSizeCombo);
+    form->addRow(LabReportTexts::tr("Include:"), checks);
+    form->addRow(LabReportTexts::tr("Page size:"), m_pageSizeCombo);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-    buttons->button(QDialogButtonBox::Ok)->setText(T("Export PDF..."));
+    buttons->button(QDialogButtonBox::Ok)->setText(LabReportTexts::tr("Export PDF..."));
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 

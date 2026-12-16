@@ -977,20 +977,27 @@ void AnalysisPanel::recompute()
 
 void AnalysisPanel::updateResultButtons()
 {
-    const bool openValid = !m_ctx->results.isEmpty() && m_ctx->results.first().valid;
     const AnalysisMode mode = m_ctx->settings.mode;
     const bool closedMode = mode == AnalysisMode::ClosedLoop;
     const bool ultimateMode = mode == AnalysisMode::Ultimate;
+    const bool integratingMode = m_ctx->settings.processType == ProcessType::Integrating;
+    // The CSV holds the self-regulating results; the integrating numbers are copied, not exported.
+    const bool selfRegValid = !m_ctx->results.isEmpty() && m_ctx->results.first().valid;
+    const bool openValid = integratingMode ? m_ctx->integrating && m_ctx->integrating->valid
+                                           : selfRegValid;
+    // Open loop: the kept table can be copied even without a current result.
     m_copyResultsButton->setEnabled(closedMode     ? !m_closedLoopPage->copyText().isEmpty()
                                     : ultimateMode ? !m_ultimatePage->copyText().isEmpty()
-                                                   : openValid);
-    m_exportButton->setEnabled(openValid && !closedMode && !ultimateMode);
+                                                   : openValid || !m_openLoopPage->copyText().isEmpty());
+    m_exportButton->setEnabled(selfRegValid && !integratingMode && !closedMode && !ultimateMode);
     m_exportButton->setToolTip(
         closedMode ? tr("The CSV export covers the open-loop results. Use Copy results for the "
                         "closed-loop numbers.")
         : ultimateMode ? tr("The CSV export covers the open-loop results. Use Copy results for the "
                             "ultimate-test numbers.")
-                       : QString());
+        : integratingMode ? tr("The CSV export covers the self-regulating open-loop results. Use "
+                               "Copy results for the integrating numbers.")
+                          : QString());
 }
 
 void AnalysisPanel::updateCursorLabel()
@@ -1020,6 +1027,9 @@ void AnalysisPanel::updateHint()
         text = m_ultimatePage->resultError();
     } else if (closed) {
         text = m_closedLoopPage->resultError();
+    } else if (m_ctx->settings.processType == ProcessType::Integrating) {
+        if (m_ctx->integrating && !m_ctx->integrating->valid)
+            text = m_ctx->integrating->error;
     } else if (!m_ctx->results.isEmpty() && !m_ctx->results.first().valid) {
         text = m_ctx->results.first().error;
     }
@@ -1174,19 +1184,27 @@ void AnalysisPanel::rebuildOverlays()
 
 void AnalysisPanel::copyResults()
 {
-    // Open loop mode: the open-loop tables and the setpoint table. Closed loop mode: the
-    // closed-loop table (and nothing from the open-loop page) and the setpoint table.
+    // Open loop mode: the open-loop tables (or just the kept table without a current result) and
+    // the setpoint table. Closed loop mode: the closed-loop table (and nothing from the open-loop
+    // page) and the setpoint table. Ultimate mode: the results and tuning tables only.
     QString text;
-    if (m_ctx->settings.mode == AnalysisMode::ClosedLoop
-        || m_ctx->settings.mode == AnalysisMode::Ultimate) {
-        const QString pageText = m_ctx->settings.mode == AnalysisMode::ClosedLoop
-                                     ? m_closedLoopPage->copyText()
-                                     : m_ultimatePage->copyText();
+    if (m_ctx->settings.mode == AnalysisMode::Ultimate) {
+        text = m_ultimatePage->copyText();
+        if (text.isEmpty())
+            return;
+        QGuiApplication::clipboard()->setText(text);
+        return;
+    }
+    if (m_ctx->settings.mode == AnalysisMode::ClosedLoop) {
+        const QString pageText = m_closedLoopPage->copyText();
         if (pageText.isEmpty())
             return;
         text = pageText + QStringLiteral("\r\n");
     } else {
-        text = m_openLoopPage->copyText() + QStringLiteral("\r\n");
+        const QString pageText = m_openLoopPage->copyText();
+        if (pageText.isEmpty())
+            return;
+        text = pageText + QStringLiteral("\r\n");
     }
     text += tableToTsv(m_setpointTable->model(), {});
     QGuiApplication::clipboard()->setText(text);
@@ -1213,9 +1231,10 @@ QString AnalysisPanel::readoutText() const
     } else if (!closed.isEmpty()) {
         lines << closed; // nothing from the open-loop page, even when its result is invalid
     } else {
-        if (m_ctx->results.isEmpty() || !m_ctx->results.first().valid)
+        const QString open = m_openLoopPage->readoutText();
+        if (open.isEmpty())
             return {};
-        lines << m_openLoopPage->readoutText();
+        lines << open;
     }
 
     for (int i = 1; i < m_ctx->results.size(); ++i) {
@@ -1362,7 +1381,7 @@ QList<mb::LabReportSection::Kind> mb::AnalysisPanel::availableReportKinds() cons
     using Kind = LabReportSection::Kind;
     switch (m_ctx->settings.mode) {
     case AnalysisMode::ClosedLoop:
-        return {Kind::Settings, Kind::Results, Kind::Checks, Kind::Performance};
+        return {Kind::Settings, Kind::Checks, Kind::Performance};
     case AnalysisMode::Ultimate:
         return {Kind::Settings, Kind::Results, Kind::Checks, Kind::Tuning};
     case AnalysisMode::OpenLoop:

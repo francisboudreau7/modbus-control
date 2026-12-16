@@ -11,6 +11,11 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#ifdef Q_OS_WIN
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
 using namespace mb;
 
 class TstLabReport : public QObject
@@ -133,6 +138,20 @@ private slots:
         QVERIFY(!labReportHtml(o, c).contains(QStringLiteral("labreport://graph")));
     }
 
+    void graphNoteWhenRenderFailed()
+    {
+        LabReportOptions o;
+        LabReportContent c = sampleContent();
+        c.graphNote = QStringLiteral("The graph <could not> be rendered.");
+        QString html = labReportHtml(o, c);
+        QVERIFY(html.contains(QStringLiteral("<h2>Graph</h2><p>The graph &lt;could not&gt; be rendered.</p>")));
+        o.includeGraph = false;
+        QVERIFY(!labReportHtml(o, c).contains(QStringLiteral("rendered")));
+        c.graph = sampleImage();
+        o.includeGraph = true;
+        QVERIFY(!labReportHtml(o, c).contains(QStringLiteral("rendered")));
+    }
+
     void commentsParagraphs()
     {
         LabReportOptions o;
@@ -150,11 +169,22 @@ private slots:
         QVERIFY(installTranslators(QStringLiteral("fr")));
         const QString students = QCoreApplication::translate("mb::LabReport", "Students");
         const QString html = labReportHtml(LabReportOptions{}, sampleContent());
+        LabReportOptions o;
+        o.comments = QStringLiteral("x");
+        const QString htmlWithComments = labReportHtml(o, sampleContent());
+        LabReportDialog dlg(LabReportOptions{}, allKinds(), true);
+        const QString exportText = dlg.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->text();
+        const QString tuningTip = LabReportDialog(LabReportOptions{}, {}, false)
+                                      .findChild<QCheckBox *>(QStringLiteral("tuningCheck"))->toolTip();
         installTranslators(QStringLiteral("en"));
-        if (students == QLatin1String("Students"))
-            QSKIP("The French catalogue has no lab report strings yet");
+        QVERIFY(students != QLatin1String("Students"));
         QVERIFY(html.contains(students));
         QVERIFY(!html.contains(QStringLiteral(">Students<")));
+        QVERIFY(!htmlWithComments.contains(QStringLiteral("<h2>Comments</h2>")));
+        QVERIFY(htmlWithComments.contains(QStringLiteral("<h2>Commentaires</h2>")));
+        QVERIFY(!html.contains(QStringLiteral("<h1>Lab report</h1>")));
+        QVERIFY(exportText != QLatin1String("Export PDF..."));
+        QVERIFY(!tuningTip.startsWith(QStringLiteral("This analysis area has no")));
     }
 
     void pdfWritten()
@@ -189,6 +219,37 @@ private slots:
         QVERIFY(error.contains(QStringLiteral("r.pdf")));
         QVERIFY(!QFileInfo::exists(path));
     }
+
+    void pdfTargetIsFolder()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("r.pdf"));
+        QVERIFY(QDir(dir.path()).mkdir(QStringLiteral("r.pdf")));
+        QString error;
+        QVERIFY(!writeLabReportPdf(path, LabReportOptions{}, sampleContent(), &error));
+        QVERIFY(error.startsWith(QStringLiteral("Could not write")));
+    }
+
+#ifdef Q_OS_WIN
+    void pdfOldFileLocked()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("r.pdf"));
+        QString error;
+        QVERIFY2(writeLabReportPdf(path, LabReportOptions{}, sampleContent(), &error), qPrintable(error));
+        // Like a PDF viewer: open for reading, sharing reading only (no write, no delete).
+        HANDLE h = CreateFileW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(path).utf16()),
+                               GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                               FILE_ATTRIBUTE_NORMAL, nullptr);
+        QVERIFY(h != INVALID_HANDLE_VALUE);
+        const bool ok = writeLabReportPdf(path, LabReportOptions{}, sampleContent(), &error);
+        CloseHandle(h);
+        QVERIFY(!ok);
+        QVERIFY(error.startsWith(QStringLiteral("Could not write")));
+    }
+#endif
 
     void dialogObjectNames()
     {

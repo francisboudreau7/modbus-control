@@ -249,6 +249,8 @@ private slots:
     void keepRenameRemove();
     void keptPlotVisibility();
     void keptChecks();
+    void copyWithoutResult();
+    void integratingReadout();
     void keepLimit();
     void keepIntegrating();
     void copyText();
@@ -677,9 +679,62 @@ void TstOpenLoopPage::keptChecks()
                          keptResult(ProcessType::Integrating, 70.0, 10.0, 0.03)};
     });
     QVERIFY(anyContains(listTexts(list), QStringLiteral("Kv varies by more than 20 %")));
+    // Mixed types: the sentence names the gain whose group varies.
+    fx.apply([](AnalysisSettings &s) {
+        s.keptResults = {keptResult(ProcessType::SelfRegulating, 30.0, 10.0, 1.0),
+                         keptResult(ProcessType::SelfRegulating, 70.0, 10.0, 1.5),
+                         keptResult(ProcessType::Integrating, 40.0, 10.0, 0.02)};
+    });
+    QVERIFY(anyContains(listTexts(list), QStringLiteral("K varies by more than 20 %")));
+    QVERIFY(!anyContains(listTexts(list), QStringLiteral("Kv varies")));
+    fx.apply([](AnalysisSettings &s) {
+        s.keptResults = {keptResult(ProcessType::SelfRegulating, 30.0, 10.0, 1.0),
+                         keptResult(ProcessType::Integrating, 30.0, 10.0, 0.02),
+                         keptResult(ProcessType::Integrating, 70.0, 10.0, 0.03)};
+    });
+    QVERIFY(anyContains(listTexts(list), QStringLiteral("Kv varies by more than 20 %")));
+    QVERIFY(!anyContains(listTexts(list), QStringLiteral("K varies")));
+    fx.apply([](AnalysisSettings &s) {
+        s.keptResults = {keptResult(ProcessType::SelfRegulating, 30.0, 10.0, 1.0),
+                         keptResult(ProcessType::SelfRegulating, 70.0, 10.0, 1.5),
+                         keptResult(ProcessType::Integrating, 30.0, 10.0, 0.02),
+                         keptResult(ProcessType::Integrating, 70.0, 10.0, 0.03)};
+    });
+    QVERIFY(anyContains(listTexts(list), QStringLiteral("Kv varies by more than 20 %")));
+    QVERIFY(anyContains(listTexts(list), QStringLiteral("K varies by more than 20 %")));
     // One result: no check.
     fx.apply([](AnalysisSettings &s) { s.keptResults.resize(1); });
     QVERIFY(list->isHidden());
+}
+
+void TstOpenLoopPage::copyWithoutResult()
+{
+    Fx fx(Data::Fopdt);
+    fx.apply([](AnalysisSettings &s) {
+        s.keptResults = {keptResult(ProcessType::SelfRegulating, 30.0, 10.0, 1.0)};
+    });
+    QVERIFY(fx.page->copyText().contains(QStringLiteral("Controller")));
+    fx.ctx.results.clear();
+    fx.page->recompute();
+    const QString text = fx.page->copyText();
+    QVERIFY(!text.isEmpty());
+    QVERIFY(text.contains(QStringLiteral("Step")));
+    QVERIFY(!text.contains(QStringLiteral("Controller")));
+    fx.apply([](AnalysisSettings &s) { s.keptResults.clear(); });
+    fx.ctx.results.clear();
+    fx.page->recompute();
+    QVERIFY(fx.page->copyText().isEmpty());
+}
+
+void TstOpenLoopPage::integratingReadout()
+{
+    // An invalid integrating result gives no readout and no blank text.
+    Fx fx(Data::Ramp, true);
+    QVERIFY(!fx.page->readoutText().isEmpty());
+    QVERIFY(!fx.page->readoutText().startsWith(u'\n'));
+    fx.ctx.integrating = IntegratingResult{};
+    fx.page->recompute();
+    QVERIFY(fx.page->readoutText().isEmpty());
 }
 
 void TstOpenLoopPage::keepLimit()
