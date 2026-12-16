@@ -63,8 +63,8 @@ public:
     /// discarded, so the scenario's SP/OUT win.
     void loadScenario(const Scenario &scenario);
     /// Back to the initial state with the current settings (OUT = SP = 50 %; with a Pump outlet
-    /// OUT = SP = the balancing OUT, clamped, so the level holds at 50 %). Client writes not yet
-    /// applied are discarded.
+    /// OUT = the balancing OUT, clamped, and SP = the starting level 50 %, so the level
+    /// holds). Client writes not yet applied are discarded.
     void resetState();
 
     /// Test seam: advances by `wallSeconds` of wall time as one tick would (ignores the timer).

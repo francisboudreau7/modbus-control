@@ -149,7 +149,7 @@ private:
 /// here" across the width under the schematic and faceplate; hidden by default, shown with the
 /// "Show Modbus registers" check box "modbusCheck" in the bottom bar): "modbusConnLabel"
 /// ("Server 127.0.0.1 : 1601   Unit 1 (any unit answered)  -  N client(s) connected", or
-/// "Server not running: <error>" in red); "modbusTable" (QTableWidget, read-only, 3 rows PV / SP /
+/// "Server not running: <error>" in red); "modbusTable" (QTableWidget, read-only, 7 rows PV / SP /
 /// OUT, columns Signal, Register (1-based), Address (0-based), Type, Function codes, Access, Value;
 /// the OUT Access cell reads "Read only (AUTO)" in Auto; Value = live PV/SP/OUT, 1 decimal);
 /// "modbusNote" (word-wrapped hint). Rows 4-6 (relay test): coil 2 (CO 1), holding registers 5-6

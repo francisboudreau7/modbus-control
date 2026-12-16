@@ -122,6 +122,8 @@ private slots:
     void relayRegistersReadsAndWrites();
     void relayRegistersRefusals();
     void controllerRelayViaModbus();
+    void manualCoilEndsRelay();
+    void pumpResetStartsAtLevel();
 };
 
 void TstLoopServer::startAndPort()
@@ -1054,6 +1056,53 @@ void TstLoopServer::controllerRelayViaModbus()
     ctl.resetState();
     QVERIFY(!ctl.model().isRelay());
     QCOMPARE(c.writeFloat(2, 10.0f), 2);
+}
+
+void TstLoopServer::manualCoilEndsRelay()
+{
+    LoopController ctl;
+    QString error;
+    QVERIFY2(ctl.startServer(QStringLiteral("127.0.0.1"), 0, &error), qPrintable(error));
+    Client c(ctl.server().port());
+    QVERIFY(c.connected());
+    ctl.setOut(35.0);
+    ctl.setRelayOn(true);
+    for (int i = 0; i < 200 && ctl.model().state().outPct == 35.0; ++i)
+        ctl.tickFor(0.05);
+    QVERIFY(ctl.model().isRelay());
+    uint8_t bit = 0;
+    QCOMPARE(modbus_read_bits(c.ctx(), 0, 1, &bit), 1);
+    QCOMPARE(int(bit), 1); // reads Manual in Relay
+    QCOMPARE(modbus_write_bit(c.ctx(), 0, 1), 1); // Manual explicitly
+    ctl.tickFor(0.05);
+    QVERIFY(!ctl.model().isRelay());
+    QVERIFY(!ctl.model().isAuto());
+    QCOMPARE(ctl.model().state().outPct, 35.0); // held at the relay bias
+    QCOMPARE(modbus_read_bits(c.ctx(), 1, 1, &bit), 1);
+    QCOMPARE(int(bit), 0);
+    QCOMPARE(c.writeFloat(2, 45.0f), 2); // OUT writable again
+}
+
+void TstLoopServer::pumpResetStartsAtLevel()
+{
+    LoopController ctl;
+    LoopParams p = ctl.model().params();
+    p.outletMode = OutletMode::Pump;
+    p.outletPumpLpm = 90.0;
+    ctl.setParams(p);
+    ctl.resetState();
+    const LoopState &st = ctl.model().state();
+    QVERIFY(qAbs(st.outPct - 30.0) < 1e-6);
+    QCOMPARE(st.spPct, 50.0);
+    QVERIFY(qAbs(st.pvPct - 50.0) < 1e-6);
+    ctl.setAuto(true);
+    ctl.tickFor(30.0);
+    QVERIFY(qAbs(ctl.model().state().pvPct - 50.0) < 1.0);
+    // A scenario's own SP is still restored.
+    Scenario s = ctl.currentScenario();
+    s.state->spPct = 62.0;
+    ctl.loadScenario(s);
+    QCOMPARE(ctl.model().state().spPct, 62.0);
 }
 
 QTEST_GUILESS_MAIN(TstLoopServer)

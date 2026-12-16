@@ -679,6 +679,38 @@ private slots:
         QVERIFY(std::isnan(LoopModel::balancingOutPct(z)));
     }
 
+    void pumpOutletResetShowsPumpFlowAndSpAtLevel()
+    {
+        LoopParams p = plain();
+        p.outletMode = OutletMode::Pump;
+        p.outletPumpLpm = 90.0;
+        LoopModel m;
+        m.reset(p, LoopModel::balancingOutPct(p));
+        QVERIFY(qAbs(m.state().outPct - 30.0) < 1e-6);
+        QCOMPARE(m.state().spPct, 50.0);
+        QVERIFY(qAbs(m.state().pvPct - 50.0) < 1e-6);
+        QVERIFY(qAbs(m.state().qHv - 90.0 / 60000.0) < 1e-12);
+    }
+
+    void pumpOutletEmptyingStepCapsOutflow()
+    {
+        LoopParams p = plain();
+        p.outletMode = OutletMode::Pump;
+        p.outletPumpLpm = 200.0;
+        LoopModel m;
+        m.reset(p, 20.0);
+        for (int i = 0; i < 20000 && m.state().levelM > 0.0; ++i) {
+            const double before = m.state().levelM;
+            m.advance(kStepS);
+            const double avail = m.state().qIn + before * kTankAreaM2 / kStepS;
+            QVERIFY(m.state().qHv <= avail + 1e-12);
+            // mass balance
+            QVERIFY(qAbs((m.state().levelM - before) * kTankAreaM2 / kStepS
+                         - (m.state().qIn - m.state().qHv)) < 1e-9);
+        }
+        QCOMPARE(m.state().levelM, 0.0);
+    }
+
     void pumpOutletEmptiesAndClampsAtZero()
     {
         LoopParams p = plain();

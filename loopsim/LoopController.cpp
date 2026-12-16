@@ -118,7 +118,8 @@ Scenario LoopController::currentScenario() const
     const LoopState &st = m_model.state();
     Scenario::State state;
     state.levelPct = 100.0 * st.levelM / loop101::kTankHeightM;
-    state.outPct = st.outPct;
+    // In Relay the switched OUT is bias +- d: save the bias, which is what a reload starts from.
+    state.outPct = st.relayMode ? st.relayBiasPct : st.outPct;
     state.spPct = st.spPct;
     state.stemPct = st.stemPct;
     s.state = state;
@@ -199,8 +200,13 @@ void LoopController::applyClientWrites()
     // and publishing included).
     if (w.modeWritten && w.manual == m_model.isAuto()) {
         setAuto(!w.manual);
+    } else if (w.modeWritten && w.manual && m_model.isRelay()) {
+        // Relay reads as Manual (1), but an explicit Manual write ends the test: OUT holds the
+        // relay bias, like leaving the relay from the faceplate into Manual.
+        setRelayOn(false);
     }
-    // Coil 1 = relay test on/off.
+    // Coil 1 = relay test on/off. Applied after the A/M coil, so when both arrive in the same tick
+    // the relay coil wins (Manual then relay on = relay on).
     if (w.relayWritten && w.relayOn != m_model.isRelay()) {
         setRelayOn(w.relayOn);
     }

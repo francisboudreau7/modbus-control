@@ -181,7 +181,8 @@ pompe ne donne que ce qui arrive) ou plein (le trop-plein prend l'excédent). Il
 sauf quand les débits sont égaux : il faut donc réguler OUT. Avec la pompe à 100 % de vitesse et un débit
 de pompe de 150 L/min, OUT = 50 % maintient le niveau. Dans la fenêtre, la glissière **HV-102** est
 remplacée par **Outlet pump flow (L/min)** (0 à 300), et le schéma affiche P-102 au lieu de HV-102.
-**Reset** met alors OUT à la valeur qui équilibre la pompe : le niveau reste à 50 %.
+**Reset** met alors OUT à la valeur qui équilibre la pompe et SP au niveau de départ (50 %) : le niveau
+reste à 50 %.
 [examples/loop101-integrating.mbloop](../../examples/loop101-integrating.mbloop) démarre ainsi ; dans
 Modbus Control, choisissez **Boucle de niveau LIC-101, sortie par pompe (intégrateur)**.
 
@@ -244,7 +245,10 @@ début.
 avec un nombre de 1), FC05 l'écrit (`0xFF00` / `0x0000`) et FC15 avec une seule bobine, la bobine 2, est
 accepté aussi. Comme la bobine A/M, elle est acceptée dans tous les modes. Le démarrage prend OUT actuelle
 comme biais ; l'arrêt revient en Manuel avec OUT égale au biais. Tant que le relais est actif, une écriture
-de OUT est refusée comme en Auto. Écrire la bobine 1 à Auto pendant le relais arrête d'abord le relais.
+de OUT est refusée comme en Auto. Écrire la bobine 1 à Auto pendant le relais arrête d'abord le relais. Pendant le relais, la bobine 1 lit
+`1` (Manuel) ; y écrire `1` arrête le relais et passe en Manuel, avec OUT maintenue au biais du relais,
+comme en quittant le relais depuis la face avant. Si les bobines 1 et 2 sont écrites dans le même tick,
+la bobine 1 est appliquée en premier et la bobine 2 ensuite.
 Les registres 5-8 (d et h) peuvent être écrits en tout temps, même pendant le relais.
 
 Le fichier `examples/loop101.mbproj` contient cette bobine sous forme de l'étiquette **LIC-101 A/M**
@@ -339,7 +343,8 @@ il est mis en marche, OUT actuelle devient le **biais**. Ensuite, toutes les 0.1
 Cela vaut pour l'action Reverse par défaut ; avec l'action Direct, les deux cas sont inversés. **d**
 (amplitude, 0 à 50 %, 10 par défaut) et **h** (hystérésis, 0 à 10 %, 0.5 par défaut) sont les deux champs
 sous le bouton, ou les registres de maintien 5-8. PV oscille autour de SP, et l'amplitude et la période
-de ce cycle limite donnent le gain ultime Ku = 4d / (π a) et la période Tu. En Relay, les boutons OUT et
+de ce cycle limite donnent le gain ultime Ku = 4d / (π √(a² − h²)), où a est l'amplitude de l'oscillation
+de PV (Ku = 4d / (π a) quand h est négligeable), et la période ultime Pu. En Relay, les boutons OUT et
 la case OUT sont désactivés, et les écritures Modbus dans OUT sont refusées. Cliquez sur le bouton de mode
 (ou arrêtez l'essai) pour revenir en Manual avec OUT égale au biais ; passer en Auto arrête aussi le relais.
 
@@ -593,7 +598,7 @@ résultats :
 | Slope after | 0.71 %/s | Un échelon de +10 % de OUT donne +30 L/min. L'aire du réservoir est de 0.0707 m² : le niveau monte de 0.0005 m³/s ÷ 0.0707 m² = 0.0071 m/s. |
 | ΔCO | 10 % | Le premier saut de l'impulsion. |
 | Kv | 0.071 %/s/% | 0.71 %/s ÷ 10 %. |
-| L | 4.2 s | Le temps mort de 2 s de la conduite, plus la moitié de la course de 0.5 s de FCV-101 (0.25 s), plus l'amortissement de 2 s de LT-101. |
+| L | 4.2 s | Le temps mort de 2 s de la conduite, plus la moitié des 0.5 s que FCV-101 met pour le déplacement de 10 % (0.25 s ; la course complète est de 5 s), plus l'amortissement de 2 s de LT-101. |
 | Fit error | Good (sous 1 %) | Le modèle en rampe est une droite. |
 
 La liste des vérifications devrait être vide. Le panneau reconnaît l'impulsion tout seul. Si vous faites

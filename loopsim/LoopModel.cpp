@@ -75,6 +75,8 @@ void LoopModel::reset(const LoopParams &params, double outPct)
     m_state.outPct = outPct;
     m_state.spPct = outPct;
     m_state.stemPct = outPct;
+    if (m_params.outletMode == OutletMode::Pump)
+        m_state.spPct = 50.0; // the level starts at half the tank: SP = the starting level
 
     const double steady = steadyLevelM(m_params, outPct);
     // Pump outlet: no steady level (NaN), start at half the tank.
@@ -85,7 +87,7 @@ void LoopModel::reset(const LoopParams &params, double outPct)
     m_state.qFcv = q;
     m_state.qIn = q;
     m_state.qHv = m_params.outletMode == OutletMode::Pump
-                      ? std::min(pumpFlowM3s(m_params), q)
+                      ? pumpFlowM3s(m_params)
                       : kHvCoefficient * (m_params.hvOpeningPct / 100.0) * std::sqrt(h);
 
     m_pipe.assign(pipeSteps(m_params.deadTimeS), q);
@@ -188,8 +190,8 @@ void LoopModel::step()
     if (m_params.outletMode == OutletMode::Pump) {
         // Constant flow, but the empty tank cannot give more than what arrives.
         st.qHv = pumpFlowM3s(m_params);
-        if (st.levelM <= 0.0)
-            st.qHv = std::min(st.qHv, st.qIn);
+        // The tank cannot give more than what it holds plus what arrives in this step.
+        st.qHv = std::min(st.qHv, st.qIn + std::max(st.levelM, 0.0) * kTankAreaM2 / kStepS);
     } else {
         st.qHv = kHvCoefficient * (m_params.hvOpeningPct / 100.0) * std::sqrt(std::max(st.levelM, 0.0));
     }
