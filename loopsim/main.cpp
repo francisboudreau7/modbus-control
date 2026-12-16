@@ -3,6 +3,7 @@
 #include "Language.h"
 #include "LoopController.h"
 #include "LoopWindow.h"
+#include "PortableSettings.h"
 #include "Scenario.h"
 
 #include <QApplication>
@@ -119,9 +120,12 @@ int main(int argc, char *argv[])
     }
     QCoreApplication::setApplicationName(QStringLiteral("Modbus Loop Simulator"));
     QCoreApplication::setApplicationVersion(QStringLiteral(MBLOOP_VERSION));
+    // Portable copy (portable.txt next to the executable): same settings folder as Modbus Control.
+    mb::enablePortableSettings(QCoreApplication::applicationDirPath());
     // v1.3.4: the simulator follows Modbus Control's Options > Language setting.
     if (!g_headless) {
-        const QSettings clientSettings(QStringLiteral("ModbusControl"), QStringLiteral("Modbus Control"));
+        const QSettings clientSettings(QSettings::defaultFormat(), QSettings::UserScope,
+                                       QStringLiteral("ModbusControl"), QStringLiteral("Modbus Control"));
         mb::installTranslators(
             mb::resolveLanguage(mb::readUiLanguage(clientSettings), QLocale::system().uiLanguages()));
     }

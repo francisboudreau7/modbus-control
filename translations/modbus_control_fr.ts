@@ -3277,6 +3277,10 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
         <translation>Modbus Control</translation>
     </message>
     <message>
+        <source>Portable copy: settings are saved in %1</source>
+        <translation>Copie portable&#xa0;: les paramètres sont enregistrés dans %1</translation>
+    </message>
+    <message>
         <source>About %1</source>
         <translation>À propos de %1</translation>
     </message>
@@ -5107,6 +5111,10 @@ Serveur&#xa0;: %3</translation>
     <message>
         <source>&lt;b&gt;Modbus Loop Simulator&lt;/b&gt; %1&lt;br&gt;Level loop 101 with the LIC-101 regulator as a Modbus TCP server, for instrumentation courses.</source>
         <translation>&lt;b&gt;Simulateur de boucle Modbus&lt;/b&gt; %1&lt;br&gt;Boucle de niveau 101 avec le régulateur LIC-101 comme serveur Modbus TCP, pour les cours d&apos;instrumentation.</translation>
+    </message>
+    <message>
+        <source>Portable copy: settings are saved in %1</source>
+        <translation>Copie portable&#xa0;: les paramètres sont enregistrés dans %1</translation>
     </message>
     <message>
         <source>Run</source>

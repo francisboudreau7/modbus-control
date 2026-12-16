@@ -3,12 +3,14 @@
 #include "LoopController.h"
 
 #include "NumberText.h"
+#include "PortableSettings.h"
 
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGraphicsEllipseItem>
@@ -981,11 +983,16 @@ LoopWindow::LoopWindow(LoopController *controller, QWidget *parent)
     });
     connect(quit, &QAction::triggered, this, &QWidget::close);
     connect(about, &QAction::triggered, this, [this] {
-        QMessageBox::about(
-            this, tr("About Modbus Loop Simulator"),
-            tr("<b>Modbus Loop Simulator</b> %1<br>Level loop 101 with the LIC-101 "
-               "regulator as a Modbus TCP server, for instrumentation courses.")
-                .arg(QCoreApplication::applicationVersion()));
+        QString text = tr("<b>Modbus Loop Simulator</b> %1<br>Level loop 101 with the LIC-101 "
+                          "regulator as a Modbus TCP server, for instrumentation courses.")
+                           .arg(QCoreApplication::applicationVersion());
+        const QString portableDir = mb::portableSettingsDir();
+        if (!portableDir.isEmpty()) {
+            text += QStringLiteral("<br><br>")
+                + tr("Portable copy: settings are saved in %1")
+                      .arg(QDir::toNativeSeparators(portableDir).toHtmlEscaped());
+        }
+        QMessageBox::about(this, tr("About Modbus Loop Simulator"), text);
     });
 
     // Controls -> controller.
