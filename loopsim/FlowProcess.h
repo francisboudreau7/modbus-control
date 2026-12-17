@@ -107,7 +107,14 @@ private:
     FlowParams m_params;
     FlowState m_state;
     std::mt19937 m_rng;
-    std::deque<double> m_delay;
+    std::deque<double> m_delay;   ///< flow (L/min) history, one entry per step, length = dead time
+    double m_lagPct = 0.0;        ///< FT-201 damping lag (% of range, noise included, not clamped)
+    double m_noisePct = 0.0;
+    int m_noiseSteps = 0;         ///< steps since the last noise sample
+
+    void resizeDelay(std::size_t n, double padValue);
+    void refreshPv();
+    void refreshPressures();
 };
 
 } // namespace mbloop
