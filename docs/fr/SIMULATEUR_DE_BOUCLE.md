@@ -1,11 +1,15 @@
-# Simulateur de boucle de niveau 101
+# Simulateur de boucles
 
 Lire en ligne : [https://francisboudreau7.github.io/modbus-control/fr/simulateur-de-boucle/](https://francisboudreau7.github.io/modbus-control/fr/simulateur-de-boucle/)
 
-English version: [Level loop 101 simulator](../LOOP_SIMULATOR.md)
+English version: [Loop simulator](../LOOP_SIMULATOR.md)
 
-`modbus_loop_sim.exe` simule une petite boucle de régulation de niveau, pour les cours et pour essayer
-l'analyse de la réponse à l'échelon de Modbus Control. Une pompe remplit un réservoir par une vanne de
+`modbus_loop_sim.exe` simule de petites boucles de régulation, pour les cours et pour essayer l'analyse
+de la réponse à l'échelon de Modbus Control. Il a trois boucles : la boucle de niveau 101 (par défaut ;
+cette partie de la page la décrit), la boucle de débit 201 et la boucle de température 301 (voir
+[Trois boucles](#trois-boucles)).
+
+Dans la boucle de niveau, une pompe remplit un réservoir par une vanne de
 régulation, et le réservoir se vide par une vanne manuelle. Le transmetteur de niveau et le régulateur
 forment un serveur Modbus TCP : Modbus Control les lit et y écrit comme avec un vrai régulateur. Le
 programme a une fenêtre avec le schéma TI, la face avant du régulateur et quelques commandes.
@@ -17,12 +21,44 @@ devient un régulateur PID qui maintient le niveau à SP : vous entrez alors le 
 l'essai à l'échelon et vous voyez la boucle fermée à l'œuvre.
 
 Contenu : [Démarrage](#démarrage), [Le schéma TI](#le-schéma-ti), [La physique](#la-physique),
+[Trois boucles](#trois-boucles), [Sortie par pompe](#sortie-par-pompe-niveau-intégrateur),
+[Boucle de débit 201](#boucle-de-débit-201), [Boucle de température 301](#boucle-de-température-301),
 [Registres Modbus](#registres-modbus), [La fenêtre](#la-fenêtre), [Le régulateur PID](#le-régulateur-pid),
 [Fichiers de scénario](#fichiers-de-scénario),
 [Exercice : essai à l'échelon](#exercice--essai-à-léchelon-avec-modbus-control),
 [Exercice : boucle fermée](#exercice--boucle-fermée),
 [Exercice : niveau intégrateur](#exercice--niveau-intégrateur),
-[Exercice : test à relais](#exercice--test-à-relais).
+[Exercice : test à relais](#exercice--test-à-relais),
+[Exercice : boucle de débit](#exercice--boucle-de-débit), [Exercice : vanne qui colle](#exercice--vanne-qui-colle),
+[Exercice : boucle de température](#exercice--boucle-de-température),
+[Exercice : bas débit et perturbations](#exercice--bas-débit-et-perturbations).
+
+## Trois boucles
+
+Le simulateur fait tourner une boucle à la fois. La boucle de niveau 101 est celle par défaut. Les deux
+autres sont la boucle de débit 201 et la boucle de température 301, décrites dans
+[Boucle de débit 201](#boucle-de-débit-201) et [Boucle de température 301](#boucle-de-température-301).
+Choisissez la boucle de l'une de ces façons :
+
+- Dans la fenêtre, le menu **Loop** (entre File et Help) : **Level loop 101**, **Flow loop 201** ou
+  **Temperature loop 301**.
+- En ligne de commande, avec `--loop level`, `--loop flow` ou `--loop temperature` (voir [Démarrage](#démarrage)).
+- Dans un fichier de scénario, avec la clé de premier niveau `"process"` : `"level"`, `"flow"` ou
+  `"temperature"`. La clé est facultative et la valeur par défaut est `"level"`. Avec `--scenario`, la boucle
+  du fichier est utilisée ; un `--loop` qui nomme une autre boucle est une erreur (code de sortie 2).
+- Dans Modbus Control, avec **Simulation > Charger une simulation...** : le simulateur démarre avec la boucle
+  du scénario choisi.
+
+Choisir une autre boucle dans le menu **Loop** demande d'abord une confirmation, car les réglages et
+l'état de la boucle en cours sont perdus. Enregistrez un scénario avant pour les conserver.
+
+Le titre de la fenêtre indique la boucle, et le schéma et la barre du bas changent avec elle. Chaque boucle
+a son régulateur : LIC-101, FIC-201 ou TIC-301. Pour les boucles de débit et de température, la face avant
+affiche PV et SP dans l'unité de la mesure, L/min ou °C, avec le % entre parenthèses (par exemple
+« PV 101.3 L/min (50.6 %) »). OUT reste en %. Les projets d'exemple `flow201.mbproj` et `temp301.mbproj`
+affichent des L/min et des °C, et Modbus Control convertit les valeurs vers et depuis le % que transportent
+les registres. Le régulateur PID, le test à relais, la vitesse et le serveur Modbus fonctionnent de la même
+façon pour les trois boucles.
 
 ## Démarrage
 
@@ -187,6 +223,154 @@ reste à 50 %.
 [examples/loop101-integrating.mbloop](../../examples/loop101-integrating.mbloop) démarre ainsi ; dans
 Modbus Control, choisissez **Boucle de niveau LIC-101, sortie par pompe (intégrateur)**.
 
+## Boucle de débit 201
+
+La boucle de débit pompe de l'eau par une vanne de régulation, puis la renvoie au réservoir. Le régulateur
+FIC-201 maintient le débit à sa consigne. La boucle est rapide : un échelon se stabilise en quelques
+secondes, et la mesure de débit est bruitée.
+
+En mots simples : la pompe prélève l'eau du réservoir TK-201 et la pousse par la vanne de régulation
+FCV-201 et l'orifice FE-201. L'eau retourne au réservoir par la vanne manuelle HV-202. Plus la vanne
+s'ouvre, plus il y a de débit. La pompe donne moins de pression quand le débit monte, et la résistance de
+la conduite augmente avec le débit : le gain baisse donc à fort débit. FT-201 mesure le débit après
+l'orifice, et FIC-201 déplace la vanne.
+
+| Étiquette | Ce que c'est |
+|---|---|
+| TK-201 | Réservoir de base. Il est grand, donc son niveau ne change pas. |
+| P-201 | Pompe centrifuge. Sa vitesse se règle dans la fenêtre (100 % par défaut). |
+| FCV-201 | Vanne de régulation de débit. **Fermée en cas de défaillance** (air pour ouvrir). Elle est commandée par la sortie OUT du régulateur (0 à 100 %). |
+| FE-201 | Orifice (élément de débit). Sa perte de pression fait partie de la résistance de la conduite. |
+| FT-201 | Transmetteur de débit : 0 à 200 L/min = 0 à 100 %. Sa sortie est l'entrée du régulateur (PV). |
+| HV-202 | Vanne manuelle sur la conduite de retour, ouverte à fond par défaut. La fermer ajoute de la résistance, donc moins de débit pour le même OUT. |
+| FIC-201 | Régulateur indicateur de débit. C'est le serveur Modbus. |
+
+Avec la vitesse s de la pompe, la position y de la tige de la vanne, l'ouverture v de HV-202 (toutes en
+fractions de 0 à 1) et le débit q en L/min :
+
+| Grandeur | Équation |
+|---|---|
+| Pression de la pompe | dp_pompe = s² × p0 − kp × q², avec p0 = 3.0 bar et kp = 4.0×10⁻⁵ bar/(L/min)² |
+| Conduite, orifice et HV-202 | dp_conduite = kl × q², avec kl = kl0 / v² et kl0 = 4.836×10⁻⁵ bar/(L/min)². Avec v = 0, il n'y a pas de débit |
+| Vanne | q = Cv × f(y) × √dp_vanne, avec Cv = 486 L/min par √bar |
+| Caractéristique de la vanne | **Linear** : f = y. **Equal percentage** : f = R^(y − 1) pour y > 0, et f = 0 à y = 0 (fermeture étanche), avec R = 50 |
+| Débit stable | q* = s × √( p0 / (kp + kl + 1 / (Cv × f)²) ) |
+| Débit | suit q* par un retard du premier ordre de 0.3 s |
+| Tige | va vers OUT d'au plus 100 / (temps de course) % par seconde. Le temps de course est de 2 s par défaut |
+
+**Débit stable.** Avec les réglages par défaut (P-201 à 100 %, HV-202 ouverte à fond), le débit stable est :
+
+| OUT | Equal percentage (par défaut) | Linear |
+|---|---|---|
+| 30 % | 52 L/min | 149 L/min |
+| 50 % | 100 L/min | 169 L/min |
+| 70 % | 150 L/min | 176 L/min |
+| 100 % | 180 L/min | 180 L/min |
+
+Avec la vanne linéaire, le gain est élevé aux petites ouvertures et baisse quand la vanne s'ouvre. Avec
+égal pourcentage, il monte avec l'ouverture. Avec les réglages par défaut, OUT 50 % donne environ 100 L/min
+et OUT 100 % environ 170 à 190 L/min. Une constante de temps d'échelon est d'environ 1 à 2 s, à cause de la
+course, du retard du débit et de l'amortissement ensemble.
+
+**Frottement statique.** Le frottement statique de FCV-201 est une zone morte b (0 à 5 %). Avec b > 0, la
+tige reste en place tant que OUT diffère de la tige de plus de b. Elle glisse alors, à la vitesse de course,
+jusqu'à OUT moins b / 2 du côté du mouvement, puis colle de nouveau (collage-glissement). OUT à 0 % ou à 100 %
+amène la tige en butée : la vanne se ferme quand même. Un PID en Auto montre alors un cycle limite : PV oscille sans cesse
+autour de SP.
+
+**Mesure.** FT-201 lit le débit après le temps mort (0.2 s par défaut). Il ajoute ensuite du bruit, une
+valeur aléatoire uniforme de ±1 % de l'étendue (une nouvelle valeur toutes les 0.05 s), et l'amortissement
+de 0.5 s filtre le résultat. Le bruit s'ajoute avant l'amortissement, comme pour LT-101.
+
+**Commandes de la fenêtre.** La barre du bas contient :
+
+- **P-201 speed** (glissière, 0 à 100 %, 100 % par défaut). Une pompe plus lente donne moins de débit à OUT égal.
+- **HV-202 opening** (glissière, 0 à 100 %, 100 % par défaut). La fermer est une perturbation de charge.
+- **FCV-201 characteristic** (liste : **Linear** ou **Equal percentage** ; par défaut **Equal percentage**).
+- **FCV-201 stiction** (glissière, 0 à 5 %, 0 % par défaut). Voir [Exercice : vanne qui colle](#exercice--vanne-qui-colle).
+
+Ces réglages sont propres au scénario (voir [Fichiers de scénario](#fichiers-de-scénario)) : temps de course
+de FCV-201 (0 à 30 s, 2 s par défaut), temps mort (0 à 5 s, 0.2 s par défaut), bruit de FT-201 (0 à 5 %,
+1 % par défaut) et amortissement de FT-201 (0 à 10 s, 0.5 s par défaut).
+
+## Boucle de température 301
+
+La boucle de température chauffe l'eau à la vapeur. L'eau traverse le réservoir agité TK-301, et un
+serpentin à vapeur dans le réservoir la chauffe. La vanne de vapeur TV-301 règle le débit de vapeur. Le
+transmetteur de température TT-301 est dans un doigt de gant sur la conduite de sortie, et TIC-301 maintient
+la température de sortie à sa consigne. La boucle est lente : un échelon se stabilise en une dizaine de
+minutes de temps procédé, et le temps mort augmente à bas débit.
+
+En mots simples : l'eau d'entrée arrive dans TK-301 à la température d'entrée et sort au débit traversant.
+Le serpentin ajoute de la chaleur, donc plus il y a de vapeur, plus l'eau est chaude. L'eau atteint TT-301
+après un retard égal au volume de la conduite de sortie divisé par le débit. À bas débit, la chaleur par
+litre augmente, donc le gain monte, et la constante de temps du réservoir et le temps mort augmentent aussi.
+
+| Étiquette | Ce que c'est |
+|---|---|
+| TK-301 | Réservoir agité de 40 L d'eau. Sa température est la température de sortie. |
+| Serpentin (Coil) | Chauffe l'eau de TK-301. Son retard métallique est de 30 s. |
+| TV-301 | Vanne de vapeur. **Fermée en cas de défaillance**. Linéaire par défaut, ou à égal pourcentage. La course complète prend 5 s. |
+| Conduite de sortie | 5 L entre TK-301 et TT-301. Elle fixe le temps mort. |
+| TT-301 | Transmetteur de température, 0 à 100 °C, dans un doigt de gant (retard de 10 s). Sa sortie est l'entrée du régulateur (PV). |
+| TIC-301 | Régulateur indicateur de température. C'est le serveur Modbus. |
+
+Avec la pression de vapeur Ps (bar), la position y de la tige et le débit traversant F (L/min) :
+
+| Grandeur | Équation |
+|---|---|
+| Débit de vapeur | ms = Cs × f(y) × Ps, avec Cs = 0.0175 kg/s par bar à pleine ouverture. À 3 bar et pleine ouverture : 189 kg/h |
+| Chaleur de la vapeur | Qs = ms × 2.2 MJ/kg. À 3 bar et pleine ouverture : 115.5 kW |
+| Chaleur dans l'eau | Qc suit Qs par un retard du premier ordre de 30 s (le métal du serpentin) |
+| Réservoir | V × ρ × c × dT/dt = F × ρ × c × (Ti − T) + Qc, avec V = 40 L, ρ = 1 kg/L, c = 4186 J/(kg·K) et Ti la température d'entrée. T est bloquée à 100 °C (ébullition) |
+| Conduite de sortie | TT-301 voit la température du réservoir 5 L / F plus tôt : 15 s à 20 L/min, 30 s à 10 L/min |
+| TT-301 | Retard du doigt de gant de 10 s sur la température retardée. Bruit de ±0.05 % (une nouvelle valeur toutes les 0.1 s, avant le retard) |
+| Vanne | la tige va vers OUT d'au plus 100 / 5 % par seconde |
+
+**Température stable.** Avec l'entrée à 15 °C, le débit traversant à 20 L/min et la vapeur à 3 bar (les
+réglages par défaut), la température stable est :
+
+| OUT | Linear (par défaut) | Equal percentage |
+|---|---|---|
+| 30 % | 39.8 °C | 20.4 °C |
+| 50 % | 56.4 °C | 26.7 °C |
+| 70 % | 72.9 °C | 40.6 °C |
+| 100 % | 97.8 °C | 97.8 °C |
+
+La pleine ouverture chauffe 20 L/min de 82.8 K : l'eau atteint donc 97.8 °C, juste sous l'ébullition. Le
+débit traversant change beaucoup le résultat (vanne linéaire, même entrée et même vapeur) :
+
+| OUT | 10 L/min | 20 L/min | 40 L/min |
+|---|---|---|---|
+| 30 % | 64.7 °C | 39.8 °C | 27.4 °C |
+| 50 % | 97.8 °C | 56.4 °C | 35.7 °C |
+| 70 % | ébullition | 72.9 °C | 44.0 °C |
+| 100 % | ébullition | 97.8 °C | 56.4 °C |
+
+**Réponse à l'échelon.** Pour un échelon de OUT de 50 à 60 % à 20 L/min, le modèle de Smith donne K 0.83 %/%,
+L 52 s et T 127 s (temps procédé). À 10 L/min, un échelon de OUT de 30 à 40 % donne K 1.60 %/%, L 72 s et
+T 227 s. La constante de temps du réservoir est V / F : 2 minutes à 20 L/min.
+
+**Ébullition.** L'eau est bloquée à 100 °C. Quand elle bout, le schéma affiche **Boiling!**, et la température
+cesse de monter. Un échelon qui entre dans l'ébullition donne un K et un T faux, comme le trop-plein de la
+boucle de niveau.
+
+**Vitesse.** Un échelon se stabilise en une dizaine de minutes de temps procédé. Les préréglages tournent donc
+à ×5, et les temps que Modbus Control affiche sont cinq fois plus courts que les temps procédé.
+
+**Commandes de la fenêtre.** La barre du bas contient :
+
+- **Inlet temperature** (glissière, 0 à 50 °C, 15 °C par défaut). C'est une perturbation. La même valeur est le
+  registre Modbus décrit dans [Registres Modbus](#registres-modbus).
+- **Through-flow** (glissière, 5 à 40 L/min, 20 L/min par défaut). Moins de débit élève la température et
+  allonge le temps mort.
+- **Steam pressure** (glissière, 0 à 6 bar, 3 bar par défaut).
+- **TV-301 characteristic** (liste : **Linear** ou **Equal percentage** ; par défaut **Linear**).
+
+Ces réglages sont propres au scénario : temps de course de TV-301 (0 à 60 s, 5 s par défaut), retard du
+serpentin (0 à 120 s, 30 s par défaut), retard du doigt de gant (0 à 60 s, 10 s par défaut) et bruit de
+TT-301 (0 à 5 %, 0.05 % par défaut).
+
 ## Registres Modbus
 
 Le serveur répond à n'importe quel numéro d'unité. Les valeurs sont des `float32` dans l'ordre `ABCD`
@@ -207,6 +391,20 @@ dans les trames sont plus petites de un.
 | Vitesse de P-101 (perturbation 1) | Registre de maintien (FC03, FC16) | 9-10 | 8-9 | 0 à 100 % |
 | Ouverture de HV-102 (perturbation 2) | Registre de maintien (FC03, FC16) | 11-12 | 10-11 | 0 à 100 % |
 | Débit de P-102 (perturbation 3) | Registre de maintien (FC03, FC16) | 13-14 | 12-13 | 0 à 300 L/min |
+
+Les trois boucles partagent la même table. Les registres PV, SP, OUT, A/M et relais sont les mêmes pour chaque
+boucle, et la position de la vanne (registres d'entrée 3-4) est celle de la vanne de la boucle en marche. Seuls
+les registres de perturbation dépendent de la boucle :
+
+| Boucle | Registres 9-10 (emplacement 0) | Registres 11-12 (emplacement 1) | Registres 13-14 (emplacement 2) |
+|---|---|---|---|
+| Niveau 101 | Vitesse de P-101, 0 à 100 % | Ouverture de HV-102, 0 à 100 % | Débit de P-102, 0 à 300 L/min |
+| Débit 201 | Vitesse de P-201, 0 à 100 % | Ouverture de HV-202, 0 à 100 % | non utilisé (exception 2) |
+| Température 301 | Température d'entrée, 0 à 50 °C | Débit traversant, 5 à 40 L/min | Pression de vapeur, 0 à 6 bar |
+
+Les perturbations s'écrivent dans leur propre unité, et non en %. Leur plage est celle du tableau : une
+valeur hors de la plage est refusée avec l'exception 3, comme pour SP et OUT. Les adresses de protocole sont
+plus petites de un que les numéros affichés.
 
 Règles, comme le CM50 :
 
@@ -400,6 +598,70 @@ lui, la boucle démarre à l'état stable pour OUT = 50 %.
 [examples/loop101-step.mbloop](../../examples/loop101-step.mbloop) contient les réglages par défaut à la
 vitesse ×1, pour l'essai à l'échelon ci-dessous. Un enseignant peut enregistrer d'autres scénarios :
 un temps mort plus long, plus de bruit, une vanne plus lente, une pompe plus petite.
+
+La clé de premier niveau facultative `"process"` choisit la boucle : `"level"` (par défaut), `"flow"` ou
+`"temperature"`. Elle n'est écrite que si elle n'est pas `"level"`, donc les fichiers de niveau restent les
+mêmes. Pour les boucles de débit et de température, l'objet `settings` contient les clés de cette boucle, toutes
+facultatives. Un choix s'écrit par son numéro (0 est le premier choix). `speedFactor` est accepté pour toutes les
+boucles. L'objet `state` accepte `outPct`, `spPct` et `stemPct` ; `levelPct` et `outlet` sont des clés inconnues.
+
+Boucle de débit 201 (clés de `settings`) :
+
+| Clé (dans `settings`) | Plage | Par défaut |
+|---|---|---|
+| `pumpSpeedPct` | 0 à 100 | 100 |
+| `hvOpeningPct` | 0 à 100 | 100 |
+| `valveCharacteristic` | 0 (linéaire) ou 1 (égal pourcentage) | 1 |
+| `stictionPct` | 0 à 5 | 0 |
+| `strokeS` | 0 à 30 | 2 |
+| `deadTimeS` | 0 à 5 | 0.2 |
+| `ftNoisePct` | 0 à 5 | 1 |
+| `ftDampingS` | 0 à 10 | 0.5 |
+| `speedFactor` | 1, 2 ou 5 | 1 |
+
+Boucle de température 301 (clés de `settings`) :
+
+| Clé (dans `settings`) | Plage | Par défaut |
+|---|---|---|
+| `inletTempC` | 0 à 50 | 15 |
+| `throughFlowLpm` | 5 à 40 | 20 |
+| `steamPressureBar` | 0 à 6 | 3 |
+| `valveCharacteristic` | 0 (linéaire) ou 1 (égal pourcentage) | 0 |
+| `strokeS` | 0 à 60 | 5 |
+| `coilLagS` | 0 à 120 | 30 |
+| `thermowellS` | 0 à 60 | 10 |
+| `ttNoisePct` | 0 à 5 | 0.05 |
+| `speedFactor` | 1, 2 ou 5 | 1 |
+
+Un scénario de débit, `examples/flow201-sticky-valve.mbloop` :
+
+```json
+{
+  "format": "modbus-loop-scenario",
+  "version": 1,
+  "process": "flow",
+  "settings": { "stictionPct": 2, "speedFactor": 1 },
+  "pid": { "mode": "auto", "kp": 0.3, "tiS": 1, "tdS": 0, "action": "reverse" },
+  "state": { "outPct": 50, "spPct": 50, "stemPct": 50 }
+}
+```
+
+Un scénario de température, `examples/temp301-low-flow.mbloop` :
+
+```json
+{
+  "format": "modbus-loop-scenario",
+  "version": 1,
+  "process": "temperature",
+  "settings": { "throughFlowLpm": 10, "speedFactor": 5 },
+  "pid": { "mode": "manual", "kp": 1.49, "tiS": 128, "tdS": 0, "action": "reverse" },
+  "state": { "outPct": 30, "spPct": 64.7, "stemPct": 30 }
+}
+```
+
+Les exemples des autres boucles sont dans le dossier `examples` : `flow201-step.mbloop` (par défaut, Manual),
+`flow201-linear-valve.mbloop` (vanne linéaire, Manual à OUT 30 %), `temp301-step.mbloop` (par défaut à la vitesse
+×5, Manual) et `temp301-cold-inlet.mbloop` (Auto avec Kp 1.49 et Ti 128 s, à SP 56.4 °C).
 
 ## Exercice : essai à l'échelon avec Modbus Control
 
@@ -723,3 +985,124 @@ pas et est lent. Tyreus-Luyben a été conçu pour cela : les mêmes Ku et Pu, u
 près pareil (environ 5.9 %/%). Réglez h à 0 : Ku sort plus haut (environ 6.6 %/%), l'hystérésis fait donc
 partie de l'estimation. Mettez le relais en marche et arrêtez-le depuis Modbus Control avec la bobine 2
 (voir [Registres Modbus](#registres-modbus)), et écrivez d et h dans les registres de maintien 5 à 8.
+
+## Exercice : boucle de débit
+
+Vous mesurez le procédé de débit à OUT = 50 %, vous réglez FIC-201 avec trois règles et vous les comparez en Auto.
+La boucle est rapide, donc les temps sont en secondes. Pour les panneaux, voir [Analyse](GUIDE_UTILISATEUR.md#analyse-réponse-à-léchelon)
+dans le Guide de l'utilisateur.
+
+1. Dans Modbus Control, choisissez **Simulation > Charger une simulation...**, sélectionnez « Boucle de débit FIC-201, essai à
+   l'échelon » et cliquez sur **Charger**. Le simulateur démarre en Manual, avec OUT à 50 % et le débit à 100 L/min.
+   La vitesse ×1 convient à cette boucle. (Ou démarrez `bin\modbus_loop_sim.exe --scenario examples\flow201-step.mbloop`
+   depuis le dossier d'installation, voir [Démarrage](#démarrage).)
+2. Attendez 10 s. **FT-201 PV** est à environ 50 % et plat, avec un peu de bruit.
+3. Dans le panneau **Quick write**, cliquez sur **B: 60** pour faire passer OUT de 50 à 60 %. Attendez 10 s.
+4. Ouvrez le panneau **Analysis**, zone **Open loop**. Le projet a déjà la PV et la CO (**FIC-201 OUT**) choisies.
+   Cliquez sur **Find step**, ou placez C1 juste avant l'échelon et C2 après la stabilisation de PV avec **Place cursors**.
+5. Lisez K, L et T. Attendez-vous à un K d'environ 1.4 %/% (2.7 L/min pour chaque % de OUT), un L d'environ 0.5 s et un
+   T d'environ 0.7 s avec la méthode de Smith. Le projet scrute toutes les 100 ms : L ne dure que quelques
+   échantillons. Zoomez la tendance sur l'échelon avant de le lire.
+
+**Réglez la boucle.** Dans **Open loop**, dans le groupe Tuning, comparez les règles. Les lignes PI de ce modèle sont
+(environ) :
+
+| Règle | Régulateur | Kp | Ti |
+|---|---|---|---|
+| IMC / lambda, λ = Auto (= L) | PI | 0.50 | 0.66 s |
+| Ziegler-Nichols | PI | 0.91 | 1.6 s |
+| Cohen-Coon | PI | 0.97 | 0.7 s |
+
+6. Mettez OUT à 50 % et attendez un état stable (PV et SP à 100 L/min). Sur la face avant, entrez le Kp et le Ti de la
+   règle, laissez Td à 0 et l'action à Reverse, puis cliquez sur **MAN** pour passer à **AUTO**.
+7. Écrivez 120 dans **FIC-201 SP** (Modbus Control envoie 60 %, donc c'est un échelon de +10 % de l'étendue). Dans la
+   zone **Closed loop**, placez C1 avant le changement et C2 après la stabilisation de PV, choisissez **Setpoint step**
+   et lisez **Overshoot** et **Settling time**. Attendez-vous à environ : IMC 3.7 % et 1.5 s ; Ziegler-Nichols pas de
+   dépassement et 5.0 s ; Cohen-Coon environ 44 % et une stabilisation longue.
+8. Écrivez 100 dans **FIC-201 SP**, attendez l'état stable, puis refaites les étapes 6 et 7 pour les autres règles.
+
+**Pourquoi pas la dérivée.** Entrez Td = 0.2 s avec les valeurs IMC et refaites l'échelon avec PV stable. La dérivée
+agit sur le bruit de FT-201 (±1 %, une nouvelle valeur toutes les 0.05 s). OUT gigote même quand le débit est stable,
+et la vanne travaille pour rien. Gardez Td à 0 pour cette boucle, comme pour la boucle de niveau.
+
+**Amortissement de FT-201.** L'amortissement est un réglage de scénario. Copiez `examples\flow201-step.mbloop` dans deux
+nouveaux fichiers, mettez `"ftDampingS"` dans `"settings"` à 0 dans l'un et à 2 dans l'autre, et démarrez le simulateur
+avec chacun (`--scenario`, depuis le dossier d'installation). Observez le bruit de **FT-201 PV** dans Trend, puis refaites
+l'essai à l'échelon. Un amortissement plus grand donne une PV plus lisse, mais il ajoute un retard : L et T augmentent,
+et le réglage de l'étape 5 n'est plus le meilleur.
+
+## Exercice : vanne qui colle
+
+La vanne de cette boucle a une zone morte (frottement statique) : la tige colle, puis saute. Un PI en Auto oscille alors.
+Vous voyez le cycle, vous comparez la sortie du régulateur et la position de la vanne, et vous trouvez la cause.
+
+1. Chargez « Boucle de débit FIC-201, vanne qui colle » avec **Simulation > Charger une simulation...**. Le simulateur démarre
+   en Auto à SP 50 % (100 L/min), avec **FCV-201 stiction** à 2 %, Kp 0.3 et Ti 1 s.
+2. Attendez environ une minute, pour deux ou trois cycles. PV oscille autour de SP d'environ 1.4 % de l'étendue (environ
+   3 L/min de crête à crête), avec une période d'environ 28 s.
+3. Ajoutez **FCV-201 position** à Trend (le projet ne la trace pas : activez son tracé). Comparez-la avec **FIC-201 OUT**.
+   OUT bouge en douceur, mais la tige reste en place puis saute.
+4. Dans la fenêtre, mettez **FCV-201 stiction** à 0 %. PV se stabilise sur SP : le PI fonctionne, et c'est la vanne qui
+   cause le cycle.
+5. Remettez le frottement à 2 %, puis cliquez sur **AUTO** pour passer à **MAN** et mettez OUT à 50 %. Dans **Open loop**,
+   faites un échelon montant (OUT de 50 à 55 %, saisi dans la case OUT), cliquez sur **Keep this result**, puis un échelon
+   descendant (OUT de 55 à 50 %) et cliquez de nouveau sur **Keep this result**. Les deux résultats gardés diffèrent : avec
+   le frottement, la tige se déplace différemment dans chaque sens.
+6. Deux façons d'apaiser la boucle : moins d'action intégrale (Ti = 2 s : la période passe à environ 54 s, et la vanne bouge
+   moins souvent), ou Manual (la boucle est ouverte, donc la vanne ne cycle plus, mais le débit n'est plus régulé). La cure
+   de la cause, c'est la vanne elle-même.
+7. Chargez « Boucle de débit FIC-201, vanne linéaire » (elle démarre en Manual à OUT 30 %, débit 149 L/min). Faites le même
+   échelon de 10 % à OUT 30 % avec la vanne linéaire, puis avec la vanne à égal pourcentage (par défaut), et comparez le K.
+   Avec la vanne linéaire, le gain baisse quand la vanne s'ouvre. Avec égal pourcentage, il monte avec l'ouverture (le débit
+   stable est de 52 L/min à 30 % et de 100 L/min à 50 %).
+
+## Exercice : boucle de température
+
+Ce procédé est lent. Son temps mort est long et sa constante de temps se mesure en minutes. Vous le mesurez, vous comparez les
+règles de réglage, vous vérifiez la prédiction en Auto, et vous trouvez le gain critique avec le test à relais.
+
+1. Chargez « Boucle de température TIC-301, essai à l'échelon ». Le simulateur démarre en Manual à OUT 50 % (56.4 °C), avec
+   l'entrée à 15 °C et un débit traversant de 20 L/min. La vitesse est ×5. Attendez que **TT-301 PV** soit plat.
+2. Dans le panneau **Quick write**, cliquez sur **B: 60**. Attendez environ 2 minutes d'horloge (10 minutes de temps procédé)
+   pour que PV se stabilise.
+3. Ouvrez **Analysis**, zone **Open loop**, et lisez K, L et T. Attendez-vous à un K d'environ 0.83 %/%, et à environ 10 s pour L
+   et 25 s pour T à l'horloge : multipliez les temps de Modbus Control par 5 pour avoir les temps procédé (52 s et 127 s, voir
+   [La fenêtre](#la-fenêtre)).
+4. Dans le groupe Tuning, comparez les lignes PI (temps procédé) : IMC / lambda, λ = Auto (= L), Kp 1.49, Ti 127 s ;
+   Ziegler-Nichols, Kp 2.67, Ti 173 s ; Cohen-Coon, Kp 2.78, Ti 94 s.
+5. Mettez OUT à 50 % et attendez que PV soit plat à 56.4 °C. Entrez le Kp et le Ti de la règle, puis cliquez sur **MAN** pour
+   passer à **AUTO**. Écrivez 66.4 dans **TIC-301 SP** (+10 °C) et mesurez l'échelon dans **Closed loop** : C1 avant le
+   changement, C2 après la stabilisation de PV. Attendez-vous à environ : IMC 5 % de dépassement et 278 s ; Ziegler-Nichols
+   17 % et 370 s ; Cohen-Coon 45 % et 514 s. Les temps de stabilisation sont des temps procédé.
+6. Dans **Closed loop**, cochez **Predict from the open-loop model** et comparez les courbes prédites (pointillés) et la colonne
+   Predicted avec les valeurs mesurées, pour chaque règle.
+7. Test à relais : écrivez 58.4 dans **TIC-301 SP** (2 °C au-dessus de PV), pour que PV soit hors de la bande SP ± h. Vérifiez
+   d = 10 % et h = 0.5 % (pour cette boucle, 0.5 % de l'étendue vaut 0.5 °C) et cliquez sur **Relay test**. OUT passe entre
+   60 % et 40 %. Le cycle de cette boucle est long : laissez-le tourner plusieurs cycles. Ensuite, dans la zone **Ultimate test**,
+   placez C1 et C2 autour de quatre cycles, choisissez **Relay test** et lisez les résultats comme dans
+   [Exercice : test à relais](#exercice--test-à-relais).
+
+## Exercice : bas débit et perturbations
+
+Le gain et le temps mort de cette boucle dépendent du débit traversant. Un réglage juste à 20 L/min dépasse davantage à
+10 L/min. Ensuite, vous perturbez la boucle avec la température d'entrée.
+
+1. Chargez « Boucle de température TIC-301, faible débit traversant ». Le simulateur démarre en Manual à OUT 30 % (64.7 °C),
+   avec un débit traversant de 10 L/min.
+2. Une fois PV plat, entrez 40 dans la case **OUT** de la face avant et appuyez sur Entrée. Attendez que PV se stabilise
+   (environ 2 minutes d'horloge à ×5).
+3. Dans **Open loop**, lisez K, L et T. Attendez-vous à un K d'environ 1.60 %/%, un L d'environ 72 s et un T d'environ 227 s
+   (temps procédé). À 20 L/min, le même échelon donnait K 0.83 %/%, L 52 s et T 127 s : le gain est plus grand, et le temps
+   mort et la constante de temps sont plus longs.
+4. Entrez Kp 1.49 et Ti 128 s (le réglage de l'échelon à 20 L/min), mettez SP à 64.7 °C et cliquez sur **MAN** pour passer à
+   **AUTO**. Écrivez 74.7 dans **TIC-301 SP** et mesurez l'échelon dans **Closed loop**. Le dépassement est plus grand que les 5 %
+   mesurés à 20 L/min. Remettez le curseur **Through-flow** à 20 L/min et refaites l'essai pour voir la différence.
+5. Chargez « Boucle de température TIC-301, entrée froide (perturbation) ». Le simulateur démarre en Auto à SP 56.4 °C, avec
+   l'entrée à 15 °C et un débit traversant de 20 L/min.
+6. Dans **Closed loop**, **3. Test**, choisissez **Disturbance**. Placez C1 avant d'écrire la température d'entrée et C2 après le
+   retour de PV à SP.
+7. Dans Modbus Control, écrivez 5 dans l'étiquette **Inlet temperature** (la glissière **Inlet temperature** de la fenêtre fait la
+   même chose). Une perturbation est acceptée en Auto. L'entrée plus froide fait baisser PV, et le régulateur ouvre TV-301 pour le
+   ramener. Lisez **Max deviation**, **Time of max deviation**, **Settling time** et le mouvement de OUT dans le tableau.
+8. Réécrivez 15 dans **Inlet temperature** pour terminer la perturbation, et mesurez le retour avec le même test.
+

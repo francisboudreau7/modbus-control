@@ -2010,11 +2010,22 @@ section suivante).
 Le menu **Simulation** charge une simulation du [simulateur de boucle](SIMULATEUR_DE_BOUCLE.md) en une
 seule étape. Choisissez **Simulation > Charger une simulation...**. La boîte de dialogue liste les
 simulations prises en charge par le simulateur de boucle, avec une description d'une ligne pour celle
-qui est sélectionnée. Il n'y a pas de sélecteur de fichier. La liste contient deux
-entrées : « Boucle de niveau LIC-101, essai à l'échelon », qui utilise `loop101-step.mbloop` et
-`loop101.mbproj`, et « Boucle de niveau LIC-101, sortie par pompe (intégrateur) », qui utilise
-`loop101-integrating.mbloop` et le même projet. La seconde a une pompe à débit constant à la place de la
-vanne manuelle : le niveau est donc un procédé intégrateur.
+qui est sélectionnée. Il n'y a pas de sélecteur de fichier. La liste contient huit entrées, une par
+scénario. Chacune charge le projet indiqué dans le tableau :
+
+| Entrée | Scénario | Projet |
+|---|---|---|
+| « Boucle de niveau LIC-101, essai à l'échelon » | `loop101-step.mbloop` | `loop101.mbproj` |
+| « Boucle de niveau LIC-101, sortie par pompe (intégrateur) » | `loop101-integrating.mbloop` | `loop101.mbproj` |
+| « Boucle de débit FIC-201, essai à l'échelon » | `flow201-step.mbloop` | `flow201.mbproj` |
+| « Boucle de débit FIC-201, vanne qui colle » | `flow201-sticky-valve.mbloop` | `flow201.mbproj` |
+| « Boucle de débit FIC-201, vanne linéaire » | `flow201-linear-valve.mbloop` | `flow201.mbproj` |
+| « Boucle de température TIC-301, essai à l'échelon » | `temp301-step.mbloop` | `temp301.mbproj` |
+| « Boucle de température TIC-301, faible débit traversant » | `temp301-low-flow.mbloop` | `temp301.mbproj` |
+| « Boucle de température TIC-301, entrée froide (perturbation) » | `temp301-cold-inlet.mbloop` | `temp301.mbproj` |
+
+L'entrée de sortie par pompe a une pompe à débit constant à la place de la vanne manuelle : le niveau est
+donc un procédé intégrateur.
 
 Choisissez une simulation et cliquez sur **Charger**. Modbus Control fait alors ce qui suit.
 

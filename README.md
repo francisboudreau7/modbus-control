@@ -47,8 +47,8 @@ extracting it (right-click > Properties > Unblock), so that Windows SmartScreen 
 - French interface: Options > Language (system language, English or Français)
 - Test server `modbus_test_server` with simulated signals, coils and fault injection
   ([docs/TEST_SERVER.md](docs/TEST_SERVER.md))
-- Loop simulator `modbus_loop_sim`: a level control loop (P&ID, LIC-101 faceplate) that is a Modbus TCP
-  server, for step tests and classes ([docs/LOOP_SIMULATOR.md](docs/LOOP_SIMULATOR.md))
+- Loop simulator `modbus_loop_sim`: level, flow and temperature control loops (P&ID, faceplate) that are
+  Modbus TCP servers, for step tests and classes ([docs/LOOP_SIMULATOR.md](docs/LOOP_SIMULATOR.md))
 - PID auto mode in the loop simulator: switch LIC-101 to AUTO, enter Kp, Ti and Td and test a tuning on a
   closed loop
 - Simulation > Load simulation: starts the loop simulator and connects to it in one step

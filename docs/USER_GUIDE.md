@@ -1888,10 +1888,21 @@ section).
 
 The **Simulation** menu loads a simulation of the [Loop simulator](LOOP_SIMULATOR.md) in one step.
 Choose **Simulation > Load simulation...**. The window lists the simulations that the Loop Simulator
-supports, with a one-line description of the selected one. There is no file dialog. The list has two
-entries: "Level loop LIC-101, step test", which uses `loop101-step.mbloop` and `loop101.mbproj`, and
-"Level loop LIC-101, pumped outlet (integrating)", which uses `loop101-integrating.mbloop` and the same
-project. The second one has a constant-flow pump instead of the hand valve, so the level is an
+supports, with a one-line description of the selected one. There is no file dialog. The list has eight
+entries, one for each scenario. Each one loads the project named in the table:
+
+| Entry | Scenario | Project |
+|---|---|---|
+| Level loop LIC-101, step test | `loop101-step.mbloop` | `loop101.mbproj` |
+| Level loop LIC-101, pumped outlet (integrating) | `loop101-integrating.mbloop` | `loop101.mbproj` |
+| Flow loop FIC-201, step test | `flow201-step.mbloop` | `flow201.mbproj` |
+| Flow loop FIC-201, sticky valve | `flow201-sticky-valve.mbloop` | `flow201.mbproj` |
+| Flow loop FIC-201, linear valve | `flow201-linear-valve.mbloop` | `flow201.mbproj` |
+| Temperature loop TIC-301, step test | `temp301-step.mbloop` | `temp301.mbproj` |
+| Temperature loop TIC-301, low through-flow | `temp301-low-flow.mbloop` | `temp301.mbproj` |
+| Temperature loop TIC-301, cold inlet (disturbance) | `temp301-cold-inlet.mbloop` | `temp301.mbproj` |
+
+The pumped outlet entry has a constant-flow pump instead of the hand valve, so the level is an
 integrating process.
 
 Choose a simulation and press **Load**. Modbus Control then:
