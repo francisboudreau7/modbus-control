@@ -1,0 +1,164 @@
+{
+  "format": "modbus-control-project",
+  "version": 1,
+  "hiddenColumns": [
+    "raw",
+    "offset",
+    "axis",
+    "color"
+  ],
+  "connection": {
+    "host": "127.0.0.1",
+    "port": 1601,
+    "unitId": 1,
+    "timeoutMs": 1000,
+    "pollPeriodMs": 100
+  },
+  "addressBase": 1,
+  "nextTagId": 9,
+  "tags": [
+    {
+      "id": 1,
+      "name": "TT-301 PV",
+      "area": "input",
+      "address": 0,
+      "type": "float32",
+      "byteOrder": "ABCD",
+      "gain": 1.0,
+      "offset": 0.0,
+      "unit": "°C",
+      "color": "#1f77b4",
+      "plotted": true,
+      "writable": false
+    },
+    {
+      "id": 2,
+      "name": "TIC-301 SP",
+      "area": "holding",
+      "address": 0,
+      "type": "float32",
+      "byteOrder": "ABCD",
+      "gain": 1.0,
+      "offset": 0.0,
+      "unit": "°C",
+      "color": "#ff7f0e",
+      "plotted": false,
+      "writable": true,
+      "writeMin": 0,
+      "writeMax": 100
+    },
+    {
+      "id": 3,
+      "name": "TIC-301 OUT",
+      "area": "holding",
+      "address": 2,
+      "type": "float32",
+      "byteOrder": "ABCD",
+      "gain": 1.0,
+      "offset": 0.0,
+      "unit": "%",
+      "color": "#2ca02c",
+      "plotted": true,
+      "writable": true,
+      "writeMin": 0,
+      "writeMax": 100,
+      "quickA": 50,
+      "quickB": 60
+    },
+    {
+      "id": 4,
+      "name": "TIC-301 A/M",
+      "area": "coil",
+      "address": 0,
+      "type": "bool",
+      "unit": "",
+      "color": "#9467bd",
+      "plotted": false,
+      "writable": true
+    },
+    {
+      "id": 5,
+      "name": "TV-301 position",
+      "area": "input",
+      "address": 2,
+      "type": "float32",
+      "byteOrder": "ABCD",
+      "gain": 1.0,
+      "offset": 0.0,
+      "unit": "%",
+      "color": "#8c564b",
+      "plotted": false,
+      "writable": false
+    },
+    {
+      "id": 6,
+      "name": "Inlet temperature",
+      "area": "holding",
+      "address": 8,
+      "type": "float32",
+      "byteOrder": "ABCD",
+      "gain": 1.0,
+      "offset": 0.0,
+      "unit": "°C",
+      "color": "#e377c2",
+      "plotted": false,
+      "writable": true,
+      "writeMin": 0,
+      "writeMax": 50
+    },
+    {
+      "id": 7,
+      "name": "Through-flow",
+      "area": "holding",
+      "address": 10,
+      "type": "float32",
+      "byteOrder": "ABCD",
+      "gain": 1.0,
+      "offset": 0.0,
+      "unit": "L/min",
+      "color": "#7f7f7f",
+      "plotted": false,
+      "writable": true,
+      "writeMin": 5,
+      "writeMax": 40
+    },
+    {
+      "id": 8,
+      "name": "Steam pressure",
+      "area": "holding",
+      "address": 12,
+      "type": "float32",
+      "byteOrder": "ABCD",
+      "gain": 1.0,
+      "offset": 0.0,
+      "unit": "bar",
+      "color": "#bcbd22",
+      "plotted": false,
+      "writable": true,
+      "writeMin": 0,
+      "writeMax": 6
+    }
+  ],
+  "analysis": {
+    "pvTag": 1,
+    "setpointTags": [
+      1
+    ],
+    "deltaCoTag": 3,
+    "percents": [
+      0,
+      28.3,
+      63.2
+    ],
+    "reference": "cursor",
+    "referenceWindowS": 1,
+    "smoothingS": 0,
+    "method": "smith",
+    "modelPercents": [
+      0,
+      63.2
+    ],
+    "showModel": true,
+    "guideLines": true
+  }
+}

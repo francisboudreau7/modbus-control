@@ -1,0 +1,21 @@
+{
+  "format": "modbus-loop-scenario",
+  "version": 1,
+  "process": "temperature",
+  "settings": {
+    "throughFlowLpm": 10,
+    "speedFactor": 5
+  },
+  "pid": {
+    "mode": "manual",
+    "kp": 1.49,
+    "tiS": 128,
+    "tdS": 0,
+    "action": "reverse"
+  },
+  "state": {
+    "outPct": 30,
+    "spPct": 64.7,
+    "stemPct": 30
+  }
+}

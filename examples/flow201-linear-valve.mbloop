@@ -1,0 +1,21 @@
+{
+  "format": "modbus-loop-scenario",
+  "version": 1,
+  "process": "flow",
+  "settings": {
+    "valveCharacteristic": 0,
+    "speedFactor": 1
+  },
+  "pid": {
+    "mode": "manual",
+    "kp": 0.3,
+    "tiS": 1,
+    "tdS": 0,
+    "action": "reverse"
+  },
+  "state": {
+    "outPct": 30,
+    "spPct": 74.4,
+    "stemPct": 30
+  }
+}

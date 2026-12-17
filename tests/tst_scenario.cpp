@@ -1,10 +1,13 @@
 #include "LoopController.h"
 #include "Scenario.h"
 
+#include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <cmath>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -78,6 +81,7 @@ private slots:
     void relayRoundTripAndErrors();
     void applyScenarioPumpedOutletAndRelay();
     void shippedIntegratingExampleLoads();
+    void everyShippedExampleLoadsWithItsProcess();
 };
 
 void TstScenario::roundTripWithoutState()
@@ -532,6 +536,31 @@ void TstScenario::shippedIntegratingExampleLoads()
     const std::optional<Scenario> again = scenarioFromJson(scenarioToJson(*s), &error);
     QVERIFY2(again.has_value(), qPrintable(error));
     QCOMPARE(*again, *s);
+}
+
+void TstScenario::everyShippedExampleLoadsWithItsProcess()
+{
+    const QDir dir(QStringLiteral(MC_EXAMPLES_DIR));
+    const QStringList files = dir.entryList({QStringLiteral("*.mbloop")}, QDir::Files);
+    QVERIFY(files.size() >= 8);
+    for (const QString &name : files) {
+        QString error;
+        const std::optional<Scenario> s = loadScenario(dir.filePath(name), &error);
+        QVERIFY2(s.has_value(), qPrintable(name + ": " + error));
+        ProcessKind expected = ProcessKind::Level;
+        if (name.startsWith(QLatin1String("flow201")))
+            expected = ProcessKind::Flow;
+        else if (name.startsWith(QLatin1String("temp301")))
+            expected = ProcessKind::Temperature;
+        else
+            QVERIFY2(name.startsWith(QLatin1String("loop101")), qPrintable(name));
+        QVERIFY2(s->process == expected, qPrintable(name));
+        // Applies to a loop of that process without trouble.
+        const std::unique_ptr<ControlLoop> loop = std::make_unique<ControlLoop>(createProcess(s->process));
+        applyScenario(*loop, *s);
+        loop->advance(1.0);
+        QVERIFY2(std::isfinite(loop->pvPct()), qPrintable(name));
+    }
 }
 
 namespace {
