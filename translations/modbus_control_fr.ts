@@ -3960,6 +3960,54 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
         <source>Tank level loop whose outlet is a constant-flow pump, so the level integrates the imbalance.</source>
         <translation>Boucle de niveau d&apos;un réservoir dont la sortie est une pompe à débit constant : le niveau intègre donc le déséquilibre.</translation>
     </message>
+    <message>
+        <source>Flow loop FIC-201, step test</source>
+        <translation>Boucle de débit FIC-201, essai à l&apos;échelon</translation>
+    </message>
+    <message>
+        <source>Pumped flow line with a control valve, starting in Manual at a steady flow.</source>
+        <translation>Conduite pompée avec une vanne de régulation, qui démarre en manuel à un débit stable.</translation>
+    </message>
+    <message>
+        <source>Flow loop FIC-201, sticky valve</source>
+        <translation>Boucle de débit FIC-201, vanne qui colle</translation>
+    </message>
+    <message>
+        <source>Flow loop in Auto with a valve that sticks, so the flow cycles around the setpoint.</source>
+        <translation>Boucle de débit en automatique avec une vanne qui colle&#xa0;: le débit oscille autour de la consigne.</translation>
+    </message>
+    <message>
+        <source>Flow loop FIC-201, linear valve</source>
+        <translation>Boucle de débit FIC-201, vanne linéaire</translation>
+    </message>
+    <message>
+        <source>Flow loop with a linear valve, whose gain is high at small openings.</source>
+        <translation>Boucle de débit avec une vanne linéaire, dont le gain est élevé aux petites ouvertures.</translation>
+    </message>
+    <message>
+        <source>Temperature loop TIC-301, step test</source>
+        <translation>Boucle de température TIC-301, essai à l&apos;échelon</translation>
+    </message>
+    <message>
+        <source>Steam-heated tank with a long lag, starting in Manual at a steady temperature.</source>
+        <translation>Réservoir chauffé à la vapeur avec un long retard, qui démarre en manuel à une température stable.</translation>
+    </message>
+    <message>
+        <source>Temperature loop TIC-301, low through-flow</source>
+        <translation>Boucle de température TIC-301, faible débit traversant</translation>
+    </message>
+    <message>
+        <source>Steam-heated tank at half the through-flow: more gain and a slower response.</source>
+        <translation>Réservoir chauffé à la vapeur à la moitié du débit traversant&#xa0;: plus de gain et une réponse plus lente.</translation>
+    </message>
+    <message>
+        <source>Temperature loop TIC-301, cold inlet (disturbance)</source>
+        <translation>Boucle de température TIC-301, entrée froide (perturbation)</translation>
+    </message>
+    <message>
+        <source>Temperature loop in Auto at a steady 56 °C; write a colder inlet temperature to test how the regulator rejects the disturbance.</source>
+        <translation>Boucle de température en automatique, stable à 56 °C; écrivez une température d&apos;entrée plus froide pour voir comment le régulateur rejette la perturbation.</translation>
+    </message>
 </context>
 <context>
     <name>mb::SimulationDialog</name>
