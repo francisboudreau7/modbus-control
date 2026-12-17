@@ -1,4 +1,4 @@
-// modbus_loop_sim: level loop 101 simulator (window + LIC-101 Modbus TCP server).
+// modbus_loop_sim: loop simulator (level 101, flow 201, temperature 301; window + Modbus TCP server).
 
 #include "Language.h"
 #include "LoopController.h"
@@ -132,7 +132,7 @@ int main(int argc, char *argv[])
 
     QCommandLineParser parser;
     parser.setApplicationDescription(
-        QStringLiteral("Level loop 101 simulator with the LIC-101 regulator as a Modbus TCP server"));
+        QStringLiteral("Loop simulator (level, flow and temperature loops) with the regulator as a Modbus TCP server"));
     const QCommandLineOption helpOption({QStringLiteral("h"), QStringLiteral("help")}, QStringLiteral("Show this help."));
     const QCommandLineOption versionOption(QStringLiteral("version"), QStringLiteral("Show version."));
     const QCommandLineOption portOption(QStringLiteral("port"),
@@ -143,11 +143,14 @@ int main(int argc, char *argv[])
                                         QStringLiteral("address"));
     const QCommandLineOption scenarioOption(QStringLiteral("scenario"), QStringLiteral("Scenario file (.mbloop) to load."),
                                             QStringLiteral("file"));
+    const QCommandLineOption loopOption(QStringLiteral("loop"),
+                                        QStringLiteral("Loop to run: level (default), flow or temperature."),
+                                        QStringLiteral("loop"));
     const QCommandLineOption speedOption(QStringLiteral("speed"), QStringLiteral("Simulation speed factor: 1 (real time), 2 or 5."),
                                          QStringLiteral("factor"));
     const QCommandLineOption headlessOption(QStringLiteral("headless"),
                                             QStringLiteral("No window: run the loop and the Modbus server only."));
-    parser.addOptions({helpOption, versionOption, portOption, hostOption, scenarioOption, speedOption, headlessOption});
+    parser.addOptions({helpOption, versionOption, portOption, hostOption, scenarioOption, loopOption, speedOption, headlessOption});
 
     if (!parser.parse(QCoreApplication::arguments())) {
         return fail(parser.errorText(), 2);
@@ -186,6 +189,11 @@ int main(int argc, char *argv[])
         speed = s;
     }
 
+    mbloop::ProcessKind loopKind = mbloop::ProcessKind::Level;
+    if (parser.isSet(loopOption) && !mbloop::processKindFromId(parser.value(loopOption), &loopKind)) {
+        return fail(QCoreApplication::translate("mbloop::main", "--loop must be level, flow or temperature"), 2);
+    }
+
     mbloop::LoopController controller;
     if (parser.isSet(scenarioOption)) {
         QString error;
@@ -193,7 +201,13 @@ int main(int argc, char *argv[])
         if (!scenario) {
             return fail(error, 2);
         }
+        // The scenario's process wins; --loop must agree with it when both are given.
+        if (parser.isSet(loopOption) && loopKind != scenario->process) {
+            return fail(QCoreApplication::translate("mbloop::main", "--loop and the scenario's process differ"), 2);
+        }
         controller.loadScenario(*scenario);
+    } else if (parser.isSet(loopOption)) {
+        controller.setProcess(loopKind);
     }
     if (speed > 0.0) {
         controller.setSpeedFactor(speed);

@@ -34,8 +34,9 @@ using NativeSocket = int;
 #endif
 
 constexpr int kMaxClients = 60;  // select() on Windows is limited to FD_SETSIZE (64) sockets
-constexpr int kHoldingCount = 8; // SP (0-1), OUT (2-3), relay d (4-5), relay h (6-7)
-constexpr int kInputCount = 2;   // PV (0-1)
+constexpr int kHoldingBase = 8;  // SP (0-1), OUT (2-3), relay d (4-5), relay h (6-7)
+constexpr int kHoldingMax = 14;  // + three disturbance slots (8-13)
+constexpr int kInputCount = 4;   // PV (0-1), valve position (2-3)
 constexpr int kCoilCount = 2;    // coil 0: Auto (OFF) / Manual (ON); coil 1: relay test
 
 NativeSocket native(int fd)
@@ -113,6 +114,12 @@ bool validPair(unsigned address, unsigned count, unsigned registers)
     return address % 2 == 0 && count >= 2 && count % 2 == 0 && address + count <= registers;
 }
 
+/// What a request is checked against (a snapshot of the configuration, taken under the lock).
+struct Config {
+    unsigned holdingCount = kHoldingBase; ///< holding registers served: 8 + 2 per enabled slot
+    std::array<LoopServer::DisturbanceSlot, 3> slotList{};
+};
+
 /// Result of checking one request before libmodbus answers it.
 struct Verdict {
     int exception = 0; ///< 0 = ok, else a Modbus exception code to send
@@ -128,17 +135,19 @@ struct Verdict {
     float d = 0.0f;
     bool hWrite = false;
     float h = 0.0f;
+    std::array<bool, 3> distWrite{};
+    std::array<float, 3> dist{};
 };
 
 /// `pdu` points after the function code, `pduLen` bytes.
-Verdict checkRequest(unsigned fc, const unsigned char *pdu, int pduLen)
+Verdict checkRequest(unsigned fc, const unsigned char *pdu, int pduLen, const Config &config)
 {
     Verdict v;
     switch (fc) {
     case MODBUS_FC_READ_INPUT_REGISTERS:
         if (pduLen < 4) {
             v.exception = MODBUS_EXCEPTION_ILLEGAL_DATA_VALUE;
-        } else if (be16(pdu) != 0 || be16(pdu + 2) != 2) {
+        } else if (!validPair(be16(pdu), be16(pdu + 2), kInputCount)) {
             v.exception = MODBUS_EXCEPTION_ILLEGAL_DATA_ADDRESS;
         }
         break;
@@ -182,7 +191,7 @@ Verdict checkRequest(unsigned fc, const unsigned char *pdu, int pduLen)
     case MODBUS_FC_READ_HOLDING_REGISTERS:
         if (pduLen < 4) {
             v.exception = MODBUS_EXCEPTION_ILLEGAL_DATA_VALUE;
-        } else if (!validPair(be16(pdu), be16(pdu + 2), kHoldingCount)) {
+        } else if (!validPair(be16(pdu), be16(pdu + 2), config.holdingCount)) {
             v.exception = MODBUS_EXCEPTION_ILLEGAL_DATA_ADDRESS;
         }
         break;
@@ -193,7 +202,7 @@ Verdict checkRequest(unsigned fc, const unsigned char *pdu, int pduLen)
         }
         const unsigned address = be16(pdu);
         const unsigned count = be16(pdu + 2);
-        if (!validPair(address, count, kHoldingCount)) {
+        if (!validPair(address, count, config.holdingCount)) {
             v.exception = MODBUS_EXCEPTION_ILLEGAL_DATA_ADDRESS;
             break;
         }
@@ -205,6 +214,17 @@ Verdict checkRequest(unsigned fc, const unsigned char *pdu, int pduLen)
         for (unsigned i = 0; i < count / 2; ++i) {
             const float value = decodeFloat(data + i * 4);
             const unsigned reg = address + i * 2;
+            if (reg >= unsigned(kHoldingBase)) {
+                const unsigned slot = (reg - kHoldingBase) / 2;
+                const LoopServer::DisturbanceSlot &ds = config.slotList[slot];
+                if (!std::isfinite(value) || value < ds.min || value > ds.max) {
+                    v.exception = MODBUS_EXCEPTION_ILLEGAL_DATA_VALUE;
+                    return v;
+                }
+                v.distWrite[slot] = true;
+                v.dist[slot] = value;
+                continue;
+            }
             const float limit = reg == 4 ? 50.0f : (reg == 6 ? 10.0f : 100.0f);
             if (!std::isfinite(value) || value < 0.0f || value > limit) {
                 v.exception = MODBUS_EXCEPTION_ILLEGAL_DATA_VALUE;
@@ -280,7 +300,7 @@ bool LoopServer::start(const QString &host, quint16 port, QString *error)
                         .arg(port)
                         .arg(QString::fromLocal8Bit(modbus_strerror(errno))));
     }
-    m_mapping = modbus_mapping_new_start_address(0, kCoilCount, 0, 0, 0, kHoldingCount, 0, kInputCount);
+    m_mapping = modbus_mapping_new_start_address(0, kCoilCount, 0, 0, 0, kHoldingMax, 0, kInputCount);
     if (!m_mapping) {
         return fail(QCoreApplication::translate("mbloop::LoopServer", "Cannot allocate the register mapping."));
     }
@@ -396,10 +416,32 @@ void LoopServer::publishManual(bool manual)
     }
 }
 
-// 1.4.2 contract stubs.
-void LoopServer::publishStem(float) {}
-void LoopServer::setDisturbanceSlots(const std::array<DisturbanceSlot, 3> &) {}
-void LoopServer::publishDisturbances(const std::array<float, 3> &) {}
+void LoopServer::publishStem(float stemPct)
+{
+    std::lock_guard lock(m_mutex);
+    m_stem = stemPct;
+}
+
+void LoopServer::setDisturbanceSlots(const std::array<DisturbanceSlot, 3> &slotList)
+{
+    std::lock_guard lock(m_mutex);
+    m_slots = slotList;
+    // The enabled slots must be contiguous from slot 0: the first disabled one ends the map.
+    int enabled = 0;
+    while (enabled < 3 && m_slots[static_cast<size_t>(enabled)].enabled)
+        ++enabled;
+    m_holdingCount = kHoldingBase + 2 * enabled;
+}
+
+void LoopServer::publishDisturbances(const std::array<float, 3> &values)
+{
+    std::lock_guard lock(m_mutex);
+    for (size_t i = 0; i < 3; ++i) {
+        // A client write not yet taken by the model wins over the model's older value.
+        if (!m_writes.disturbanceWritten[i])
+            m_dist[i] = values[i];
+    }
+}
 
 void LoopServer::publishRelay(bool on, float d, float h)
 {
@@ -506,7 +548,14 @@ void LoopServer::run()
                     continue;
                 }
             }
-            Verdict verdict = checkRequest(query[static_cast<size_t>(hl)], query.data() + hl + 1, rc - hl - 1);
+            Config config;
+            {
+                std::lock_guard lock(m_mutex);
+                config.holdingCount = static_cast<unsigned>(m_holdingCount);
+                config.slotList = m_slots;
+            }
+            Verdict verdict = checkRequest(query[static_cast<size_t>(hl)], query.data() + hl + 1,
+                                           rc - hl - 1, config);
             if (verdict.exception != 0) {
                 if (modbus_reply_exception(m_ctx, query.data(), static_cast<unsigned>(verdict.exception)) == -1) {
                     closeClient(fd);
@@ -557,6 +606,15 @@ void LoopServer::run()
                         m_writes.relayHWritten = true;
                         m_writes.relayH = verdict.h;
                     }
+                    for (size_t i = 0; i < 3; ++i) {
+                        if (verdict.distWrite[i]) {
+                            m_dist[i] = verdict.dist[i];
+                            m_writes.disturbanceWritten[i] = true;
+                            m_writes.disturbance[i] = verdict.dist[i];
+                        }
+                        encodeFloat(m_dist[i], m_mapping->tab_registers + kHoldingBase + 2 * i);
+                    }
+                    encodeFloat(m_stem, m_mapping->tab_input_registers + 2);
                     m_mapping->tab_bits[0] = m_manual ? 1 : 0;
                     m_mapping->tab_bits[1] = m_relayOn ? 1 : 0;
                     encodeFloat(m_relayD, m_mapping->tab_registers + 4);

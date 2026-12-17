@@ -1,14 +1,14 @@
 #pragma once
 
-#include "Regulator.h"
+#include "ControlLoop.h"
 
 #include <QtGlobal>
 
 #include <cstdint>
-#include <deque>
-#include <random>
 
 namespace mbloop {
+
+class LevelProcess;
 
 /// Fixed physical constants of level loop 101 (see docs/LOOP_SIMULATOR.md). SI units.
 namespace loop101 {
@@ -98,10 +98,15 @@ inline double percentToMa(double pct) { return 4.0 + 16.0 * pct / 100.0; }
 /// tau = 2 * kTankAreaM2 * h / qHv (about 28 s at 0.50 m, 150 L/min). The flows are sized so a step
 /// test settles in about 2.5 minutes of real time (v1.3.0: 5 times the first design's flows; the
 /// settled levels and gains are unchanged).
-class LoopModel
+///
+/// 1.4.2: LoopModel is a ControlLoop on a LevelProcess (the physics moved to LevelProcess.cpp, the
+/// PID / relay / A-M to Regulator.cpp); this class keeps the level-specific API used by the
+/// window, the scenario files and the tests.
+class LoopModel : public ControlLoop
 {
 public:
     explicit LoopModel(quint32 seed = 1);
+    using ControlLoop::reset; ///< reset(outPct): the current settings
 
     /// Resets to the initial state for `params` with OUT = SP = `outPct` (Pump outlet: SP = the
     /// starting level, 50 %, while OUT = `outPct`): stem = OUT, level at
@@ -170,28 +175,8 @@ public:
 
 private:
     // Implementation-defined; the private section may change freely.
-    LoopParams m_params;
-    LoopState m_state;
-    std::deque<double> m_pipe;
-    double m_carryS = 0.0;
-    double m_lagPct = 0.0;
-    double m_noisePct = 0.0;
-    int m_noiseSteps = 0; ///< steps since the last noise sample
-    std::mt19937 m_rng;
-    PidSettings m_pid;
-    RelaySettings m_relay;
-    double m_integral = 0.0; ///< PID I term, % OUT
-    double m_pvFilt = 0.0;   ///< filtered PV for the derivative
-    double m_dPv = 0.0;      ///< d(filtered PV)/dt of the last PID execution, %/s
-    int m_pidSteps = 0;      ///< steps since the last PID execution
-
-    void step();
-    void resizePipe(std::size_t n, double padValue);
-    void refreshPv();
-    void runPid();
-    void runRelay();
-    double pidError() const;
-    double pidD() const;
+    LevelProcess *m_level = nullptr; ///< the level process owned by ControlLoop::m_process
+    mutable LoopState m_stateCache;
 };
 
 } // namespace mbloop

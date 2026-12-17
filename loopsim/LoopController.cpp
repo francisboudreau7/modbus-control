@@ -25,9 +25,12 @@ double nearestSpeed(double k)
 
 } // namespace
 
-LoopController::LoopController(quint32 seed, QObject *parent) : QObject(parent), m_model(seed)
+LoopController::LoopController(quint32 seed, QObject *parent) : QObject(parent), m_seed(seed)
 {
-    m_model.reset(LoopParams{}, 50.0);
+    auto level = std::make_unique<LoopModel>(seed);
+    level->reset(LoopParams{}, 50.0);
+    m_loop = std::move(level);
+    configureDisturbances();
     publish();
     m_timer = new QTimer(this);
     m_timer->setInterval(50);
@@ -55,19 +58,66 @@ bool LoopController::startServer(const QString &host, quint16 port, QString *err
 }
 
 LoopServer &LoopController::server() { return m_server; }
-const LoopModel &LoopController::model() const { return m_model; }
 
-// 1.4.2 contract stubs (the refactor makes m_loop the running loop and model() a view of it).
-ControlLoop &LoopController::loop()
+LoopModel *LoopController::levelModel() const
 {
-    if (!m_loop)
-        m_loop = std::make_unique<ControlLoop>(createProcess(ProcessKind::Level));
-    return *m_loop;
+    return m_loop->kind() == ProcessKind::Level ? static_cast<LoopModel *>(m_loop.get()) : nullptr;
 }
-const ControlLoop &LoopController::loop() const { return const_cast<LoopController *>(this)->loop(); }
-ProcessKind LoopController::process() const { return ProcessKind::Level; }
-void LoopController::setProcess(ProcessKind) {}
-bool LoopController::setParam(const QString &, double) { return false; }
+
+const LoopModel &LoopController::model() const
+{
+    Q_ASSERT(levelModel());
+    return *static_cast<const LoopModel *>(m_loop.get());
+}
+
+ControlLoop &LoopController::loop() { return *m_loop; }
+const ControlLoop &LoopController::loop() const { return *m_loop; }
+ProcessKind LoopController::process() const { return m_loop->kind(); }
+
+void LoopController::configureDisturbances()
+{
+    std::array<LoopServer::DisturbanceSlot, 3> slotList{};
+    for (const ParamSpec &spec : m_loop->process().paramSpecs()) {
+        if (spec.disturbanceSlot < 0 || spec.disturbanceSlot > 2)
+            continue;
+        LoopServer::DisturbanceSlot &slot = slotList[static_cast<size_t>(spec.disturbanceSlot)];
+        slot.enabled = true;
+        slot.min = static_cast<float>(spec.min);
+        slot.max = static_cast<float>(spec.max);
+    }
+    m_server.setDisturbanceSlots(slotList);
+}
+
+void LoopController::setProcess(ProcessKind kind)
+{
+    if (kind == m_loop->kind())
+        return;
+    m_server.takeWrites(); // a client write not yet applied belongs to the old loop
+    if (kind == ProcessKind::Level) {
+        auto level = std::make_unique<LoopModel>(m_seed);
+        level->reset(LoopParams{}, 50.0);
+        m_loop = std::move(level);
+    } else {
+        m_loop = std::make_unique<ControlLoop>(createProcess(kind, m_seed));
+        m_loop->reset(50.0);
+    }
+    m_server.setOutWritable(true);
+    configureDisturbances();
+    publish();
+    emit processChanged();
+    emit stateChanged();
+}
+
+bool LoopController::setParam(const QString &key, double value)
+{
+    applyClientWrites(); // an earlier client write must not overwrite this one on the next tick
+    if (!m_loop->process().setParam(key, value))
+        return false;
+    publish();
+    emit stateChanged();
+    return true;
+}
+
 double LoopController::speedFactor() const { return m_speed; }
 
 void LoopController::setSpeedFactor(double k)
@@ -95,50 +145,68 @@ void LoopController::setPaused(bool paused)
 void LoopController::setOut(double pct)
 {
     applyClientWrites(); // an earlier client write must not overwrite this one on the next tick
-    m_model.setOut(pct);
+    m_loop->setOut(pct);
     publish();
 }
 
 void LoopController::setSp(double pct)
 {
     applyClientWrites();
-    m_model.setSp(pct);
+    m_loop->setSp(pct);
     publish();
 }
 
 void LoopController::setPumpSpeed(double pct)
 {
-    LoopParams p = m_model.params();
-    p.pumpSpeedPct = pct;
-    m_model.setParams(p);
+    if (LoopModel *level = levelModel()) {
+        LoopParams p = level->params();
+        p.pumpSpeedPct = pct;
+        level->setParams(p);
+        publish();
+    }
 }
 
 void LoopController::setHvOpening(double pct)
 {
-    LoopParams p = m_model.params();
-    p.hvOpeningPct = pct;
-    m_model.setParams(p);
+    if (LoopModel *level = levelModel()) {
+        LoopParams p = level->params();
+        p.hvOpeningPct = pct;
+        level->setParams(p);
+        publish();
+    }
 }
 
-void LoopController::setParams(const LoopParams &params) { m_model.setParams(params); }
+void LoopController::setParams(const LoopParams &params)
+{
+    if (LoopModel *level = levelModel()) {
+        level->setParams(params);
+        publish();
+    }
+}
 
 Scenario LoopController::currentScenario() const
 {
     Scenario s;
-    s.params = m_model.params();
+    s.process = m_loop->kind();
     s.speedFactor = m_speed;
-    const LoopState &st = m_model.state();
     Scenario::State state;
-    state.levelPct = 100.0 * st.levelM / loop101::kTankHeightM;
+    if (const LoopModel *level = levelModel()) {
+        s.params = level->params();
+        state.levelPct = 100.0 * level->state().levelM / loop101::kTankHeightM;
+    } else {
+        for (const ParamSpec &spec : m_loop->process().paramSpecs())
+            s.processSettings.insert(spec.key, m_loop->process().param(spec.key));
+    }
+    const Regulator &reg = m_loop->regulator();
     // In Relay the switched OUT is bias +- d: save the bias, which is what a reload starts from.
-    state.outPct = st.relayMode ? st.relayBiasPct : st.outPct;
-    state.spPct = st.spPct;
-    state.stemPct = st.stemPct;
+    state.outPct = reg.isRelay() ? reg.relayBiasPct() : reg.outPct();
+    state.spPct = reg.spPct();
+    state.stemPct = m_loop->stemPct();
     s.state = state;
-    s.pid = m_model.pid();
-    s.autoMode = st.autoMode;
-    s.relayMode = st.relayMode;
-    s.relay = m_model.relay();
+    s.pid = reg.pid();
+    s.autoMode = reg.isAuto();
+    s.relayMode = reg.isRelay();
+    s.relay = reg.relay();
     return s;
 }
 
@@ -148,7 +216,9 @@ void LoopController::loadScenario(const Scenario &scenario)
     if (scenario.autoMode || scenario.relayMode)
         m_server.setOutWritable(false);
     m_server.takeWrites(); // a client write not yet applied must not override the scenario
-    applyScenario(m_model, scenario);
+    if (scenario.process != m_loop->kind())
+        setProcess(scenario.process);
+    applyScenario(*m_loop, scenario);
     updateOutWritable();
     setSpeedFactor(scenario.speedFactor);
     publish();
@@ -158,13 +228,17 @@ void LoopController::loadScenario(const Scenario &scenario)
 void LoopController::resetState()
 {
     m_server.takeWrites(); // a client write not yet applied must not override the reset
-    double out = 50.0;
-    if (m_model.params().outletMode == OutletMode::Pump) {
-        const double balance = LoopModel::balancingOutPct(m_model.params());
-        if (!std::isnan(balance))
-            out = std::clamp(balance, 0.0, 100.0);
+    if (LoopModel *level = levelModel()) {
+        double out = 50.0;
+        if (level->params().outletMode == OutletMode::Pump) {
+            const double balance = LoopModel::balancingOutPct(level->params());
+            if (!std::isnan(balance))
+                out = std::clamp(balance, 0.0, 100.0);
+        }
+        level->reset(level->params(), out); // keeps the PID and relay settings, back to Manual
+    } else {
+        m_loop->reset(50.0);
     }
-    m_model.reset(m_model.params(), out); // keeps the PID and relay settings, back to Manual
     m_server.setOutWritable(true);
     publish();
     emit stateChanged();
@@ -174,7 +248,7 @@ void LoopController::tickFor(double wallSeconds)
 {
     applyClientWrites();
     if (!m_paused && wallSeconds > 0.0) {
-        m_model.advance(wallSeconds * m_speed);
+        m_loop->advance(wallSeconds * m_speed);
     }
     publish();
     emit stateChanged();
@@ -193,49 +267,69 @@ void LoopController::tick()
 void LoopController::applyClientWrites()
 {
     const LoopServer::Writes w = m_server.takeWrites();
-    if (w.outWritten && !m_model.isAuto()) {
-        m_model.setOut(w.out);
+    if (w.outWritten && !m_loop->isAuto()) {
+        m_loop->setOut(w.out);
     }
     if (w.spWritten) {
-        m_model.setSp(w.sp);
+        m_loop->setSp(w.sp);
+    }
+    // Disturbances: the process setting behind each slot (the window's sliders follow through
+    // stateChanged()).
+    for (size_t slot = 0; slot < w.disturbanceWritten.size(); ++slot) {
+        if (!w.disturbanceWritten[slot])
+            continue;
+        for (const ParamSpec &spec : m_loop->process().paramSpecs()) {
+            if (spec.disturbanceSlot == static_cast<int>(slot)) {
+                m_loop->process().setParam(spec.key, static_cast<double>(w.disturbance[slot]));
+                break;
+            }
+        }
     }
     // Relay settings first (a relay switch-on in the same batch then uses them).
     if (w.relayDWritten || w.relayHWritten) {
-        RelaySettings r = m_model.relay();
+        RelaySettings r = m_loop->relay();
         if (w.relayDWritten)
             r.dPct = static_cast<double>(w.relayD);
         if (w.relayHWritten)
             r.hPct = static_cast<double>(w.relayH);
-        m_model.setRelay(r);
+        m_loop->setRelay(r);
     }
     // Coil 0 = Manual: the same switch as the faceplate's A/M button (bumpless, OUT writable flag
     // and publishing included).
-    if (w.modeWritten && w.manual == m_model.isAuto()) {
+    if (w.modeWritten && w.manual == m_loop->isAuto()) {
         setAuto(!w.manual);
-    } else if (w.modeWritten && w.manual && m_model.isRelay()) {
+    } else if (w.modeWritten && w.manual && m_loop->isRelay()) {
         // Relay reads as Manual (1), but an explicit Manual write ends the test: OUT holds the
         // relay bias, like leaving the relay from the faceplate into Manual.
         setRelayOn(false);
     }
     // Coil 1 = relay test on/off. Applied after the A/M coil, so when both arrive in the same tick
     // the relay coil wins (Manual then relay on = relay on).
-    if (w.relayWritten && w.relayOn != m_model.isRelay()) {
+    if (w.relayWritten && w.relayOn != m_loop->isRelay()) {
         setRelayOn(w.relayOn);
     }
 }
 
 void LoopController::publish()
 {
-    const LoopState &st = m_model.state();
-    m_server.publish(static_cast<float>(st.pvPct), static_cast<float>(st.spPct), static_cast<float>(st.outPct));
-    m_server.publishManual(!m_model.isAuto());
-    m_server.publishRelay(m_model.isRelay(), static_cast<float>(m_model.relay().dPct),
-                          static_cast<float>(m_model.relay().hPct));
+    m_server.publish(static_cast<float>(m_loop->pvPct()), static_cast<float>(m_loop->spPct()),
+                     static_cast<float>(m_loop->outPct()));
+    m_server.publishStem(static_cast<float>(m_loop->stemPct()));
+    m_server.publishManual(!m_loop->isAuto());
+    m_server.publishRelay(m_loop->isRelay(), static_cast<float>(m_loop->relay().dPct),
+                          static_cast<float>(m_loop->relay().hPct));
+    std::array<float, 3> disturbances{};
+    for (const ParamSpec &spec : m_loop->process().paramSpecs()) {
+        if (spec.disturbanceSlot >= 0 && spec.disturbanceSlot <= 2)
+            disturbances[static_cast<size_t>(spec.disturbanceSlot)]
+                = static_cast<float>(m_loop->process().param(spec.key));
+    }
+    m_server.publishDisturbances(disturbances);
 }
 
 void LoopController::updateOutWritable()
 {
-    m_server.setOutWritable(!m_model.isAuto() && !m_model.isRelay());
+    m_server.setOutWritable(!m_loop->isAuto() && !m_loop->isRelay());
 }
 
 void LoopController::setAuto(bool on)
@@ -248,7 +342,7 @@ void LoopController::setAuto(bool on)
     if (on)
         m_server.setOutWritable(false);
     applyClientWrites(); // a pending client write is applied (or refused) in the old mode
-    m_model.setAuto(on);
+    m_loop->setAuto(on);
     if (!on)
         updateOutWritable();
     publish();
@@ -261,7 +355,7 @@ void LoopController::setRelayOn(bool on)
     if (on)
         m_server.setOutWritable(false);
     applyClientWrites();
-    m_model.setRelayOn(on);
+    m_loop->setRelayOn(on);
     if (!on)
         updateOutWritable();
     publish();
@@ -270,23 +364,27 @@ void LoopController::setRelayOn(bool on)
 
 void LoopController::setRelay(const RelaySettings &relay)
 {
-    m_model.setRelay(relay);
+    m_loop->setRelay(relay);
     publish();
     emit stateChanged();
 }
 
 void LoopController::setOutlet(OutletMode mode, double pumpLpm)
 {
-    LoopParams p = m_model.params();
+    LoopModel *level = levelModel();
+    if (!level)
+        return;
+    LoopParams p = level->params();
     p.outletMode = mode;
     p.outletPumpLpm = pumpLpm;
-    m_model.setParams(p);
+    level->setParams(p);
+    publish();
     emit stateChanged();
 }
 
 void LoopController::setPid(const PidSettings &pid)
 {
-    m_model.setPid(pid);
+    m_loop->setPid(pid);
     publish();
     emit stateChanged();
 }

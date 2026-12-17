@@ -63,6 +63,7 @@ window shows the address and the number of clients.
 | `--port <port>` | TCP port. Default 1601. `0` lets the OS choose. |
 | `--host <address>` | Address to listen on. Default `127.0.0.1`. Use `0.0.0.0` to accept clients from the network. The server has no authentication. |
 | `--scenario <file>` | Load a scenario file (`.mbloop`) at start (see [Scenario files](#scenario-files)). |
+| `--loop <level\|flow\|temperature>` | The loop to run: `level` (loop 101, the default), `flow` (loop 201) or `temperature` (loop 301). With `--scenario`, the scenario's loop is used; giving `--loop` as well with another loop is an error. |
 | `--speed <factor>` | Simulation speed: 1, 2 or 5 (see **Speed** below). Default 1. |
 | `--headless` | No window. Runs the loop and the Modbus server only, and prints `Listening on <host>:<port>`. Stop it with Ctrl+C. |
 
@@ -191,10 +192,15 @@ shows them (**Address base 1**). The protocol addresses in the frames are one le
 | LIC-101 relay test | Coil (FC01, FC05) | 2 | 1 | 0 = off, 1 = relay on |
 | Relay amplitude d | Holding register (FC03, FC16) | 5-6 | 4-5 | 0 to 50 % |
 | Relay hysteresis h | Holding register (FC03, FC16) | 7-8 | 6-7 | 0 to 10 % |
+| FCV-101 valve position | Input register (FC04) | 3-4 | 2-3 | read only, 0 to 100 % |
+| P-101 speed (disturbance 1) | Holding register (FC03, FC16) | 9-10 | 8-9 | 0 to 100 % |
+| HV-102 opening (disturbance 2) | Holding register (FC03, FC16) | 11-12 | 10-11 | 0 to 100 % |
+| P-102 flow (disturbance 3) | Holding register (FC03, FC16) | 13-14 | 12-13 | 0 to 300 L/min |
 
 Rules, like the CM50:
 
-- Read a float with one request of 2 registers. Reading holding registers 1-8 in one request also works.
+- Read a float with one request of 2 registers. Reading holding registers 1-8 in one request also works, and
+  so does reading input registers 1-4 (PV and valve position) or holding registers 1-14 (all of them).
 - A write of SP, OUT, d or h must be a FC16 request on pairs (start at an odd register number 1, 3, 5 or 7,
   an even count, within registers 1-8). A value outside its range (0 to 100 for SP and OUT, 0 to 50 for d,
   0 to 10 for h), or a value that is not a number, is refused with exception 3 (illegal data value) and
@@ -208,6 +214,13 @@ Rules, like the CM50:
   (illegal data value) and nothing is written, not even the SP of the same request. Writing SP alone
   (registers 1-2) is accepted. Reading is not affected: OUT is computed by the PID and you read it
   as before.
+- The **disturbances** (P-101 speed, HV-102 opening and P-102 flow, the same settings as the sliders of the
+  window) are written like SP and OUT, with a FC16 request on a pair, and are **always writable**, also in Auto
+  and Relay: they are what you change to disturb a loop that regulates. A value outside the range of the
+  table, or not a number, is refused with exception 3. The window's sliders follow what a client writes.
+  The disturbances that the running loop does not have (they depend on the loop) are an illegal address
+  (exception 2), also inside a longer read. The valve position cannot be written: it is where FCV-101 really
+  is, which follows OUT at the stroke speed.
 
 In Manual, a written OUT takes effect at once on FCV-101 (the stem then moves at the stroke speed).
 

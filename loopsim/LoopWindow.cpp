@@ -1,11 +1,14 @@
 #include "LoopWindow.h"
 
+#include "FlowSchematic.h"
 #include "LoopController.h"
+#include "TemperatureSchematic.h"
 
 #include "NumberText.h"
 #include "PortableSettings.h"
 
 #include <QAction>
+#include <QActionGroup>
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
@@ -36,6 +39,7 @@
 #include <QResizeEvent>
 #include <QSignalBlocker>
 #include <QSlider>
+#include <QStackedWidget>
 #include <QStatusBar>
 #include <QHeaderView>
 #include <QTableWidget>
@@ -422,6 +426,9 @@ void SchematicView::build()
 
 void SchematicView::refresh(const LoopController &controller)
 {
+    if (controller.process() != ProcessKind::Level) {
+        return; // a schematic only draws its own process
+    }
     const LoopState &s = controller.model().state();
     const LoopParams &p = controller.model().params();
 
@@ -513,23 +520,25 @@ Faceplate::Faceplate(LoopController *controller, QWidget *parent)
     root->setSpacing(6);
 
     auto *head = new QHBoxLayout;
-    auto *title = new QLabel(QStringLiteral("LIC-101"), this);
-    title->setStyleSheet(QStringLiteral("color: #e8eef4; font: bold 18px 'Segoe UI';"));
+    const QString tag = controller ? controller->loop().process().regulatorTag() : QStringLiteral("LIC-101");
+    m_title = new QLabel(tag, this);
+    m_title->setObjectName(QStringLiteral("faceplateTitle"));
+    m_title->setStyleSheet(QStringLiteral("color: #e8eef4; font: bold 18px 'Segoe UI';"));
     m_modeButton = new QPushButton(tr("MAN"), this);
     m_modeButton->setObjectName(QStringLiteral("modeButton"));
     m_modeButton->setFocusPolicy(Qt::NoFocus);
-    m_modeButton->setToolTip(tr("Switch LIC-101 between Manual and Auto (PID)"));
+    m_modeButton->setToolTip(tr("Switch %1 between Manual and Auto (PID)").arg(tag));
     connect(m_modeButton, &QPushButton::clicked, this, [this] {
         if (m_controller) {
-            if (m_controller->model().isRelay()) {
+            if (m_controller->loop().isRelay()) {
                 m_controller->setRelayOn(false); // back to Manual
             } else {
-                m_controller->setAuto(!m_controller->model().isAuto());
+                m_controller->setAuto(!m_controller->loop().isAuto());
             }
         }
         refresh();
     });
-    head->addWidget(title);
+    head->addWidget(m_title);
     head->addStretch();
     head->addWidget(m_modeButton);
     root->addLayout(head);
@@ -543,6 +552,8 @@ Faceplate::Faceplate(LoopController *controller, QWidget *parent)
     m_pvMaLabel = panelLabel(QStringLiteral("pvMaLabel"), this, 13, false);
     m_spLabel = panelLabel(QStringLiteral("spLabel"), this);
     m_spLabel->setStyleSheet(m_spLabel->styleSheet() + QStringLiteral("color: #ffb428;"));
+    m_pvLabel->setWordWrap(true);
+    m_spLabel->setWordWrap(true);
     vals->addWidget(m_pvLabel);
     vals->addWidget(m_pvMaLabel);
     vals->addSpacing(8);
@@ -690,7 +701,7 @@ Faceplate::Faceplate(LoopController *controller, QWidget *parent)
             [this] { applyTuning(m_tdEdit, &PidSettings::tdS, 600.0); });
     connect(m_actionCombo, &QComboBox::currentIndexChanged, this, [this](int i) { applyAction(i); });
 
-    applyMode(controller && controller->model().isAuto(), controller && controller->model().isRelay());
+    applyMode(controller && controller->loop().isAuto(), controller && controller->loop().isRelay());
     refresh();
 }
 
@@ -733,11 +744,11 @@ void Faceplate::applyRelay(QLineEdit *edit, double RelaySettings::*member, doubl
     bool ok = false;
     const double v = parseFieldNumber(edit->text(), &ok);
     if (ok) {
-        RelaySettings relay = m_controller->model().relay();
+        RelaySettings relay = m_controller->loop().relay();
         relay.*member = std::clamp(v, 0.0, max);
         m_controller->setRelay(relay); // the model clamps too; emits stateChanged()
     }
-    edit->setText(tuningText(m_controller->model().relay().*member));
+    edit->setText(tuningText(m_controller->loop().relay().*member));
     refresh();
 }
 
@@ -749,12 +760,12 @@ void Faceplate::applyTuning(QLineEdit *edit, double PidSettings::*member, double
     bool ok = false;
     const double v = parseFieldNumber(edit->text(), &ok);
     if (ok) {
-        PidSettings pid = m_controller->model().pid();
+        PidSettings pid = m_controller->loop().pid();
         pid.*member = std::clamp(v, 0.0, max);
         m_controller->setPid(pid); // the model clamps too; emits stateChanged()
     }
     // Show what is in effect (the typed text is replaced by the applied, clamped value).
-    edit->setText(tuningText(m_controller->model().pid().*member));
+    edit->setText(tuningText(m_controller->loop().pid().*member));
     refresh();
 }
 
@@ -763,7 +774,7 @@ void Faceplate::applyAction(int index)
     if (!m_controller) {
         return;
     }
-    const PidSettings &current = m_controller->model().pid();
+    const PidSettings &current = m_controller->loop().pid();
     if (current.reverse == (index == 0)) {
         return; // already so (e.g. refresh-driven change): nothing to send
     }
@@ -786,12 +797,24 @@ void Faceplate::changeOut(double delta)
     if (!m_controller) {
         return;
     }
-    m_controller->setOut(std::clamp(m_controller->model().state().outPct + delta, 0.0, 100.0));
+    m_controller->setOut(std::clamp(m_controller->loop().outPct() + delta, 0.0, 100.0));
     // The out edit may show an old typed value: a button press always shows the new OUT.
-    m_outEdit->setText(pct1(m_controller->model().state().outPct));
+    m_outEdit->setText(pct1(m_controller->loop().outPct()));
     refresh();
     emit m_controller->stateChanged(); // the schematic and the status follow
 }
+
+bool Faceplate::engineeringUnits() const
+{
+    return m_controller && m_controller->process() != ProcessKind::Level;
+}
+
+namespace {
+QString engText(double pct, const MeasurementInfo &m)
+{
+    return QString::number(m.rangeLo + pct / 100.0 * (m.rangeHi - m.rangeLo), 'f', m.decimals);
+}
+} // namespace
 
 void Faceplate::applyEdit(bool isOut)
 {
@@ -799,18 +822,22 @@ void Faceplate::applyEdit(bool isOut)
         return;
     }
     QLineEdit *edit = isOut ? m_outEdit : m_spEdit;
+    const ControlLoop &loop = m_controller->loop();
+    const MeasurementInfo m = loop.process().measurements().value(0);
+    const bool eng = !isOut && engineeringUnits() && m.rangeHi > m.rangeLo;
     bool ok = false;
     const double v = mb::parseNumber(edit->text(), &ok);
     if (ok) {
-        const double c = std::clamp(v, 0.0, 100.0);
         if (isOut) {
-            m_controller->setOut(c);
+            m_controller->setOut(std::clamp(v, 0.0, 100.0));
+        } else if (eng) {
+            // The SP is typed in the engineering unit of the measurement.
+            m_controller->setSp(std::clamp((v - m.rangeLo) / (m.rangeHi - m.rangeLo) * 100.0, 0.0, 100.0));
         } else {
-            m_controller->setSp(c);
+            m_controller->setSp(std::clamp(v, 0.0, 100.0));
         }
     }
-    const LoopState &s = m_controller->model().state();
-    edit->setText(pct1(isOut ? s.outPct : s.spPct));
+    edit->setText(isOut ? pct1(loop.outPct()) : eng ? engText(loop.spPct(), m) : pct1(loop.spPct()));
     refresh();
     emit m_controller->stateChanged();
 }
@@ -820,22 +847,39 @@ void Faceplate::refresh()
     if (!m_controller) {
         return;
     }
-    const LoopState &s = m_controller->model().state();
-    m_pvLabel->setText(QStringLiteral("PV %1 %").arg(pct1(s.pvPct)));
-    m_pvMaLabel->setText(QStringLiteral("%1 mA").arg(ma2(s.pvPct)));
-    m_spLabel->setText(QStringLiteral("SP %1 %").arg(pct1(s.spPct)));
-    m_outLabel->setText(QStringLiteral("OUT %1 %").arg(pct1(s.outPct)));
-    m_outMaLabel->setText(QStringLiteral("%1 mA").arg(ma2(s.outPct)));
-    static_cast<PvBar *>(m_bar)->setValues(s.pvPct, s.spPct);
+    const ControlLoop &loop = m_controller->loop();
+    const QString tag = loop.process().regulatorTag();
+    if (m_title->text() != tag) {
+        m_title->setText(tag);
+        m_modeButton->setToolTip(tr("Switch %1 between Manual and Auto (PID)").arg(tag));
+    }
+    const MeasurementInfo m = loop.process().measurements().value(0);
+    const bool eng = engineeringUnits() && m.rangeHi > m.rangeLo;
+    const double pv = loop.pvPct();
+    const double sp = loop.spPct();
+    const double out = loop.outPct();
+    if (eng) {
+        m_pvLabel->setText(QStringLiteral("PV %1 %2 (%3 %)").arg(engText(pv, m), m.unit, pct1(pv)));
+        m_spLabel->setText(QStringLiteral("SP %1 %2 (%3 %)").arg(engText(sp, m), m.unit, pct1(sp)));
+        m_spEdit->setToolTip(tr("Type SP in %1 and press Enter").arg(m.unit));
+    } else {
+        m_pvLabel->setText(QStringLiteral("PV %1 %").arg(pct1(pv)));
+        m_spLabel->setText(QStringLiteral("SP %1 %").arg(pct1(sp)));
+        m_spEdit->setToolTip(tr("Type SP in % (0..100) and press Enter"));
+    }
+    m_pvMaLabel->setText(QStringLiteral("%1 mA").arg(ma2(pv)));
+    m_outLabel->setText(QStringLiteral("OUT %1 %").arg(pct1(out)));
+    m_outMaLabel->setText(QStringLiteral("%1 mA").arg(ma2(out)));
+    static_cast<PvBar *>(m_bar)->setValues(pv, sp);
     if (!m_outEdit->hasFocus()) {
-        m_outEdit->setText(pct1(s.outPct));
+        m_outEdit->setText(pct1(out));
     }
     if (!m_spEdit->hasFocus()) {
-        m_spEdit->setText(pct1(s.spPct));
+        m_spEdit->setText(eng ? engText(sp, m) : pct1(sp));
     }
 
-    const bool isAuto = m_controller->model().isAuto();
-    const bool isRelay = m_controller->model().isRelay();
+    const bool isAuto = loop.isAuto();
+    const bool isRelay = loop.isRelay();
     if (m_modeButton->text() != (isRelay ? tr("RELAY") : isAuto ? tr("AUTO") : tr("MAN"))) {
         applyMode(isAuto, isRelay);
     }
@@ -843,14 +887,14 @@ void Faceplate::refresh()
         const QSignalBlocker b(m_relayButton);
         m_relayButton->setChecked(isRelay);
     }
-    const RelaySettings &relay = m_controller->model().relay();
+    const RelaySettings &relay = loop.relay();
     if (!m_relayDEdit->hasFocus()) {
         m_relayDEdit->setText(tuningText(relay.dPct));
     }
     if (!m_relayHEdit->hasFocus()) {
         m_relayHEdit->setText(tuningText(relay.hPct));
     }
-    const PidSettings &pid = m_controller->model().pid();
+    const PidSettings &pid = loop.pid();
     if (!m_kpEdit->hasFocus()) {
         m_kpEdit->setText(tuningText(pid.kp));
     }
@@ -874,7 +918,9 @@ void Faceplate::refresh()
 LoopWindow::LoopWindow(LoopController *controller, QWidget *parent)
     : QMainWindow(parent), m_controller(controller)
 {
-    setWindowTitle(tr("Modbus Loop Simulator — Level loop 101"));
+    setWindowTitle(tr("Modbus Loop Simulator \u2014 %1")
+                       .arg(QCoreApplication::translate("mbloop::Process",
+                                                         controller->loop().process().title())));
     const QString filter = tr("Loop scenario (*.mbloop)");
     m_openFileName = [this, filter](const QString &caption) {
         return QFileDialog::getOpenFileName(this, caption, QString(), filter);
@@ -885,13 +931,25 @@ LoopWindow::LoopWindow(LoopController *controller, QWidget *parent)
     m_warning = [this](const QString &title, const QString &text) {
         QMessageBox::warning(this, title, text);
     };
+    m_question = [this](const QString &title, const QString &text) {
+        return QMessageBox::question(this, title, text, QMessageBox::Yes | QMessageBox::No,
+                                     QMessageBox::No)
+               == QMessageBox::Yes;
+    };
 
     auto *central = new QWidget(this);
     auto *col = new QVBoxLayout(central);
     auto *row = new QHBoxLayout;
-    m_schematic = new SchematicView(central);
+    m_stack = new QStackedWidget(central);
+    m_stack->setObjectName(QStringLiteral("schematicStack"));
+    m_schematic = new SchematicView(m_stack);
+    m_flowSchematic = new FlowSchematic(m_stack);
+    m_temperatureSchematic = new TemperatureSchematic(m_stack);
+    m_stack->addWidget(m_schematic);
+    m_stack->addWidget(m_flowSchematic);
+    m_stack->addWidget(m_temperatureSchematic);
     m_faceplate = new Faceplate(controller, central);
-    row->addWidget(m_schematic, 1);
+    row->addWidget(m_stack, 1);
     row->addWidget(m_faceplate);
     col->addLayout(row, 1);
     buildModbusPanel(central);
@@ -900,36 +958,46 @@ LoopWindow::LoopWindow(LoopController *controller, QWidget *parent)
 
     // Control bar.
     auto *bar = new QHBoxLayout;
-    m_outletLabel = new QLabel(QStringLiteral("HV-102"), central);
-    bar->addWidget(m_outletLabel);
-    m_hvSlider = new QSlider(Qt::Horizontal, central);
+    // The 1.4.1 controls of the level loop; flow and temperature get a generated bar instead.
+    m_levelBar = new QWidget(central);
+    auto *levelLay = new QHBoxLayout(m_levelBar);
+    levelLay->setContentsMargins(0, 0, 0, 0);
+    m_paramBar = new QWidget(central);
+    m_paramBar->setObjectName(QStringLiteral("paramBar"));
+    auto *paramLay = new QHBoxLayout(m_paramBar);
+    paramLay->setContentsMargins(0, 0, 0, 0);
+    bar->addWidget(m_levelBar, 1);
+    bar->addWidget(m_paramBar, 1);
+    m_outletLabel = new QLabel(QStringLiteral("HV-102"), m_levelBar);
+    levelLay->addWidget(m_outletLabel);
+    m_hvSlider = new QSlider(Qt::Horizontal, m_levelBar);
     m_hvSlider->setObjectName(QStringLiteral("hvSlider"));
     m_hvSlider->setRange(0, 100);
     m_hvSlider->setMinimumWidth(110);
-    m_hvValue = new QLabel(central);
+    m_hvValue = new QLabel(m_levelBar);
     m_hvValue->setMinimumWidth(48);
-    bar->addWidget(m_hvSlider, 1);
-    bar->addWidget(m_hvValue);
+    levelLay->addWidget(m_hvSlider, 1);
+    levelLay->addWidget(m_hvValue);
     // Pump outlet: the flow of P-102 replaces the opening of HV-102 (shown by syncControls).
-    m_outletFlowSlider = new QSlider(Qt::Horizontal, central);
+    m_outletFlowSlider = new QSlider(Qt::Horizontal, m_levelBar);
     m_outletFlowSlider->setObjectName(QStringLiteral("outletFlowSlider"));
     m_outletFlowSlider->setRange(0, 300);
     m_outletFlowSlider->setMinimumWidth(110);
-    m_outletFlowValue = new QLabel(central);
+    m_outletFlowValue = new QLabel(m_levelBar);
     m_outletFlowValue->setMinimumWidth(48);
-    bar->addWidget(m_outletFlowSlider, 1);
-    bar->addWidget(m_outletFlowValue);
-    bar->addSpacing(12);
-    bar->addWidget(new QLabel(tr("P-101 speed"), central));
-    m_pumpSlider = new QSlider(Qt::Horizontal, central);
+    levelLay->addWidget(m_outletFlowSlider, 1);
+    levelLay->addWidget(m_outletFlowValue);
+    levelLay->addSpacing(12);
+    levelLay->addWidget(new QLabel(tr("P-101 speed"), m_levelBar));
+    m_pumpSlider = new QSlider(Qt::Horizontal, m_levelBar);
     m_pumpSlider->setObjectName(QStringLiteral("pumpSlider"));
     m_pumpSlider->setRange(0, 100);
     m_pumpSlider->setMinimumWidth(110);
-    m_pumpValue = new QLabel(central);
+    m_pumpValue = new QLabel(m_levelBar);
     m_pumpValue->setMinimumWidth(48);
-    bar->addWidget(m_pumpSlider, 1);
-    bar->addWidget(m_pumpValue);
-    bar->addSpacing(12);
+    levelLay->addWidget(m_pumpSlider, 1);
+    levelLay->addWidget(m_pumpValue);
+    levelLay->addSpacing(12);
     bar->addWidget(new QLabel(tr("Speed"), central));
     m_speedCombo = new QComboBox(central);
     m_speedCombo->setObjectName(QStringLiteral("speedCombo"));
@@ -968,6 +1036,21 @@ LoopWindow::LoopWindow(LoopController *controller, QWidget *parent)
     QAction *quit = file->addAction(tr("&Quit"));
     quit->setObjectName(QStringLiteral("quitAction"));
     quit->setShortcut(QKeySequence::Quit);
+    m_loopMenu = menuBar()->addMenu(tr("&Loop"));
+    m_loopMenu->setObjectName(QStringLiteral("loopMenu"));
+    m_loopGroup = new QActionGroup(this);
+    m_loopGroup->setExclusive(true);
+    const ProcessKind kinds[3] = {ProcessKind::Level, ProcessKind::Flow, ProcessKind::Temperature};
+    const char *const loopNames[3] = {"loopLevelAction", "loopFlowAction", "loopTemperatureAction"};
+    for (int i = 0; i < 3; ++i) {
+        const auto proc = createProcess(kinds[i]);
+        QAction *a = m_loopMenu->addAction(QCoreApplication::translate("mbloop::Process", proc->title()));
+        a->setObjectName(QString::fromLatin1(loopNames[i]));
+        a->setCheckable(true);
+        m_loopGroup->addAction(a);
+        m_loopActions[i] = a;
+        connect(a, &QAction::triggered, this, [this, kinds, i] { requestProcess(kinds[i]); });
+    }
     QMenu *help = menuBar()->addMenu(tr("&Help"));
     QAction *about = help->addAction(tr("&About"));
     about->setObjectName(QStringLiteral("aboutAction"));
@@ -983,8 +1066,8 @@ LoopWindow::LoopWindow(LoopController *controller, QWidget *parent)
     });
     connect(quit, &QAction::triggered, this, &QWidget::close);
     connect(about, &QAction::triggered, this, [this] {
-        QString text = tr("<b>Modbus Loop Simulator</b> %1<br>Level loop 101 with the LIC-101 "
-                          "regulator as a Modbus TCP server, for instrumentation courses.")
+        QString text = tr("<b>Modbus Loop Simulator</b> %1<br>Level, flow and temperature loops with "
+                          "the regulator as a Modbus TCP server, for instrumentation courses.")
                            .arg(QCoreApplication::applicationVersion());
         const QString portableDir = mb::portableSettingsDir();
         if (!portableDir.isEmpty()) {
@@ -1021,24 +1104,148 @@ LoopWindow::LoopWindow(LoopController *controller, QWidget *parent)
         m_pauseButton->setText(on ? tr("Run") : tr("Pause"));
     });
     connect(m_processDataCheck, &QCheckBox::toggled, this,
-            [this](bool on) { m_schematic->setProcessDataVisible(on); refresh(); });
+            [this](bool on) {
+                m_schematic->setProcessDataVisible(on);
+                m_flowSchematic->setProcessDataVisible(on);
+                m_temperatureSchematic->setProcessDataVisible(on);
+                refresh();
+            });
     connect(m_modbusCheck, &QCheckBox::toggled, this, [this](bool on) {
         m_modbusPanel->setVisible(on);
         refresh();
     });
     // Controller -> window.
     connect(controller, &LoopController::stateChanged, this, [this] { refresh(); });
+    connect(controller, &LoopController::processChanged, this, [this] { onProcessChanged(); });
     connect(controller, &LoopController::pausedChanged, this, [this] { syncControls(); });
     connect(controller, &LoopController::speedFactorChanged, this, [this] { syncControls(); });
 
     statusBar()->showMessage(QString());
-    syncControls();
-    refresh();
+    onProcessChanged();
     resize(1200, 760);
 }
 
 SchematicView *LoopWindow::schematic() const { return m_schematic; }
-ProcessSchematic *LoopWindow::currentSchematic() const { return m_schematic; } // contract stub
+ProcessSchematic *LoopWindow::currentSchematic() const
+{
+    switch (m_controller->process()) {
+    case ProcessKind::Flow: return m_flowSchematic;
+    case ProcessKind::Temperature: return m_temperatureSchematic;
+    case ProcessKind::Level: break;
+    }
+    return m_schematic;
+}
+
+void LoopWindow::requestProcess(ProcessKind kind)
+{
+    const auto proc = createProcess(kind);
+    const QString name = QCoreApplication::translate("mbloop::Process", proc->title());
+    bool yes = kind == m_controller->process();
+    if (!yes) {
+        yes = m_question(tr("Loop"),
+                         tr("Switch to %1? The current loop's settings and state are lost (save a "
+                            "scenario first to keep them).")
+                             .arg(name));
+    }
+    if (yes) {
+        m_controller->setProcess(kind); // processChanged() updates the window
+    }
+    onProcessChanged(); // also puts the menu check back when the answer was no
+}
+
+void LoopWindow::onProcessChanged()
+{
+    const ProcessKind kind = m_controller->process();
+    const int page = kind == ProcessKind::Level ? 0 : kind == ProcessKind::Flow ? 1 : 2;
+    m_stack->setCurrentIndex(page);
+    for (int i = 0; i < 3; ++i) {
+        const QSignalBlocker b(m_loopActions[i]);
+        m_loopActions[i]->setChecked(i == page);
+    }
+    setWindowTitle(tr("Modbus Loop Simulator \u2014 %1")
+                       .arg(QCoreApplication::translate("mbloop::Process",
+                                                         m_controller->loop().process().title())));
+    m_levelBar->setVisible(kind == ProcessKind::Level);
+    m_paramBar->setVisible(kind != ProcessKind::Level);
+    buildParamBar();
+    fillModbusRows();
+    syncControls();
+    refresh();
+}
+
+void LoopWindow::buildParamBar()
+{
+    qDeleteAll(m_paramBar->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly));
+    m_paramControls.clear();
+    if (m_controller->process() == ProcessKind::Level) {
+        return;
+    }
+    auto *lay = static_cast<QHBoxLayout *>(m_paramBar->layout());
+    while (lay->count() > 0) {
+        delete lay->takeAt(0);
+    }
+    for (const ParamSpec &spec : m_controller->loop().process().paramSpecs()) {
+        if (!spec.inWindow) {
+            continue;
+        }
+        ParamControl pc;
+        pc.spec = spec;
+        const QString name = spec.objectName.isEmpty() ? QStringLiteral("param-") + spec.key
+                                                       : spec.objectName;
+        lay->addWidget(new QLabel(QCoreApplication::translate("mbloop::Process", spec.label), m_paramBar));
+        if (!spec.choices.isEmpty()) {
+            pc.combo = new QComboBox(m_paramBar);
+            pc.combo->setObjectName(name);
+            for (const char *choice : std::as_const(spec.choices)) {
+                pc.combo->addItem(QCoreApplication::translate("mbloop::Process", choice));
+            }
+            lay->addWidget(pc.combo);
+            const QString key = spec.key;
+            connect(pc.combo, &QComboBox::currentIndexChanged, this, [this, key](int i) {
+                if (i >= 0) {
+                    m_controller->setParam(key, i);
+                }
+            });
+        } else {
+            pc.slider = new QSlider(Qt::Horizontal, m_paramBar);
+            pc.slider->setObjectName(name);
+            const double step = spec.sliderStep > 0.0 ? spec.sliderStep : 1.0;
+            pc.slider->setRange(static_cast<int>(std::lround(spec.min / step)),
+                                static_cast<int>(std::lround(spec.max / step)));
+            pc.slider->setMinimumWidth(90);
+            pc.value = new QLabel(m_paramBar);
+            pc.value->setMinimumWidth(58);
+            lay->addWidget(pc.slider, 1);
+            lay->addWidget(pc.value);
+            const QString key = spec.key;
+            connect(pc.slider, &QSlider::valueChanged, this, [this, key, step](int v) {
+                m_controller->setParam(key, v * step);
+            });
+        }
+        lay->addSpacing(8);
+        m_paramControls.append(pc);
+    }
+}
+
+void LoopWindow::syncParamBar()
+{
+    const ProcessModel &proc = m_controller->loop().process();
+    for (const ParamControl &pc : std::as_const(m_paramControls)) {
+        const double v = proc.param(pc.spec.key);
+        if (pc.combo) {
+            const QSignalBlocker b(pc.combo);
+            pc.combo->setCurrentIndex(static_cast<int>(std::lround(v)));
+        } else if (pc.slider) {
+            const double step = pc.spec.sliderStep > 0.0 ? pc.spec.sliderStep : 1.0;
+            if (!pc.slider->isSliderDown()) {
+                const QSignalBlocker b(pc.slider);
+                pc.slider->setValue(static_cast<int>(std::lround(v / step)));
+            }
+            const QString unit = pc.spec.unit.isEmpty() ? QString() : QLatin1Char(' ') + pc.spec.unit;
+            pc.value->setText(QString::number(v, 'f', pc.spec.decimals) + unit);
+        }
+    }
+}
 Faceplate *LoopWindow::faceplate() const { return m_faceplate; }
 
 namespace {
@@ -1087,6 +1294,14 @@ const RegisterRow kRegisterRows[kRegisterRowCount] = {
      QT_TRANSLATE_NOOP("mbloop::LoopWindow", "Read / write (0\u201310)")},
 };
 
+// Rows of the 1.4.2 registers: valve position and disturbances (texts shared by every process).
+const char *const kPvGeneric = QT_TRANSLATE_NOOP("mbloop::LoopWindow", "PV \u2013 %1, %");
+const char *const kStemSignal = QT_TRANSLATE_NOOP("mbloop::LoopWindow", "Valve position \u2013 %1, %");
+const char *const kStemRegister = QT_TRANSLATE_NOOP("mbloop::LoopWindow", "Input register 3-4");
+const char *const kDisturbanceRegister = QT_TRANSLATE_NOOP("mbloop::LoopWindow", "Holding register %1-%2");
+const char *const kDisturbanceAccess =
+    QT_TRANSLATE_NOOP("mbloop::LoopWindow", "Read / write (%1\u2013%2), also in AUTO");
+
 const char *const kModbusNote = QT_TRANSLATE_NOOP(
     "mbloop::LoopWindow",
     "Each value is a 32-bit float on two registers: read or write both registers in one request "
@@ -1124,7 +1339,7 @@ void LoopWindow::buildModbusPanel(QWidget *parent)
     head->addWidget(m_modbusConn, 1);
     lay->addLayout(head);
 
-    m_modbusTable = new QTableWidget(kRegisterRowCount, 7, m_modbusPanel);
+    m_modbusTable = new QTableWidget(0, 7, m_modbusPanel);
     m_modbusTable->setObjectName(QStringLiteral("modbusTable"));
     const QStringList headers{tr("Signal"), tr("Register (Modbus Control, 1-based)"),
                               tr("Address (0-based)"), tr("Type"), tr("Function codes"),
@@ -1145,25 +1360,6 @@ void LoopWindow::buildModbusPanel(QWidget *parent)
     for (int c = 0; c < 7; ++c) {
         m_modbusTable->horizontalHeaderItem(c)->setToolTip(tips.at(c));
     }
-    for (int r = 0; r < kRegisterRowCount; ++r) {
-        const RegisterRow &rr = kRegisterRows[r];
-        const QString cells[6] = {regText(rr.signal), regText(rr.reg), QString::fromUtf8(rr.addr),
-                                  regText(rr.type),   regText(rr.fc),  regText(rr.access)};
-        for (int c = 0; c < 6; ++c) {
-            auto *item = new QTableWidgetItem(cells[c]);
-            item->setFlags(Qt::ItemIsEnabled);
-            item->setToolTip(tips.at(c));
-            m_modbusTable->setItem(r, c, item);
-        }
-        auto *value = new QTableWidgetItem;
-        value->setFlags(Qt::ItemIsEnabled);
-        value->setToolTip(tips.at(6));
-        value->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        QFont f = value->font();
-        f.setBold(true);
-        value->setFont(f);
-        m_modbusTable->setItem(r, 6, value);
-    }
     m_modbusTable->verticalHeader()->hide();
     m_modbusTable->verticalHeader()->setDefaultSectionSize(20);
     m_modbusTable->horizontalHeader()->setStretchLastSection(false);
@@ -1180,7 +1376,6 @@ void LoopWindow::buildModbusPanel(QWidget *parent)
         "QTableWidget::item { color: #1d2227; }"
         "QHeaderView::section { background: #e3eaf0; color: #24425e; padding: 2px 6px; border: none;"
         " border-right: 1px solid #c4d0da; border-bottom: 1px solid #c4d0da; font: bold 11px 'Segoe UI'; }"));
-    m_modbusTable->setFixedHeight(m_modbusTable->horizontalHeader()->sizeHint().height() + kRegisterRowCount * 20 + 4);
     lay->addWidget(m_modbusTable);
 
     m_modbusNote = new QLabel(regText(kModbusNote), m_modbusPanel);
@@ -1188,6 +1383,78 @@ void LoopWindow::buildModbusPanel(QWidget *parent)
     m_modbusNote->setWordWrap(true);
     m_modbusNote->setStyleSheet(QStringLiteral("color: #4a5a68; font: 11px 'Segoe UI';"));
     lay->addWidget(m_modbusNote);
+    fillModbusRows();
+}
+
+void LoopWindow::fillModbusRows()
+{
+    static const QStringList tips = {
+        tr("The value and where it comes from."),
+        tr("Register number as Modbus Control shows it with Options > Use 1-based register "
+           "numbers. A float32 takes two registers."),
+        tr("Protocol address on the wire (0-based): IR = input register, HR = holding "
+           "register. Use this if Modbus Control is in 0-based mode."),
+        tr("float32 ABCD: IEEE 754, high word first (big-endian words)."),
+        tr("FC03 = Read Holding Registers, FC04 = Read Input Registers, FC16 = Write "
+           "Multiple Registers. FC06 (single register) is refused. FC01 = Read Coils, "
+           "FC05 = Write Single Coil."),
+        tr("What a client may do with the value."),
+        tr("Current value in the simulator.")};
+    const ProcessModel &proc = m_controller->loop().process();
+    const QString tag = proc.regulatorTag();
+    const bool level = m_controller->process() == ProcessKind::Level;
+    const MeasurementInfo meas = proc.measurements().value(0);
+    const ActuatorInfo act = proc.actuators().value(0);
+
+    QList<std::array<QString, 6>> rows;
+    for (int r = 0; r < kRegisterRowCount; ++r) {
+        const RegisterRow &rr = kRegisterRows[r];
+        std::array<QString, 6> cells = {regText(rr.signal), regText(rr.reg),     QString::fromUtf8(rr.addr),
+                                        regText(rr.type),   regText(rr.fc),      regText(rr.access)};
+        if (!level) {
+            cells[0] = r == 0 ? regText(kPvGeneric).arg(meas.tag) : cells[0].replace(QStringLiteral("LIC-101"), tag);
+        }
+        rows.append(cells);
+    }
+    rows.append({regText(kStemSignal).arg(act.tag), regText(kStemRegister), QStringLiteral("IR 2"),
+                 regText(kRegisterRows[0].type), regText(kRegisterRows[0].fc), regText(kRegisterRows[0].access)});
+    m_disturbanceRows.clear();
+    for (int slot = 0; slot < 3; ++slot) {
+        for (const ParamSpec &spec : proc.paramSpecs()) {
+            if (spec.disturbanceSlot != slot) {
+                continue;
+            }
+            m_disturbanceRows.append(spec);
+            const QString name = QCoreApplication::translate("mbloop::Process", spec.label);
+            rows.append({spec.unit.isEmpty() ? name : name + QStringLiteral(", ") + spec.unit,
+                         regText(kDisturbanceRegister).arg(9 + 2 * slot).arg(10 + 2 * slot),
+                         QStringLiteral("HR %1").arg(8 + 2 * slot), regText("float32 ABCD"),
+                         regText("FC03 read, FC16 write"),
+                         regText(kDisturbanceAccess)
+                             .arg(QString::number(spec.min), QString::number(spec.max))});
+        }
+    }
+
+    m_modbusTable->clearContents();
+    m_modbusTable->setRowCount(static_cast<int>(rows.size()));
+    for (int r = 0; r < rows.size(); ++r) {
+        for (int c = 0; c < 6; ++c) {
+            auto *item = new QTableWidgetItem(rows[r][static_cast<size_t>(c)]);
+            item->setFlags(Qt::ItemIsEnabled);
+            item->setToolTip(tips.at(c));
+            m_modbusTable->setItem(r, c, item);
+        }
+        auto *value = new QTableWidgetItem;
+        value->setFlags(Qt::ItemIsEnabled);
+        value->setToolTip(tips.at(6));
+        value->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        QFont f = value->font();
+        f.setBold(true);
+        value->setFont(f);
+        m_modbusTable->setItem(r, 6, value);
+    }
+    m_modbusTable->setFixedHeight(m_modbusTable->horizontalHeader()->sizeHint().height()
+                                  + static_cast<int>(rows.size()) * 20 + 4);
 }
 
 void LoopWindow::showModbusHelp()
@@ -1199,7 +1466,7 @@ void LoopWindow::showModbusHelp()
                     .arg(m_modbusTable->horizontalHeaderItem(c)->text().toHtmlEscaped());
     }
     html += QStringLiteral("</tr>");
-    for (int r = 0; r < kRegisterRowCount; ++r) {
+    for (int r = 0; r < m_modbusTable->rowCount(); ++r) {
         html += QStringLiteral("<tr>");
         for (int c = 0; c < 6; ++c) {
             html += QStringLiteral("<td>%1</td>").arg(m_modbusTable->item(r, c)->text().toHtmlEscaped());
@@ -1221,7 +1488,10 @@ void LoopWindow::setServerStatus(const QString &text)
 
 void LoopWindow::syncControls()
 {
-    const LoopParams &p = m_controller->model().params();
+    if (m_controller->process() != ProcessKind::Level) {
+        syncParamBar();
+    } else {
+        const LoopParams &p = m_controller->model().params();
     {
         const QSignalBlocker b(m_hvSlider);
         if (!m_hvSlider->isSliderDown()) {
@@ -1249,6 +1519,7 @@ void LoopWindow::syncControls()
     m_outletFlowValue->setVisible(pumpOutlet);
     m_hvValue->setText(QStringLiteral("%1 %").arg(m_hvSlider->value()));
     m_pumpValue->setText(QStringLiteral("%1 %").arg(m_pumpSlider->value()));
+    }
     {
         const QSignalBlocker b(m_speedCombo);
         const int idx = m_speedCombo->findData(m_controller->speedFactor());
@@ -1265,11 +1536,10 @@ void LoopWindow::syncControls()
 
 void LoopWindow::refresh()
 {
-    m_schematic->refresh(*m_controller);
+    currentSchematic()->refresh(*m_controller);
     m_faceplate->refresh();
     syncControls();
-    m_timeLabel->setText(
-        QStringLiteral("t = %1 s").arg(m_controller->model().state().timeS, 0, 'f', 1));
+    m_timeLabel->setText(QStringLiteral("t = %1 s").arg(m_controller->loop().timeS(), 0, 'f', 1));
     {
         const LoopServer &srv = m_controller->server();
         if (srv.port() != 0) {
@@ -1285,19 +1555,29 @@ void LoopWindow::refresh()
                 QStringLiteral("<span style='color:#c0392b;'><b>%1</b></span>")
                     .arg(tr("Server not running: %1").arg(m_serverStatus.toHtmlEscaped())));
         }
-        const LoopState &st = m_controller->model().state();
-        m_modbusTable->item(0, 6)->setText(pct1(st.pvPct) + QStringLiteral(" %"));
-        m_modbusTable->item(1, 6)->setText(pct1(st.spPct) + QStringLiteral(" %"));
-        m_modbusTable->item(2, 6)->setText(pct1(st.outPct) + QStringLiteral(" %"));
-        m_modbusTable->item(3, 6)->setText(m_controller->model().isAuto() ? tr("0 = Auto")
-                                                                           : tr("1 = Manual"));
-        m_modbusTable->item(4, 6)->setText(m_controller->model().isRelay() ? tr("1 = Relay on")
-                                                                           : tr("0 = Off"));
-        m_modbusTable->item(5, 6)->setText(pct1(m_controller->model().relay().dPct) + QStringLiteral(" %"));
-        m_modbusTable->item(6, 6)->setText(pct1(m_controller->model().relay().hPct) + QStringLiteral(" %"));
-        m_modbusTable->item(2, 5)->setText(m_controller->model().isAuto()    ? tr("Read only (AUTO)")
-                                           : m_controller->model().isRelay() ? tr("Read only (RELAY)")
-                                                                             : regText(kRegisterRows[2].access));
+        const ControlLoop &loop = m_controller->loop();
+        auto setValue = [this](int row, const QString &text) {
+            if (row < m_modbusTable->rowCount()) {
+                m_modbusTable->item(row, 6)->setText(text);
+            }
+        };
+        setValue(0, pct1(loop.pvPct()) + QStringLiteral(" %"));
+        setValue(1, pct1(loop.spPct()) + QStringLiteral(" %"));
+        setValue(2, pct1(loop.outPct()) + QStringLiteral(" %"));
+        setValue(3, loop.isAuto() ? tr("0 = Auto") : tr("1 = Manual"));
+        setValue(4, loop.isRelay() ? tr("1 = Relay on") : tr("0 = Off"));
+        setValue(5, pct1(loop.relay().dPct) + QStringLiteral(" %"));
+        setValue(6, pct1(loop.relay().hPct) + QStringLiteral(" %"));
+        setValue(kRegisterRowCount, pct1(loop.stemPct()) + QStringLiteral(" %"));
+        for (int i = 0; i < m_disturbanceRows.size(); ++i) {
+            const ParamSpec &spec = m_disturbanceRows.at(i);
+            const QString unit = spec.unit.isEmpty() ? QString() : QLatin1Char(' ') + spec.unit;
+            setValue(kRegisterRowCount + 1 + i,
+                     QString::number(loop.process().param(spec.key), 'f', spec.decimals) + unit);
+        }
+        m_modbusTable->item(2, 5)->setText(loop.isAuto()    ? tr("Read only (AUTO)")
+                                           : loop.isRelay() ? tr("Read only (RELAY)")
+                                                            : regText(kRegisterRows[2].access));
     }
     if (!m_serverStatus.isEmpty()) {
         QString msg = m_serverStatus;

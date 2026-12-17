@@ -74,7 +74,10 @@ protected:
     std::unique_ptr<ProcessModel> m_process;
     Regulator m_regulator;
     double m_carryS = 0.0;
-    double m_sincePidS = 0.0;
+    int m_sinceRegSteps = 0; ///< process steps since the regulator last ran (counted in Auto / Relay)
+
+    /// Applies the regulator's OUT as the actuator command.
+    void applyOut();
 };
 
 } // namespace mbloop

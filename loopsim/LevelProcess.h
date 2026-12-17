@@ -3,6 +3,9 @@
 #include "LoopModel.h"
 #include "ProcessModel.h"
 
+#include <deque>
+#include <random>
+
 namespace mbloop {
 
 /// Level loop 101 process (TK-102 -> P-101 -> FCV-101 -> pipe -> TK-101 -> HV-102 / P-102 /
@@ -61,6 +64,14 @@ private:
     LoopParams m_params;
     LoopState m_state;
     quint32 m_seed = 1;
+    std::mt19937 m_rng;
+    std::deque<double> m_pipe;
+    double m_lagPct = 0.0;
+    double m_noisePct = 0.0;
+    int m_noiseSteps = 0; ///< steps since the last noise sample
+
+    void resizePipe(std::size_t n, double padValue);
+    void refreshPv();
 };
 
 } // namespace mbloop

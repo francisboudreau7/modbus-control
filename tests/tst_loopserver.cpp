@@ -124,6 +124,11 @@ private slots:
     void controllerRelayViaModbus();
     void manualCoilEndsRelay();
     void pumpResetStartsAtLevel();
+    void stemRegisters();
+    void disturbanceRegisters();
+    void disturbanceSlotsContiguous();
+    void controllerDisturbanceWritesReachProcess();
+    void controllerSetProcessConfiguresSlots();
 };
 
 void TstLoopServer::startAndPort()
@@ -260,7 +265,15 @@ void TstLoopServer::invalidRequests()
     QCOMPARE(errno, kIllegalAddress);
     QCOMPARE(modbus_read_input_registers(c.ctx(), 1, 1, buf), -1);
     QCOMPARE(errno, kIllegalAddress);
-    QCOMPARE(modbus_read_input_registers(c.ctx(), 0, 4, buf), -1);
+    // 1.4.2: input registers 0-3 are served (PV + valve position); FC04 count 4 is valid now, so
+    // the limits are beyond it, an odd start and an odd count
+    QCOMPARE(modbus_read_input_registers(c.ctx(), 0, 6, buf), -1);
+    QCOMPARE(errno, kIllegalAddress);
+    QCOMPARE(modbus_read_input_registers(c.ctx(), 2, 4, buf), -1);
+    QCOMPARE(errno, kIllegalAddress);
+    QCOMPARE(modbus_read_input_registers(c.ctx(), 3, 1, buf), -1);
+    QCOMPARE(errno, kIllegalAddress);
+    QCOMPARE(modbus_read_input_registers(c.ctx(), 0, 3, buf), -1);
     QCOMPARE(errno, kIllegalAddress);
     // FC03 at 1, odd count, beyond the map, address 4
     QCOMPARE(modbus_read_registers(c.ctx(), 1, 2, buf), -1);
@@ -1103,6 +1116,193 @@ void TstLoopServer::pumpResetStartsAtLevel()
     s.state->spPct = 62.0;
     ctl.loadScenario(s);
     QCOMPARE(ctl.model().state().spPct, 62.0);
+}
+
+void TstLoopServer::stemRegisters()
+{
+    LoopServer server;
+    QVERIFY(server.start(QStringLiteral("127.0.0.1"), 0));
+    server.publish(12.5f, 2.0f, 3.0f);
+    server.publishStem(37.25f);
+    Client c(server.port());
+    QVERIFY(c.connected());
+    uint16_t r[4] = {};
+    QCOMPARE(modbus_read_input_registers(c.ctx(), 2, 2, r), 2);
+    QCOMPARE(Client::toFloat(r), 37.25f);
+    QCOMPARE(modbus_read_input_registers(c.ctx(), 0, 4, r), 4); // PV + valve position
+    QCOMPARE(Client::toFloat(r), 12.5f);
+    QCOMPARE(Client::toFloat(r + 2), 37.25f);
+    float pv = 0;
+    QVERIFY(c.readPv(&pv));
+    QCOMPARE(pv, 12.5f);
+    // no disturbance slot enabled: the holding map is the 1.4.1 one
+    errno = 0;
+    QCOMPARE(modbus_read_registers(c.ctx(), 8, 2, r), -1);
+    QCOMPARE(errno, kIllegalAddress);
+}
+
+void TstLoopServer::disturbanceRegisters()
+{
+    LoopServer server;
+    QVERIFY(server.start(QStringLiteral("127.0.0.1"), 0));
+    std::array<LoopServer::DisturbanceSlot, 3> slotList{};
+    slotList[0] = {true, 0.0f, 100.0f};
+    slotList[1] = {true, 5.0f, 40.0f};
+    server.setDisturbanceSlots(slotList);
+    server.publishDisturbances({10.0f, 20.0f, 30.0f});
+    Client c(server.port());
+    QVERIFY(c.connected());
+    uint16_t r[16] = {};
+    QCOMPARE(modbus_read_registers(c.ctx(), 8, 2, r), 2);
+    QCOMPARE(Client::toFloat(r), 10.0f);
+    QCOMPARE(modbus_read_registers(c.ctx(), 8, 4, r), 4);
+    QCOMPARE(Client::toFloat(r + 2), 20.0f);
+    QCOMPARE(modbus_read_registers(c.ctx(), 0, 12, r), 12); // SP .. slot 1 in one request
+    QCOMPARE(Client::toFloat(r + 10), 20.0f);
+    // the disabled slot 2 is an illegal address, also inside a longer read
+    errno = 0;
+    QCOMPARE(modbus_read_registers(c.ctx(), 12, 2, r), -1);
+    QCOMPARE(errno, kIllegalAddress);
+    QCOMPARE(modbus_read_registers(c.ctx(), 0, 14, r), -1);
+    QCOMPARE(errno, kIllegalAddress);
+    QCOMPARE(c.writeFloat(12, 10.0f), -1);
+    QCOMPARE(errno, kIllegalAddress);
+
+    // write: accepted inside the slot's range, reported by takeWrites, visible to reads at once
+    QCOMPARE(c.writeFloat(10, 12.5f), 2);
+    LoopServer::Writes w = server.takeWrites();
+    QVERIFY(w.disturbanceWritten[1]);
+    QVERIFY(!w.disturbanceWritten[0]);
+    QCOMPARE(w.disturbance[1], 12.5f);
+    QCOMPARE(modbus_read_registers(c.ctx(), 10, 2, r), 2);
+    QCOMPARE(Client::toFloat(r), 12.5f);
+    QVERIFY(!server.takeWrites().disturbanceWritten[1]);
+    // outside the range (slot 1: 5..40), not finite: exception 3, nothing recorded
+    errno = 0;
+    QCOMPARE(c.writeFloat(10, 41.0f), -1);
+    QCOMPARE(errno, kIllegalValue);
+    QCOMPARE(c.writeFloat(10, 4.0f), -1);
+    QCOMPARE(errno, kIllegalValue);
+    QCOMPARE(c.writeFloat(8, std::numeric_limits<float>::quiet_NaN()), -1);
+    QCOMPARE(errno, kIllegalValue);
+    QVERIFY(!server.takeWrites().disturbanceWritten[0]);
+    // a write not yet taken wins over the published value
+    QCOMPARE(c.writeFloat(8, 77.0f), 2);
+    server.publishDisturbances({1.0f, 2.0f, 3.0f});
+    QCOMPARE(modbus_read_registers(c.ctx(), 8, 4, r), 4);
+    QCOMPARE(Client::toFloat(r), 77.0f);
+    QCOMPARE(Client::toFloat(r + 2), 2.0f);
+    server.takeWrites();
+    // always writable: also while OUT is closed (Auto / Relay)
+    server.setOutWritable(false);
+    QCOMPARE(c.writeFloat(8, 33.0f), 2);
+    QCOMPARE(server.takeWrites().disturbance[0], 33.0f);
+    // ... but a request that includes OUT is still refused as a whole
+    uint16_t both[6] = {};
+    Client::fromFloat(50.0f, both);
+    Client::fromFloat(40.0f, both + 2);
+    Client::fromFloat(60.0f, both + 4);
+    errno = 0;
+    QCOMPARE(modbus_write_registers(c.ctx(), 0, 6, both), -1);
+    QCOMPARE(errno, kIllegalValue);
+    QVERIFY(!server.takeWrites().spWritten);
+    // SP alone is still accepted while OUT is closed
+    QCOMPARE(modbus_write_registers(c.ctx(), 0, 2, both), 2);
+    server.takeWrites();
+}
+
+void TstLoopServer::disturbanceSlotsContiguous()
+{
+    LoopServer server;
+    QVERIFY(server.start(QStringLiteral("127.0.0.1"), 0));
+    std::array<LoopServer::DisturbanceSlot, 3> slotList{};
+    slotList[0] = {true, 0.0f, 100.0f};
+    slotList[2] = {true, 0.0f, 100.0f}; // slot 1 disabled: the map ends after slot 0
+    server.setDisturbanceSlots(slotList);
+    server.publishDisturbances({10.0f, 20.0f, 30.0f});
+    Client c(server.port());
+    QVERIFY(c.connected());
+    uint16_t r[4] = {};
+    QCOMPARE(modbus_read_registers(c.ctx(), 8, 2, r), 2);
+    errno = 0;
+    QCOMPARE(modbus_read_registers(c.ctx(), 10, 2, r), -1);
+    QCOMPARE(errno, kIllegalAddress);
+    QCOMPARE(modbus_read_registers(c.ctx(), 12, 2, r), -1);
+    QCOMPARE(errno, kIllegalAddress);
+    // all three enabled
+    slotList[1] = {true, 0.0f, 100.0f};
+    server.setDisturbanceSlots(slotList);
+    QCOMPARE(modbus_read_registers(c.ctx(), 12, 2, r), 2);
+    // none: back to the 1.4.1 map
+    server.setDisturbanceSlots({});
+    QCOMPARE(modbus_read_registers(c.ctx(), 8, 2, r), -1);
+    QCOMPARE(errno, kIllegalAddress);
+}
+
+void TstLoopServer::controllerDisturbanceWritesReachProcess()
+{
+    LoopController ctl; // level loop: slot 0 P-101 speed, 1 HV-102 opening, 2 P-102 flow (0..300)
+    QString error;
+    QVERIFY2(ctl.startServer(QStringLiteral("127.0.0.1"), 0, &error), qPrintable(error));
+    Client c(ctl.server().port());
+    QVERIFY(c.connected());
+    ctl.setAuto(true); // OUT closed, the disturbances stay open
+    int changes = 0;
+    QObject::connect(&ctl, &LoopController::stateChanged, &ctl, [&changes] { ++changes; });
+    QCOMPARE(c.writeFloat(8, 60.0f), 2);
+    QCOMPARE(c.writeFloat(10, 30.0f), 2);
+    QCOMPARE(c.writeFloat(12, 200.0f), 2);
+    ctl.tickFor(0.05);
+    QVERIFY(changes > 0); // the window's sliders follow stateChanged
+    QCOMPARE(ctl.model().params().pumpSpeedPct, 60.0);
+    QCOMPARE(ctl.model().params().hvOpeningPct, 30.0);
+    QCOMPARE(ctl.model().params().outletPumpLpm, 200.0);
+    uint16_t r[6] = {};
+    QCOMPARE(modbus_read_registers(c.ctx(), 8, 6, r), 6);
+    QCOMPARE(Client::toFloat(r), 60.0f);
+    QCOMPARE(Client::toFloat(r + 4), 200.0f);
+    QCOMPARE(c.writeFloat(12, 301.0f), -1); // the slot's range is the ParamSpec's
+    // the faceplate/window side is published too
+    ctl.setPumpSpeed(80.0);
+    QCOMPARE(modbus_read_registers(c.ctx(), 8, 2, r), 2);
+    QCOMPARE(Client::toFloat(r), 80.0f);
+    // valve position
+    ctl.setAuto(false);
+    ctl.setOut(100.0);
+    ctl.tickFor(2.0);
+    uint16_t ir[4] = {};
+    QCOMPARE(modbus_read_input_registers(c.ctx(), 0, 4, ir), 4);
+    QCOMPARE(Client::toFloat(ir + 2), static_cast<float>(ctl.loop().stemPct()));
+    QVERIFY(Client::toFloat(ir + 2) > 50.0f);
+}
+
+void TstLoopServer::controllerSetProcessConfiguresSlots()
+{
+    LoopController ctl;
+    QString error;
+    QVERIFY2(ctl.startServer(QStringLiteral("127.0.0.1"), 0, &error), qPrintable(error));
+    Client c(ctl.server().port());
+    QVERIFY(c.connected());
+    uint16_t r[2] = {};
+    QCOMPARE(modbus_read_registers(c.ctx(), 8, 2, r), 2);
+    QSignalSpy changed(&ctl, &LoopController::processChanged);
+    ctl.setProcess(ProcessKind::Flow);
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(ctl.process(), ProcessKind::Flow);
+    // the slotList follow the process's ParamSpecs: the stub processes have none yet, so only check
+    // that the map matches what the specs ask for
+    int enabled = 0;
+    for (const ParamSpec &spec : ctl.loop().process().paramSpecs()) {
+        if (spec.disturbanceSlot >= 0)
+            ++enabled;
+    }
+    errno = 0;
+    const int rc = modbus_read_registers(c.ctx(), 8, 2, r);
+    QCOMPARE(rc == 2, enabled > 0);
+    ctl.setProcess(ProcessKind::Level);
+    QCOMPARE(modbus_read_registers(c.ctx(), 8, 6, r), 6);
+    ctl.setProcess(ProcessKind::Level); // already running: nothing
+    QCOMPARE(changed.count(), 2);
 }
 
 QTEST_GUILESS_MAIN(TstLoopServer)
