@@ -305,7 +305,7 @@ void TemperatureSchematic::refresh(const LoopController &controller)
         if (auto *t = m_labels.value(QString::fromLatin1(name)))
             t->setText(str);
     };
-    set("inlet-value", QStringLiteral("%1 %2  %3 L/min").arg(pct1(s.inletTempC), degC, pct1(p.throughFlowLpm)));
+    set("inlet-value", QStringLiteral("%1 %2  %3 L/min").arg(pct1(p.inletTempC), degC, pct1(p.throughFlowLpm)));
     set("tank-value", QStringLiteral("%1 %2").arg(pct1(s.tankTempC), degC));
     set("steam-value", QStringLiteral("%1 bar  %2 kg/h")
                            .arg(p.steamPressureBar, 0, 'f', 2)
@@ -322,7 +322,7 @@ void TemperatureSchematic::refresh(const LoopController &controller)
     for (const StateValue &v : proc.stateValues()) {
         if (!pdText.isEmpty())
             pdText += QLatin1Char('\n');
-        pdText += QStringLiteral("%1 %2 %3")
+        pdText += QStringLiteral("%1: %2 %3")
                     .arg(QCoreApplication::translate("mbloop::Process", v.label))
                     .arg(v.value, 0, 'f', v.decimals)
                     .arg(v.unit);

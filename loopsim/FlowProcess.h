@@ -2,6 +2,7 @@
 
 #include "ProcessModel.h"
 
+#include <cmath>
 #include <deque>
 #include <random>
 
@@ -61,8 +62,9 @@ struct FlowState {
 ///   the opening.
 /// - the flow follows q* through a first-order lag kFluidTauS (exact discretisation).
 /// - stem: moves toward the command at most 100 / strokeS % per second. Stiction (b > 0): the
-///   stem stays put until |command - stem| > b, then jumps to the command minus b / 2 toward the
-///   move (stick-slip), so a PI loop in Auto shows a limit cycle.
+///   stem stays put until |command - stem| > b, then slips (at the stroke rate) to the command
+///   minus b / 2 toward the move and sticks there (stick-slip), so a PI loop in Auto shows a limit
+///   cycle; a command of 0 or 100 % takes the stem to that end stop.
 /// - FT-201 reads the flow delayed by deadTimeS (ring buffer per step), plus noise (new value
 ///   every kNoisePeriodS), filtered by ftDampingS (noise before the damping, as LT-101), clamped
 ///   0..100 %.
@@ -107,6 +109,7 @@ private:
     FlowParams m_params;
     FlowState m_state;
     std::mt19937 m_rng;
+    double m_slipTargetPct = std::nan(""); ///< stiction: where the current slip stops (NaN = stuck)
     std::deque<double> m_delay;   ///< flow (L/min) history, one entry per step, length = dead time
     double m_lagPct = 0.0;        ///< FT-201 damping lag (% of range, noise included, not clamped)
     double m_noisePct = 0.0;

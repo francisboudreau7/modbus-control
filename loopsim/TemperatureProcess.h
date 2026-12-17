@@ -73,7 +73,7 @@ struct TemperatureState {
 /// Sizing targets with the default settings (linear TV-301): OUT 50 % gives about 55-60 degC,
 /// OUT 100 % stays just below boiling; steady gain falls as the through-flow rises
 /// (dT = Qc / (F rho c)); the tank time constant V / F is 2 minutes at 20 L/min.
-/// resetSpPct = the PV; steadyPvPct from the energy balance (clamped at boiling, not at the range).
+/// resetSpPct = the steady PV for that OUT (the PV right after reset); steadyPvPct from the energy balance (clamped at boiling, not at the range).
 class TemperatureProcess : public ProcessModel
 {
 public:

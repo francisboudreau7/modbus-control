@@ -269,13 +269,27 @@ private slots:
         QCOMPARE(p->stemPct(0), 50.0); // 1 % is inside the dead band
         p->setCommand(0, 53.0);
         p->step();
-        QVERIFY(std::abs(p->stemPct(0) - 52.0) < 1e-9); // slips to the command minus b / 2 at once
+        QVERIFY(std::abs(p->stemPct(0) - 50.5) < 1e-9); // the slip moves at the stroke rate (0.5 %/step)
+        run(*p, 0.1);
+        QVERIFY(std::abs(p->stemPct(0) - 52.0) < 1e-9); // and stops at the command minus b / 2
         p->setCommand(0, 52.5);
         run(*p, 1.0);
         QVERIFY(std::abs(p->stemPct(0) - 52.0) < 1e-9);
         p->setCommand(0, 49.0);
-        p->step();
+        run(*p, 0.1);
         QVERIFY(std::abs(p->stemPct(0) - 50.0) < 1e-9); // the other way: command plus b / 2
+
+        // A slow valve stays slow with stiction, and an end-stop command shuts it.
+        p->setParam(QStringLiteral("stictionPct"), 0.1);
+        p->setParam(QStringLiteral("strokeS"), 30.0);
+        p->setCommand(0, 100.0);
+        run(*p, 1.0);
+        QVERIFY(p->stemPct(0) < 54.0);
+        p->setParam(QStringLiteral("stictionPct"), 5.0);
+        p->setParam(QStringLiteral("strokeS"), 0.0);
+        p->setCommand(0, 0.0);
+        p->step();
+        QCOMPARE(p->stemPct(0), 0.0);
 
         // Without stiction the stem follows at the stroke rate (100 % / 2 s).
         auto q = quiet(50.0);

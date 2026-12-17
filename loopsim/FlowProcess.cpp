@@ -111,6 +111,7 @@ const FlowParams &FlowProcess::params() const { return m_params; }
 void FlowProcess::setParams(const FlowParams &params)
 {
     m_params = clampedParams(params);
+    m_state.steadyFlowLpm = steadyFlowLpm(m_params, m_state.stemPct);
     resizeDelay(delaySteps(m_params.deadTimeS), m_state.flowLpm);
     if (m_params.deadTimeS <= 0.0)
         m_delay.clear();
@@ -287,6 +288,7 @@ double FlowProcess::stemPct(int) const { return m_state.stemPct; }
 void FlowProcess::setStemPct(int, double pct)
 {
     m_state.stemPct = clampd(pct, 0.0, 100.0);
+    m_slipTargetPct = std::nan("");
     m_state.steadyFlowLpm = steadyFlowLpm(m_params, m_state.stemPct);
 }
 
@@ -298,21 +300,41 @@ void FlowProcess::step()
 
     // FCV-201 stem. Without stiction it follows the command at the stroke rate (instantly with a
     // zero stroke time). With a dead band b > 0 it is stuck: it does not move until the command
-    // differs from the stem by more than b, then it slips: it jumps at once (the stroke rate does
-    // not apply to a slip) to the command minus b / 2 on the side it came from, i.e. stops with
-    // b / 2 of the command still unfollowed in the direction of the move. A PI loop in Auto
-    // therefore builds up, slips, overshoots and builds up the other way: a limit cycle.
-    const double err = st.commandPct - st.stemPct;
+    // differs from the stem by more than b, then it slips toward the command minus b / 2 on the
+    // side it came from (at the stroke rate, so a slow valve stays slow) and sticks again there,
+    // with b / 2 of the command still unfollowed. A command at an end stop (0 or 100 %) takes the
+    // stem to the end stop, so the valve still shuts. A PI loop in Auto therefore builds up,
+    // slips, overshoots and builds up the other way: a limit cycle.
+    double stemTarget = st.commandPct;
     if (m_params.stictionPct > 0.0) {
-        if (std::abs(err) > m_params.stictionPct)
-            st.stemPct = st.commandPct - std::copysign(0.5 * m_params.stictionPct, err);
-    } else if (m_params.strokeS <= 0.0) {
-        st.stemPct = st.commandPct;
+        const double err = st.commandPct - st.stemPct;
+        // Where a slip in direction `dir` stops for the current command.
+        const auto slipEnd = [&](double dir) {
+            if (st.commandPct <= 0.0 || st.commandPct >= 100.0)
+                return st.commandPct;
+            return st.commandPct - dir * 0.5 * m_params.stictionPct;
+        };
+        if (!std::isnan(m_slipTargetPct)) {
+            // Slipping: follow the command; stick again when it no longer pulls this way.
+            const double dir = m_slipTargetPct >= st.stemPct ? 1.0 : -1.0;
+            const double end = slipEnd(dir);
+            m_slipTargetPct = (end - st.stemPct) * dir > 0.0 ? end : std::nan("");
+        }
+        if (std::isnan(m_slipTargetPct) && std::abs(err) > m_params.stictionPct)
+            m_slipTargetPct = slipEnd(err > 0.0 ? 1.0 : -1.0);
+        stemTarget = std::isnan(m_slipTargetPct) ? st.stemPct : m_slipTargetPct;
+    } else {
+        m_slipTargetPct = std::nan("");
+    }
+    if (m_params.strokeS <= 0.0) {
+        st.stemPct = stemTarget;
     } else {
         const double maxMove = 100.0 / m_params.strokeS * kStepS;
-        st.stemPct += std::clamp(err, -maxMove, maxMove);
+        st.stemPct += std::clamp(stemTarget - st.stemPct, -maxMove, maxMove);
     }
     st.stemPct = std::clamp(st.stemPct, 0.0, 100.0);
+    if (!std::isnan(m_slipTargetPct) && std::abs(st.stemPct - m_slipTargetPct) < 1e-9)
+        m_slipTargetPct = std::nan(""); // the slip is over: stuck again
 
     // Steady flow for this stem and the fluid inertia (exact first-order step response).
     st.steadyFlowLpm = steadyFlowLpm(m_params, st.stemPct);
@@ -356,6 +378,7 @@ void FlowProcess::reset(double outPct)
     m_state = FlowState{};
     m_state.commandPct = outPct;
     m_state.stemPct = outPct;
+    m_slipTargetPct = std::nan("");
     m_state.steadyFlowLpm = steadyFlowLpm(m_params, outPct);
     m_state.flowLpm = m_state.steadyFlowLpm;
     refreshPressures();

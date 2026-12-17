@@ -92,6 +92,10 @@ void LoopController::setProcess(ProcessKind kind)
 {
     if (kind == m_loop->kind())
         return;
+    // Close the old loop's writable registers first, so no request validated against the old
+    // loop is recorded after the writes are dropped.
+    m_server.setOutWritable(false);
+    m_server.setDisturbanceSlots({});
     m_server.takeWrites(); // a client write not yet applied belongs to the old loop
     if (kind == ProcessKind::Level) {
         auto level = std::make_unique<LoopModel>(m_seed);
@@ -101,8 +105,9 @@ void LoopController::setProcess(ProcessKind kind)
         m_loop = std::make_unique<ControlLoop>(createProcess(kind, m_seed));
         m_loop->reset(50.0);
     }
-    m_server.setOutWritable(true);
     configureDisturbances();
+    m_server.takeWrites();
+    updateOutWritable();
     publish();
     emit processChanged();
     emit stateChanged();
@@ -158,6 +163,7 @@ void LoopController::setSp(double pct)
 
 void LoopController::setPumpSpeed(double pct)
 {
+    applyClientWrites(); // an earlier client write must not overwrite this one on the next tick
     if (LoopModel *level = levelModel()) {
         LoopParams p = level->params();
         p.pumpSpeedPct = pct;
@@ -168,6 +174,7 @@ void LoopController::setPumpSpeed(double pct)
 
 void LoopController::setHvOpening(double pct)
 {
+    applyClientWrites(); // an earlier client write must not overwrite this one on the next tick
     if (LoopModel *level = levelModel()) {
         LoopParams p = level->params();
         p.hvOpeningPct = pct;
@@ -178,6 +185,7 @@ void LoopController::setHvOpening(double pct)
 
 void LoopController::setParams(const LoopParams &params)
 {
+    applyClientWrites(); // an earlier client write must not overwrite this one on the next tick
     if (LoopModel *level = levelModel()) {
         level->setParams(params);
         publish();
@@ -218,6 +226,9 @@ void LoopController::loadScenario(const Scenario &scenario)
     m_server.takeWrites(); // a client write not yet applied must not override the scenario
     if (scenario.process != m_loop->kind())
         setProcess(scenario.process);
+    if (scenario.autoMode || scenario.relayMode)
+        m_server.setOutWritable(false); // setProcess opened OUT again for the new Manual loop
+    m_server.takeWrites();
     applyScenario(*m_loop, scenario);
     updateOutWritable();
     setSpeedFactor(scenario.speedFactor);
@@ -364,6 +375,7 @@ void LoopController::setRelayOn(bool on)
 
 void LoopController::setRelay(const RelaySettings &relay)
 {
+    applyClientWrites(); // an earlier client write must not overwrite this one on the next tick
     m_loop->setRelay(relay);
     publish();
     emit stateChanged();
@@ -371,6 +383,7 @@ void LoopController::setRelay(const RelaySettings &relay)
 
 void LoopController::setOutlet(OutletMode mode, double pumpLpm)
 {
+    applyClientWrites(); // an earlier client write must not overwrite this one on the next tick
     LoopModel *level = levelModel();
     if (!level)
         return;

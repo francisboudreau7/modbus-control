@@ -161,6 +161,7 @@ public:
     void setRelayOn(bool on);
     bool isRelay() const;
 
+    /// A snapshot taken by this call: the reference keeps these values until the next call.
     const LoopState &state() const;
 
     /// Steady level in m for these settings and OUT (not clamped to the overflow), for tests and

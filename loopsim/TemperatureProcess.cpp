@@ -18,7 +18,12 @@ namespace {
 /// 0.0525 kg/s (189 kg/h) and releases 115.5 kW, which heats 20 L/min by 83 K.
 constexpr double kSteamCs = 0.0175;
 
-double clampd(double v, double lo, double hi) { return std::clamp(v, lo, hi); }
+double clampd(double v, double lo, double hi)
+{
+    if (std::isnan(v))
+        return lo; // a NaN setting or command must not poison the state
+    return std::clamp(v, lo, hi);
+}
 
 TemperatureParams clampedParams(TemperatureParams p)
 {

@@ -825,9 +825,11 @@ void Faceplate::applyEdit(bool isOut)
     const ControlLoop &loop = m_controller->loop();
     const MeasurementInfo m = loop.process().measurements().value(0);
     const bool eng = !isOut && engineeringUnits() && m.rangeHi > m.rangeLo;
+    // Enter on the text as shown (rounded) must not move the value to the rounded one.
+    const QString shown = isOut ? pct1(loop.outPct()) : eng ? engText(loop.spPct(), m) : pct1(loop.spPct());
     bool ok = false;
     const double v = mb::parseNumber(edit->text(), &ok);
-    if (ok) {
+    if (ok && edit->text().trimmed() != shown) {
         if (isOut) {
             m_controller->setOut(std::clamp(v, 0.0, 100.0));
         } else if (eng) {
