@@ -4,6 +4,8 @@
 
 #include <QHash>
 
+class QGraphicsItemGroup;
+class QGraphicsPathItem;
 class QGraphicsRectItem;
 class QGraphicsScene;
 class QGraphicsSimpleTextItem;
@@ -43,6 +45,9 @@ private:
     bool m_processData = false;
     QHash<QString, QGraphicsSimpleTextItem *> m_labels;
     QGraphicsRectItem *m_water = nullptr;
+    QGraphicsItemGroup *m_processGroup = nullptr;
+    QGraphicsPathItem *m_coil = nullptr;
+    void build();
 };
 
 } // namespace mbloop

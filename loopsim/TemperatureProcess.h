@@ -5,6 +5,7 @@
 
 #include <deque>
 #include <random>
+#include <utility>
 
 namespace mbloop {
 
@@ -111,7 +112,12 @@ private:
     TemperatureParams m_params;
     TemperatureState m_state;
     std::mt19937 m_rng;
-    std::deque<double> m_pipe;
+    /// Plug-flow pipe: segments (temperature degC, volume L), oldest first; the total volume
+    /// stays kPipeVolumeL.
+    std::deque<std::pair<double, double>> m_pipe;
+    double m_lagPct = 0.0;   ///< thermowell state, % of range (noise included)
+    double m_noisePct = 0.0;
+    int m_noiseSteps = 0;
 };
 
 } // namespace mbloop
