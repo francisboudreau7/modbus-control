@@ -118,8 +118,8 @@ public:
     /// state for it (or, without one, a documented starting point), transmitter lags settled,
     /// noise 0, time 0.
     virtual void reset(double outPct) = 0;
-    /// After reset(outPct): the SP the regulator starts with (normally the PV; the pumped level
-    /// outlet starts at 50 %).
+    /// After reset(outPct): the SP the regulator starts with (flow and temperature: the PV; level:
+    /// OUT, or 50 % with the pumped outlet).
     virtual double resetSpPct(double outPct) const = 0;
     /// Steady transmitter output (% of range, no noise, not clamped) for command 0 = `outPct` and
     /// the current settings; NaN when there is no single steady state (integrating process).

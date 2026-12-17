@@ -316,11 +316,11 @@ void LevelProcess::reset(double outPct)
     refreshPv();
 }
 
-double LevelProcess::resetSpPct(double) const
+double LevelProcess::resetSpPct(double outPct) const
 {
     if (m_params.outletMode == OutletMode::Pump)
         return 50.0; // the level starts at half the tank: SP = the starting level
-    return m_state.pvPct;
+    return outPct; // as LoopModel::reset: OUT = SP
 }
 
 double LevelProcess::steadyPvPct(double outPct) const
