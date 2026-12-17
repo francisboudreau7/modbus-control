@@ -1283,14 +1283,13 @@ void TstLoopServer::controllerSetProcessConfiguresSlots()
     QVERIFY2(ctl.startServer(QStringLiteral("127.0.0.1"), 0, &error), qPrintable(error));
     Client c(ctl.server().port());
     QVERIFY(c.connected());
-    uint16_t r[2] = {};
+    uint16_t r[6] = {}; // up to the 3 disturbance slots (6 registers)
     QCOMPARE(modbus_read_registers(c.ctx(), 8, 2, r), 2);
     QSignalSpy changed(&ctl, &LoopController::processChanged);
     ctl.setProcess(ProcessKind::Flow);
     QCOMPARE(changed.count(), 1);
     QCOMPARE(ctl.process(), ProcessKind::Flow);
-    // the slotList follow the process's ParamSpecs: the stub processes have none yet, so only check
-    // that the map matches what the specs ask for
+    // the slots follow the process's ParamSpecs: the map matches what the specs ask for
     int enabled = 0;
     for (const ParamSpec &spec : ctl.loop().process().paramSpecs()) {
         if (spec.disturbanceSlot >= 0)
