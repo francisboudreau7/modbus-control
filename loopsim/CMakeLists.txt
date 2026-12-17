@@ -1,6 +1,12 @@
-# Level loop 101 simulator: process model, Modbus server and scenario files (mbloop), the window
+# Loop simulator (level 101, flow 201, temperature 301): process model, Modbus server and scenario files (mbloop), the window
 # (mbloopui) and the executable.
 add_library(mbloop STATIC
+  Regulator.h Regulator.cpp
+  ProcessModel.h ProcessModel.cpp
+  ControlLoop.h ControlLoop.cpp
+  LevelProcess.h LevelProcess.cpp
+  FlowProcess.h FlowProcess.cpp
+  TemperatureProcess.h TemperatureProcess.cpp
   LoopModel.h LoopModel.cpp
   LoopServer.h LoopServer.cpp
   Scenario.h Scenario.cpp
@@ -14,7 +20,10 @@ endif()
 set_target_properties(mbloop PROPERTIES AUTOMOC ON)
 
 add_library(mbloopui STATIC
+  ProcessSchematic.h
   LoopWindow.h LoopWindow.cpp
+  FlowSchematic.h FlowSchematic.cpp
+  TemperatureSchematic.h TemperatureSchematic.cpp
 )
 target_link_libraries(mbloopui PUBLIC mbloop Qt6::Widgets PRIVATE mbcore mc_warnings)
 set_target_properties(mbloopui PROPERTIES AUTOMOC ON)

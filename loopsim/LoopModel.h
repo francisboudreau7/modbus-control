@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Regulator.h"
+
 #include <QtGlobal>
 
 #include <cstdint>
@@ -42,23 +44,7 @@ struct LoopParams {
     friend bool operator==(const LoopParams &, const LoopParams &) = default;
 };
 
-/// LIC-101 PID settings (ideal ISA form u = Kp (e + 1/Ti integral(e dt) + Td de/dt)).
-struct PidSettings {
-    double kp = 1.0;      ///< proportional gain, 0..100 (% OUT per % error)
-    double tiS = 30.0;    ///< integral time, 0..3600 s (0 = no integral action)
-    double tdS = 0.0;     ///< derivative time, 0..600 s (0 = no derivative action)
-    bool reverse = true;  ///< Reverse: e = SP - PV (PV up -> OUT down); Direct: e = PV - SP
-    friend bool operator==(const PidSettings &, const PidSettings &) = default;
-};
-
-/// LIC-101 relay test settings (relay feedback / "bang-bang with hysteresis" test, used to find
-/// the critical gain and period of a loop). OUT = bias + d when PV is below SP - h, bias - d when
-/// PV is above SP + h, unchanged in between (Reverse action; Direct action swaps the two).
-struct RelaySettings {
-    double dPct = 10.0; ///< relay amplitude d, 0..50 % OUT
-    double hPct = 0.5;  ///< hysteresis h (half band around SP), 0..10 % PV
-    friend bool operator==(const RelaySettings &, const RelaySettings &) = default;
-};
+// PidSettings and RelaySettings moved to Regulator.h (shared by every loop).
 
 /// Instantaneous values (for the window, the server and tests). Flows in m^3/s.
 struct LoopState {

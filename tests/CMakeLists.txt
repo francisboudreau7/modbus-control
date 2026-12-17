@@ -53,9 +53,11 @@ mc_add_qtest(tst_loopmodel LIBS mbloop)
 mc_add_qtest(tst_looptuning LIBS mbloop mbcore)
 mc_add_qtest(tst_loopserver LIBS mbloop)
 mc_add_qtest(tst_scenario LIBS mbloop)
+mc_add_qtest(tst_flowprocess LIBS mbloopui mbcore)
+mc_add_qtest(tst_temperatureprocess LIBS mbloopui mbcore)
 target_compile_definitions(tst_scenario PRIVATE MC_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples")
 mc_add_qtest(tst_loopwindow LIBS mbloopui mbcore)
-set_property(TEST tst_loopwindow APPEND PROPERTY ENVIRONMENT_MODIFICATION
+set_property(TEST tst_loopwindow tst_flowprocess tst_temperatureprocess APPEND PROPERTY ENVIRONMENT_MODIFICATION
   "QT_QPA_PLATFORM=set:offscreen"
   "QT_QPA_FONTDIR=set:$ENV{WINDIR}/Fonts"
   "QT_PLUGIN_PATH=set:${QT6_INSTALL_PREFIX}/${QT6_INSTALL_PLUGINS}")

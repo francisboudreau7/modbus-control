@@ -158,7 +158,7 @@ QLabel *panelLabel(const QString &name, QWidget *parent, int px = 15, bool brigh
 // SchematicView
 // ---------------------------------------------------------------------------------------------
 
-SchematicView::SchematicView(QWidget *parent) : QWidget(parent)
+SchematicView::SchematicView(QWidget *parent) : ProcessSchematic(parent)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -1038,6 +1038,7 @@ LoopWindow::LoopWindow(LoopController *controller, QWidget *parent)
 }
 
 SchematicView *LoopWindow::schematic() const { return m_schematic; }
+ProcessSchematic *LoopWindow::currentSchematic() const { return m_schematic; } // contract stub
 Faceplate *LoopWindow::faceplate() const { return m_faceplate; }
 
 namespace {

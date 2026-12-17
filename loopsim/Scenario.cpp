@@ -384,4 +384,6 @@ void applyScenario(LoopModel &model, const Scenario &scenario)
     model.setRelayOn(scenario.relayMode && !scenario.autoMode); // bias = OUT as set above
 }
 
+void applyScenario(ControlLoop &, const Scenario &) {} // 1.4.2 contract stub
+
 } // namespace mbloop

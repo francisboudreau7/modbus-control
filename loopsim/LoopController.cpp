@@ -56,6 +56,18 @@ bool LoopController::startServer(const QString &host, quint16 port, QString *err
 
 LoopServer &LoopController::server() { return m_server; }
 const LoopModel &LoopController::model() const { return m_model; }
+
+// 1.4.2 contract stubs (the refactor makes m_loop the running loop and model() a view of it).
+ControlLoop &LoopController::loop()
+{
+    if (!m_loop)
+        m_loop = std::make_unique<ControlLoop>(createProcess(ProcessKind::Level));
+    return *m_loop;
+}
+const ControlLoop &LoopController::loop() const { return const_cast<LoopController *>(this)->loop(); }
+ProcessKind LoopController::process() const { return ProcessKind::Level; }
+void LoopController::setProcess(ProcessKind) {}
+bool LoopController::setParam(const QString &, double) { return false; }
 double LoopController::speedFactor() const { return m_speed; }
 
 void LoopController::setSpeedFactor(double k)

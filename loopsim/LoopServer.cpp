@@ -396,6 +396,11 @@ void LoopServer::publishManual(bool manual)
     }
 }
 
+// 1.4.2 contract stubs.
+void LoopServer::publishStem(float) {}
+void LoopServer::setDisturbanceSlots(const std::array<DisturbanceSlot, 3> &) {}
+void LoopServer::publishDisturbances(const std::array<float, 3> &) {}
+
 void LoopServer::publishRelay(bool on, float d, float h)
 {
     std::lock_guard lock(m_mutex);

@@ -2,6 +2,8 @@
 
 #include <QString>
 
+#include <array>
+
 #include <atomic>
 #include <mutex>
 #include <thread>
@@ -49,6 +51,20 @@ struct RegulatorRegisters {
 ///   takeWrites() (relayWritten / relayOn, relayDWritten / relayD, relayHWritten / relayH) and
 ///   the controller applies them (LoopController::setRelayOn / setRelay).
 /// Reads return the shared values at the time of the request.
+/// 1.4.2 additions (same rules for every loop):
+/// - input registers 2-3 (1-based 3-4): valve position (stem) of the actuator, read only; FC04
+///   reads start on a pair (0 or 2) with an even count within [0, 3] (so PV + stem in one request
+///   works);
+/// - holding registers 8-9 / 10-11 / 12-13 (1-based 9-10 / 11-12 / 13-14): disturbance slots 0..2
+///   of the running process (ParamSpec::disturbanceSlot), float32, FC03 read and FC16 write on
+///   pairs like SP/OUT; a write outside the slot's range (or not finite) -> exception 3, nothing
+///   written; always writable (also in Auto and Relay); reported by takeWrites(). A slot that is
+///   not enabled is an illegal address (exception 2), also inside a longer FC03 read; the
+///   enabled slots must be contiguous from slot 0. With no slot enabled the holding-register map
+///   is the 1.4.1 one (0..7).
+/// - Reserved for the control strategies (not served yet, exception 2): holding registers 32-55
+///   (second regulator, strategy settings), input registers 4-15 (more measurements and
+///   positions), coils 2-4.
 class LoopServer
 {
 public:
@@ -75,6 +91,17 @@ public:
     /// Publishes the relay test state (coil 1) and the relay d / h (holding registers 4-7).
     /// Defaults: off, 10, 0.5. A client write not yet taken wins over the published value.
     void publishRelay(bool on, float d, float h);
+    /// 1.4.2: valve position for input registers 2-3.
+    void publishStem(float stemPct);
+    /// 1.4.2: one disturbance slot (enabled, range). Default: all disabled.
+    struct DisturbanceSlot {
+        bool enabled = false;
+        float min = 0.0f;
+        float max = 100.0f;
+    };
+    void setDisturbanceSlots(const std::array<DisturbanceSlot, 3> &slots);
+    /// 1.4.2: current disturbance values for reads (a client write not yet taken wins).
+    void publishDisturbances(const std::array<float, 3> &values);
     /// Model side: SP and OUT written by clients since the last call (each nullopt-like flag
     /// false when not written), then clears them.
     struct Writes {
@@ -90,6 +117,8 @@ public:
         float relayD = 0.0f;
         bool relayHWritten = false; ///< holding registers 6-7 written
         float relayH = 0.0f;
+        std::array<bool, 3> disturbanceWritten{}; ///< 1.4.2: holding registers 8-13 written
+        std::array<float, 3> disturbance{};
     };
     Writes takeWrites();
     /// False while LIC-101 is in Auto (see above). Default true.

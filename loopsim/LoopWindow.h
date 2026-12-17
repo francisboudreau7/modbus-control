@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ProcessSchematic.h"
+
 #include <QHash>
 #include <QList>
 #include <QMainWindow>
@@ -18,6 +20,7 @@ class QLabel;
 class QLineEdit;
 class QPushButton;
 class QSlider;
+class QStackedWidget;
 class QTableWidget;
 class TstLoopWindow;
 
@@ -55,18 +58,18 @@ class SchematicView;
 /// - process data (shown only with setProcessDataVisible(true)) ["process-data"]: "Level 0.523 m",
 ///   "Qin 30.0 L/min", "Qhv 29.6 L/min", "Overflow 0.0 L/min", "Pump 1.00 bar", "Dead time 2.0 s".
 /// Numbers: % with 1 decimal, mA with 2, L/min with 1, m with 3, bar with 2.
-class SchematicView : public QWidget
+class SchematicView : public ProcessSchematic
 {
     Q_OBJECT
 public:
     explicit SchematicView(QWidget *parent = nullptr);
-    /// Updates every value and the water level from the controller's state.
-    void refresh(const LoopController &controller);
-    void setProcessDataVisible(bool visible);
-    bool processDataVisible() const;
+    /// Updates every value and the water level from the controller's state (level loop only).
+    void refresh(const LoopController &controller) override;
+    void setProcessDataVisible(bool visible) override;
+    bool processDataVisible() const override;
     /// The text of the label named `name` (tests); empty when unknown or hidden.
-    QString labelText(const QString &name) const;
-    QGraphicsView *view() const;
+    QString labelText(const QString &name) const override;
+    QGraphicsView *view() const override;
 
 private:
     friend class ::TstLoopWindow;
@@ -83,6 +86,10 @@ private:
     QList<QGraphicsItem *> m_p102Items; ///< P-102 symbol (shown with the Pump outlet only)
 };
 
+/// 1.4.2: the faceplate serves every loop: the title is ProcessModel::regulatorTag() ("LIC-101",
+/// "FIC-201", "TIC-301"); PV and SP are shown in the engineering unit of measurement 0 with the
+/// % in brackets for flow and temperature ("PV 101.3 L/min (50.6 %)"; the level loop is in %, as
+/// before); "spEdit" takes the engineering unit for flow and temperature; OUT stays in %.
 /// LIC-101 faceplate, like a panel controller in manual: title "LIC-101", "MAN" mode label, a
 /// vertical PV bar (0..100 %) with the SP mark, values "PV 52.3 %", "SP 50.0 %", "OUT 50.0 %"
 /// and the mA of PV and OUT; buttons "▲" / "▼" ("outUpButton", "outDownButton") change OUT by
@@ -156,13 +163,29 @@ private:
 /// (HR 4) d and 7-8 (HR 6) h, so the table has 7 rows. The OUT Access cell reads "Read only
 /// (RELAY)" in Relay. Help > "Modbus registers..." ("modbusHelpAction") shows the
 /// same table in a message box.
+/// 1.4.2: "Loop" menu ("loopMenu", between File and Help) with three exclusive checkable actions
+/// "Level loop 101" ("loopLevelAction"), "Flow loop 201" ("loopFlowAction"), "Temperature loop
+/// 301" ("loopTemperatureAction"); choosing another loop asks "Switch to <title>? The current
+/// loop's settings and state are lost (save a scenario first to keep them)." (question seam) and
+/// then calls LoopController::setProcess. The title becomes "Modbus Loop Simulator — <title>". The
+/// centre shows the schematic of the running process (a QStackedWidget with SchematicView,
+/// FlowSchematic and TemperatureSchematic). The bottom bar of flow and temperature is generated
+/// from the ParamSpecs with inWindow (a slider with its label and value per number, a combo per
+/// choice; object names from ParamSpec::objectName or "param-" + key) and calls
+/// LoopController::setParam; the level loop keeps its 1.4.1 bottom bar. The Modbus panel and
+/// Help > Modbus registers list PV, SP, OUT, A/M, relay, d, h, the valve position (input
+/// registers 3-4) and the enabled disturbances (holding registers 9-14, with their names and
+/// units) of the running process.
 class LoopWindow : public QMainWindow
 {
     Q_OBJECT
 public:
     explicit LoopWindow(LoopController *controller, QWidget *parent = nullptr);
 
+    /// The level schematic (always exists; shown only while the level loop runs).
     SchematicView *schematic() const;
+    /// 1.4.2: the schematic of the running process.
+    ProcessSchematic *currentSchematic() const;
     Faceplate *faceplate() const;
     /// Status text of the server (set by main after LoopController::startServer). While the
     /// controller's server is running ", N client(s)" is appended; when it is not running (failed
