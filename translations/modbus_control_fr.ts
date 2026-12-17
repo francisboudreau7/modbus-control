@@ -5012,6 +5012,33 @@ Serveur&#xa0;: %3</translation>
     </message>
 </context>
 <context>
+    <name>mbloop::FlowSchematic</name>
+    <message>
+        <source>Base tank</source>
+        <translation>Réservoir de base</translation>
+    </message>
+    <message>
+        <source>%1 L/min  %2 mA</source>
+        <translation>%1 L/min  %2 mA</translation>
+    </message>
+    <message>
+        <source>OUT %1 %  %2 mA</source>
+        <translation>OUT %1 %  %2 mA</translation>
+    </message>
+    <message>
+        <source>Position %1 %</source>
+        <translation>Position %1 %</translation>
+    </message>
+    <message>
+        <source>%1 % open</source>
+        <translation>%1 % ouverte</translation>
+    </message>
+    <message>
+        <source>PV %1 L/min  SP %2 L/min  OUT %3 %</source>
+        <translation>PV %1 L/min  SP %2 L/min  OUT %3 %</translation>
+    </message>
+</context>
+<context>
     <name>mbloop::LoopServer</name>
     <message>
         <source>The Modbus server is already running.</source>
@@ -5450,6 +5477,126 @@ Serveur&#xa0;: %3</translation>
         <source>Pump</source>
         <translation>Pompe</translation>
     </message>
+    <message>
+        <source>Flow loop 201</source>
+        <translation>Boucle de débit 201</translation>
+    </message>
+    <message>
+        <source>P-201 speed</source>
+        <translation>Vitesse de P-201</translation>
+    </message>
+    <message>
+        <source>HV-202 opening</source>
+        <translation>Ouverture de HV-202</translation>
+    </message>
+    <message>
+        <source>FCV-201 characteristic</source>
+        <translation>Caractéristique de FCV-201</translation>
+    </message>
+    <message>
+        <source>Linear</source>
+        <translation>Linéaire</translation>
+    </message>
+    <message>
+        <source>Equal percentage</source>
+        <translation>Égal pourcentage</translation>
+    </message>
+    <message>
+        <source>FCV-201 stiction</source>
+        <translation>Frottement statique de FCV-201</translation>
+    </message>
+    <message>
+        <source>FCV-201 stroke time</source>
+        <translation>Temps de course de FCV-201</translation>
+    </message>
+    <message>
+        <source>FT-201 noise</source>
+        <translation>Bruit de FT-201</translation>
+    </message>
+    <message>
+        <source>FT-201 damping</source>
+        <translation>Amortissement de FT-201</translation>
+    </message>
+    <message>
+        <source>Flow</source>
+        <translation>Débit</translation>
+    </message>
+    <message>
+        <source>Steady flow</source>
+        <translation>Débit en régime établi</translation>
+    </message>
+    <message>
+        <source>P-201 pressure</source>
+        <translation>Pression de P-201</translation>
+    </message>
+    <message>
+        <source>FCV-201 pressure drop</source>
+        <translation>Perte de charge de FCV-201</translation>
+    </message>
+    <message>
+        <source>FCV-201 position</source>
+        <translation>Position de FCV-201</translation>
+    </message>
+    <message>
+        <source>Temperature loop 301</source>
+        <translation>Boucle de température 301</translation>
+    </message>
+    <message>
+        <source>Inlet temperature</source>
+        <translation>Température d&apos;entrée</translation>
+    </message>
+    <message>
+        <source>Through-flow</source>
+        <translation>Débit traversant</translation>
+    </message>
+    <message>
+        <source>Steam pressure</source>
+        <translation>Pression de vapeur</translation>
+    </message>
+    <message>
+        <source>TV-301 characteristic</source>
+        <translation>Caractéristique de TV-301</translation>
+    </message>
+    <message>
+        <source>TV-301 stroke time</source>
+        <translation>Temps de course de TV-301</translation>
+    </message>
+    <message>
+        <source>Coil lag</source>
+        <translation>Retard du serpentin</translation>
+    </message>
+    <message>
+        <source>Thermowell lag</source>
+        <translation>Retard du puits thermométrique</translation>
+    </message>
+    <message>
+        <source>TT-301 noise</source>
+        <translation>Bruit de TT-301</translation>
+    </message>
+    <message>
+        <source>Tank temperature</source>
+        <translation>Température du réservoir</translation>
+    </message>
+    <message>
+        <source>Temperature at TT-301</source>
+        <translation>Température à TT-301</translation>
+    </message>
+    <message>
+        <source>Steam flow</source>
+        <translation>Débit de vapeur</translation>
+    </message>
+    <message>
+        <source>Steam heat</source>
+        <translation>Chaleur de la vapeur</translation>
+    </message>
+    <message>
+        <source>Heat to the water</source>
+        <translation>Chaleur transmise à l&apos;eau</translation>
+    </message>
+    <message>
+        <source>Pipe delay</source>
+        <translation>Retard de la conduite</translation>
+    </message>
 </context>
 <context>
     <name>mbloop::Scenario</name>
@@ -5589,6 +5736,41 @@ Position %3 %</translation>
     <message>
         <source>Dead time %1 s</source>
         <translation>Temps mort %1 s</translation>
+    </message>
+</context>
+<context>
+    <name>mbloop::TemperatureSchematic</name>
+    <message>
+        <source>Inlet water</source>
+        <translation>Eau d&apos;entrée</translation>
+    </message>
+    <message>
+        <source>To the process</source>
+        <translation>Vers le procédé</translation>
+    </message>
+    <message>
+        <source>Steam</source>
+        <translation>Vapeur</translation>
+    </message>
+    <message>
+        <source>condensate</source>
+        <translation>condensat</translation>
+    </message>
+    <message>
+        <source>Coil</source>
+        <translation>Serpentin</translation>
+    </message>
+    <message>
+        <source>Boiling!</source>
+        <translation>Ébullition!</translation>
+    </message>
+    <message>
+        <source>OUT %1 %  %2 mA</source>
+        <translation>OUT %1 %  %2 mA</translation>
+    </message>
+    <message>
+        <source>Position %1 %</source>
+        <translation>Position %1 %</translation>
     </message>
 </context>
 <context>
