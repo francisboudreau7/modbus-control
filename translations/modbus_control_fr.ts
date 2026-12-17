@@ -5336,8 +5336,8 @@ Serveur&#xa0;: %3</translation>
         <translation>Lecture / écriture (%1–%2), aussi en AUTO</translation>
     </message>
     <message>
-        <source>Each value is a 32-bit float on two registers: read or write both registers in one request (FC06 and half a float are refused). In Modbus Control tick Options › Use 1-based register numbers, or open examples\loop101.mbproj. The A/M coil is one bit: FC05 (or FC15 with one coil) switches the controller like the A/M button.</source>
-        <translation>Chaque valeur est un nombre à virgule flottante de 32 bits sur deux registres&#xa0;: lisez ou écrivez les deux registres dans une seule requête (FC06 et la moitié d&apos;un float sont refusés). Dans Modbus Control, cochez Options › Numéroter les registres à partir de 1, ou ouvrez examples\loop101.mbproj. La bobine A/M est un seul bit&#xa0;: FC05 (ou FC15 avec une seule bobine) fait basculer le régulateur comme le bouton A/M.</translation>
+        <source>Each value is a 32-bit float on two registers: read or write both registers in one request (FC06 and half a float are refused). In Modbus Control tick Options › Use 1-based register numbers, or open the example project of this loop (examples\loop101.mbproj, flow201.mbproj or temp301.mbproj). The A/M coil is one bit: FC05 (or FC15 with one coil) switches the controller like the A/M button.</source>
+        <translation>Chaque valeur est un nombre à virgule flottante de 32 bits sur deux registres&#xa0;: lisez ou écrivez les deux registres dans une seule requête (FC06 et la moitié d&apos;un float sont refusés). Dans Modbus Control, cochez Options › Numéroter les registres à partir de 1, ou ouvrez le projet d&apos;exemple de cette boucle (examples\loop101.mbproj, flow201.mbproj ou temp301.mbproj). La bobine A/M est un seul bit&#xa0;: FC05 (ou FC15 avec une seule bobine) fait basculer le régulateur comme le bouton A/M.</translation>
     </message>
     <message>
         <source>Modbus TCP – connect Modbus Control here</source>

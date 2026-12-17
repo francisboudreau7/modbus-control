@@ -58,7 +58,8 @@ struct Scenario {
 /// "settings" holds that process's ParamSpec keys (choices as their index; every key optional,
 /// defaults from the spec; ranges from the spec, error "settings.<key>: must be <min>..<max>")
 /// plus "speedFactor"; the level keys (and "outlet") are unknown keys there; "state" may hold
-/// outPct, spPct, stemPct (levelPct is an unknown key); "pid" as for the level loop. All keys of
+/// outPct, spPct, stemPct (levelPct is an unknown key; the loop restarts at the steady state for
+/// outPct with the stem at stemPct, so a transient is not restored); "pid" as for the level loop. All keys of
 /// the process are written. "strategy" is reserved: only "single" is accepted (and not written).
 QByteArray scenarioToJson(const Scenario &scenario);
 std::optional<Scenario> scenarioFromJson(const QByteArray &json, QString *error = nullptr);

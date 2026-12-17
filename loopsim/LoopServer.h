@@ -138,6 +138,7 @@ private:
     float m_relayH = 0.5f;     ///< holding registers 6-7, guarded by m_mutex
     float m_stem = 0.0f;       ///< input registers 2-3, guarded by m_mutex
     std::array<DisturbanceSlot, 3> m_slots{}; ///< guarded by m_mutex
+    unsigned m_configGeneration = 0; ///< bumped by setDisturbanceSlots, guarded by m_mutex
     std::array<float, 3> m_dist{};            ///< holding registers 8-13, guarded by m_mutex
     int m_holdingCount = 8;    ///< holding registers served (8 + 2 per enabled slot), guarded by m_mutex
     std::atomic<int> m_clients{0};

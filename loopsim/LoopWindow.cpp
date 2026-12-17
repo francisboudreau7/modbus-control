@@ -1308,7 +1308,8 @@ const char *const kModbusNote = QT_TRANSLATE_NOOP(
     "mbloop::LoopWindow",
     "Each value is a 32-bit float on two registers: read or write both registers in one request "
     "(FC06 and half a float are refused). In Modbus Control tick Options \u203A Use 1-based register "
-    "numbers, or open examples\\loop101.mbproj. The A/M coil is one bit: FC05 (or FC15 with one coil) "
+    "numbers, or open the example project of this loop (examples\\loop101.mbproj, flow201.mbproj or "
+    "temp301.mbproj). The A/M coil is one bit: FC05 (or FC15 with one coil) "
     "switches the controller like the A/M button.");
 
 /// Translated text of a marked register-table string.

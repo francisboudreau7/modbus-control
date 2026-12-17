@@ -118,6 +118,7 @@ bool validPair(unsigned address, unsigned count, unsigned registers)
 struct Config {
     unsigned holdingCount = kHoldingBase; ///< holding registers served: 8 + 2 per enabled slot
     std::array<LoopServer::DisturbanceSlot, 3> slotList{};
+    unsigned generation = 0; ///< LoopServer's slot configuration this snapshot was taken from
 };
 
 /// Result of checking one request before libmodbus answers it.
@@ -426,6 +427,7 @@ void LoopServer::setDisturbanceSlots(const std::array<DisturbanceSlot, 3> &slotL
 {
     std::lock_guard lock(m_mutex);
     m_slots = slotList;
+    ++m_configGeneration;
     // The enabled slots must be contiguous from slot 0: the first disabled one ends the map.
     int enabled = 0;
     while (enabled < 3 && m_slots[static_cast<size_t>(enabled)].enabled)
@@ -553,6 +555,7 @@ void LoopServer::run()
                 std::lock_guard lock(m_mutex);
                 config.holdingCount = static_cast<unsigned>(m_holdingCount);
                 config.slotList = m_slots;
+                config.generation = m_configGeneration;
             }
             Verdict verdict = checkRequest(query[static_cast<size_t>(hl)], query.data() + hl + 1,
                                            rc - hl - 1, config);
@@ -564,6 +567,7 @@ void LoopServer::run()
             }
 
             bool refusedInAuto = false;
+            int staleException = 0;
             {
                 // Record a validated write before replying: once the client has its answer, the
                 // model must already see the write (takeWrites), and later reads must return it.
@@ -573,8 +577,18 @@ void LoopServer::run()
                 // so a write is either recorded before the flip (and applied) or refused, never
                 // acknowledged and then lost.
                 std::lock_guard lock(m_mutex);
-                refusedInAuto = verdict.outWrite && !m_outWritable;
-                if (!refusedInAuto) {
+                if (config.generation != m_configGeneration) {
+                    // The slots changed (loop switch) since the request was checked: check it
+                    // again against the new ones, so an old loop's write never reaches the new loop.
+                    config.holdingCount = static_cast<unsigned>(m_holdingCount);
+                    config.slotList = m_slots;
+                    config.generation = m_configGeneration;
+                    verdict = checkRequest(query[static_cast<size_t>(hl)], query.data() + hl + 1,
+                                           rc - hl - 1, config);
+                }
+                staleException = verdict.exception;
+                refusedInAuto = staleException == 0 && verdict.outWrite && !m_outWritable;
+                if (staleException == 0 && !refusedInAuto) {
                     if (verdict.spWrite) {
                         m_regs.sp = verdict.sp;
                         m_writes.spWritten = true;
@@ -623,6 +637,12 @@ void LoopServer::run()
                     encodeFloat(m_regs.sp, m_mapping->tab_registers);
                     encodeFloat(m_regs.out, m_mapping->tab_registers + 2);
                 }
+            }
+            if (staleException != 0) {
+                if (modbus_reply_exception(m_ctx, query.data(), static_cast<unsigned>(staleException)) == -1) {
+                    closeClient(fd);
+                }
+                continue;
             }
             if (refusedInAuto) {
                 // Auto: OUT is the PID's. Nothing was written (the SP part of a combined write neither).

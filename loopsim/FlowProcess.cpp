@@ -303,7 +303,7 @@ void FlowProcess::step()
     // differs from the stem by more than b, then it slips toward the command minus b / 2 on the
     // side it came from (at the stroke rate, so a slow valve stays slow) and sticks again there,
     // with b / 2 of the command still unfollowed. A command at an end stop (0 or 100 %) takes the
-    // stem to the end stop, so the valve still shuts. A PI loop in Auto therefore builds up,
+    // stem to the end stop (also from less than b away), so the valve still shuts. A PI loop in Auto therefore builds up,
     // slips, overshoots and builds up the other way: a limit cycle.
     double stemTarget = st.commandPct;
     if (m_params.stictionPct > 0.0) {
@@ -320,7 +320,9 @@ void FlowProcess::step()
             const double end = slipEnd(dir);
             m_slipTargetPct = (end - st.stemPct) * dir > 0.0 ? end : std::nan("");
         }
-        if (std::isnan(m_slipTargetPct) && std::abs(err) > m_params.stictionPct)
+        // A command at an end stop pulls the stem there even from inside the dead band.
+        const bool toEndStop = (st.commandPct <= 0.0 || st.commandPct >= 100.0) && err != 0.0;
+        if (std::isnan(m_slipTargetPct) && (std::abs(err) > m_params.stictionPct || toEndStop))
             m_slipTargetPct = slipEnd(err > 0.0 ? 1.0 : -1.0);
         stemTarget = std::isnan(m_slipTargetPct) ? st.stemPct : m_slipTargetPct;
     } else {

@@ -79,8 +79,8 @@ struct StateValue {
 /// it repeatedly and runs the regulators every kRegulatorPeriodS (ControlLoop.h), so stepS() must
 /// divide kRegulatorPeriodS exactly (0.010 s for the three processes).
 ///
-/// 1.4.2: one measurement and one actuator per process. The lists exist for 1.4.3 (cascade:
-/// a second measurement, the slave's PV; split range: a second actuator).
+/// 1.4.2: one measurement and one actuator per process. The lists leave room for a second
+/// measurement (a cascade's slave PV) or a second actuator (split range).
 class ProcessModel
 {
 public:

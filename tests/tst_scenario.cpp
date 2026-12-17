@@ -66,6 +66,7 @@ private slots:
     void processSettingsErrors();
     void strategyKey();
     void applyScenarioOnControlLoop();
+    void stickyValvePresetCycles();
     void controllerLoadsOtherProcess();
     void loadMissingFileReportsPath();
     void applyScenarioSetsParams();
@@ -762,6 +763,42 @@ void TstScenario::controllerLoadsOtherProcess()
     c.loadScenario(sampleScenario());
     QCOMPARE(c.process(), ProcessKind::Level);
     QCOMPARE(c.model().params().pumpSpeedPct, 80.0);
+}
+
+void TstScenario::stickyValvePresetCycles()
+{
+    // The sticky-valve preset shows a stick-slip limit cycle from the start (the numbers the
+    // guides quote are printed).
+    QString error;
+    const std::optional<Scenario> s =
+        loadScenario(QDir(QStringLiteral(MC_EXAMPLES_DIR)).filePath("flow201-sticky-valve.mbloop"), &error);
+    QVERIFY2(s.has_value(), qPrintable(error));
+    for (double ti : {1.0, 2.0}) {
+        ControlLoop loop(createProcess(s->process));
+        applyScenario(loop, *s);
+        PidSettings pid = loop.pid();
+        pid.tiS = ti;
+        loop.setPid(pid);
+        loop.advance(120.0); // past the start
+        double lo = 1e9, hi = -1e9;
+        std::vector<double> ups; // times PV crosses SP upward
+        double prev = loop.pvPct() - loop.spPct();
+        const double dt = 0.1;
+        for (int i = 0; i < 3000; ++i) { // 300 s
+            loop.advance(dt);
+            const double e = loop.pvPct() - loop.spPct();
+            lo = std::min(lo, loop.pvPct());
+            hi = std::max(hi, loop.pvPct());
+            if (prev < 0.0 && e >= 0.0 && (ups.empty() || i * dt - ups.back() > 3.0))
+                ups.push_back(i * dt);
+            prev = e;
+        }
+        QVERIFY2(ups.size() >= 3, qPrintable(QString("Ti %1: %2 crossings").arg(ti).arg(ups.size())));
+        const double period = (ups.back() - ups.front()) / static_cast<double>(ups.size() - 1);
+        qInfo("sticky valve Ti %.0f s: PV %.2f..%.2f %% (p-p %.2f %%), period %.1f s", ti, lo, hi,
+              hi - lo, period);
+        QVERIFY(hi - lo > 0.5);
+    }
 }
 
 QTEST_MAIN(TstScenario)

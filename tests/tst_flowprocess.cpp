@@ -290,6 +290,20 @@ private slots:
         p->setCommand(0, 0.0);
         p->step();
         QCOMPARE(p->stemPct(0), 0.0);
+        // also from inside the dead band, at both end stops
+        p->setStemPct(0, 1.5);
+        p->setCommand(0, 0.0);
+        p->step();
+        QCOMPARE(p->stemPct(0), 0.0);
+        p->setStemPct(0, 98.5);
+        p->setCommand(0, 100.0);
+        p->step();
+        QCOMPARE(p->stemPct(0), 100.0);
+        // a command just inside the range near the stop still sticks
+        p->setStemPct(0, 1.5);
+        p->setCommand(0, 0.5);
+        p->step();
+        QCOMPARE(p->stemPct(0), 1.5);
 
         // Without stiction the stem follows at the stroke rate (100 % / 2 s).
         auto q = quiet(50.0);

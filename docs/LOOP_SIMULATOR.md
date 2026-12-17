@@ -572,6 +572,9 @@ The optional top-level key `"process"` chooses the loop: `"level"` (the default)
 For the flow and temperature loops the `settings` object holds the keys of that loop, each optional. A
 choice is written as its number (0 is the first choice). `speedFactor` is accepted for all loops. The
 `state` object takes `outPct`, `spPct` and `stemPct`; `levelPct` and `outlet` are unknown keys there.
+These loops start at the steady state for the saved OUT, with the valve at `stemPct`: a scenario saved
+during a transient (a flow or a temperature still moving) restarts from that steady state, not from
+the transient.
 
 Flow loop 201 (`"settings"` keys):
 
@@ -610,7 +613,7 @@ A flow scenario, `examples/flow201-sticky-valve.mbloop`:
   "process": "flow",
   "settings": { "stictionPct": 2, "speedFactor": 1 },
   "pid": { "mode": "auto", "kp": 0.3, "tiS": 1, "tdS": 0, "action": "reverse" },
-  "state": { "outPct": 50, "spPct": 50, "stemPct": 50 }
+  "state": { "outPct": 50, "spPct": 55, "stemPct": 50 }
 }
 ```
 
@@ -977,21 +980,22 @@ from step 5 is no longer the best.
 
 ## Exercise: sticky valve
 
-The valve of this loop has a dead band (stiction): the stem sticks, then jumps. A PI loop in Auto then
+The valve of this loop has a dead band (stiction): the stem sticks, then slips. A PI loop in Auto then
 hunts. You see the cycle, compare the controller output with the valve position, and find the cause.
 
 1. Load "Flow loop FIC-201, sticky valve" with **Simulation > Load simulation...**. The simulator starts in
-   Auto at SP 50 % (100 L/min), with FCV-201 stiction 2 %, Kp 0.3 and Ti 1 s.
-2. Wait about a minute, for two or three cycles. PV cycles around SP by about 1.4 % of the range (about
-   3 L/min peak to peak), with a period of about 28 s.
+   Auto at SP 55 % (110 L/min), with FCV-201 stiction 2 %, Kp 0.3 and Ti 1 s. The valve starts at 50 %,
+   so the controller has to move it at once.
+2. Wait about a minute, for two or three cycles. PV cycles around SP by about 2.2 % of the range (about
+   4.5 L/min peak to peak), with a period of about 28 s.
 3. Add **FCV-201 position** to the Trend (the project does not plot it: turn its plot on). Compare it with
-   **FIC-201 OUT**. OUT moves smoothly, but the stem stays and then jumps.
+   **FIC-201 OUT**. OUT moves smoothly, but the stem stays and then slips.
 4. In the window, set **FCV-201 stiction** to 0 %. PV settles on SP: the PI works, and the valve is the cause.
 5. Set the stiction back to 2 %, then click **AUTO** to go to **MAN** and set OUT to 50 %. In **Open loop**,
    make an up step (OUT 50 to 55 %, typed in the OUT box), click **Keep this result**, then a down step
    (OUT 55 to 50 %) and click **Keep this result** again. The two kept results differ. With stiction the
    stem moves in a different way for each direction.
-6. Two ways to calm the loop: less integral action (type Ti = 2 s: the period grows to about 54 s, and
+6. Two ways to calm the loop: less integral action (type Ti = 2 s: the period grows to about 52 s, and
    the valve moves less often), or Manual (the loop is open, so the valve no longer hunts, but the flow is
    not controlled any more). The cure for the cause is the valve itself.
 7. Load "Flow loop FIC-201, linear valve" (it starts in Manual at OUT 30 %, flow 149 L/min). Make the same

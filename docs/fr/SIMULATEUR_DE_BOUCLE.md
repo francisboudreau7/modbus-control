@@ -604,6 +604,8 @@ La clé de premier niveau facultative `"process"` choisit la boucle : `"level"` 
 mêmes. Pour les boucles de débit et de température, l'objet `settings` contient les clés de cette boucle, toutes
 facultatives. Un choix s'écrit par son numéro (0 est le premier choix). `speedFactor` est accepté pour toutes les
 boucles. L'objet `state` accepte `outPct`, `spPct` et `stemPct` ; `levelPct` et `outlet` sont des clés inconnues.
+Ces boucles démarrent à l'état stable pour le OUT enregistré, avec la vanne à `stemPct` : un scénario enregistré pendant
+un régime transitoire (un débit ou une température qui bouge encore) repart de cet état stable, pas du transitoire.
 
 Boucle de débit 201 (clés de `settings`) :
 
@@ -642,7 +644,7 @@ Un scénario de débit, `examples/flow201-sticky-valve.mbloop` :
   "process": "flow",
   "settings": { "stictionPct": 2, "speedFactor": 1 },
   "pid": { "mode": "auto", "kp": 0.3, "tiS": 1, "tdS": 0, "action": "reverse" },
-  "state": { "outPct": 50, "spPct": 50, "stemPct": 50 }
+  "state": { "outPct": 50, "spPct": 55, "stemPct": 50 }
 }
 ```
 
@@ -1033,22 +1035,23 @@ et le réglage de l'étape 5 n'est plus le meilleur.
 
 ## Exercice : vanne qui colle
 
-La vanne de cette boucle a une zone morte (frottement statique) : la tige colle, puis saute. Un PI en Auto oscille alors.
+La vanne de cette boucle a une zone morte (frottement statique) : la tige colle, puis glisse. Un PI en Auto oscille alors.
 Vous voyez le cycle, vous comparez la sortie du régulateur et la position de la vanne, et vous trouvez la cause.
 
 1. Chargez « Boucle de débit FIC-201, vanne qui colle » avec **Simulation > Charger une simulation...**. Le simulateur démarre
-   en Auto à SP 50 % (100 L/min), avec **FCV-201 stiction** à 2 %, Kp 0.3 et Ti 1 s.
-2. Attendez environ une minute, pour deux ou trois cycles. PV oscille autour de SP d'environ 1.4 % de l'étendue (environ
-   3 L/min de crête à crête), avec une période d'environ 28 s.
+   en Auto à SP 55 % (110 L/min), avec **FCV-201 stiction** à 2 %, Kp 0.3 et Ti 1 s. La vanne part de 50 %, donc le
+   régulateur doit la déplacer tout de suite.
+2. Attendez environ une minute, pour deux ou trois cycles. PV oscille autour de SP d'environ 2.2 % de l'étendue (environ
+   4.5 L/min de crête à crête), avec une période d'environ 28 s.
 3. Ajoutez **FCV-201 position** à Trend (le projet ne la trace pas : activez son tracé). Comparez-la avec **FIC-201 OUT**.
-   OUT bouge en douceur, mais la tige reste en place puis saute.
+   OUT bouge en douceur, mais la tige reste en place puis glisse.
 4. Dans la fenêtre, mettez **FCV-201 stiction** à 0 %. PV se stabilise sur SP : le PI fonctionne, et c'est la vanne qui
    cause le cycle.
 5. Remettez le frottement à 2 %, puis cliquez sur **AUTO** pour passer à **MAN** et mettez OUT à 50 %. Dans **Open loop**,
    faites un échelon montant (OUT de 50 à 55 %, saisi dans la case OUT), cliquez sur **Keep this result**, puis un échelon
    descendant (OUT de 55 à 50 %) et cliquez de nouveau sur **Keep this result**. Les deux résultats gardés diffèrent : avec
    le frottement, la tige se déplace différemment dans chaque sens.
-6. Deux façons d'apaiser la boucle : moins d'action intégrale (Ti = 2 s : la période passe à environ 54 s, et la vanne bouge
+6. Deux façons d'apaiser la boucle : moins d'action intégrale (Ti = 2 s : la période passe à environ 52 s, et la vanne bouge
    moins souvent), ou Manual (la boucle est ouverte, donc la vanne ne cycle plus, mais le débit n'est plus régulé). La cure
    de la cause, c'est la vanne elle-même.
 7. Chargez « Boucle de débit FIC-201, vanne linéaire » (elle démarre en Manual à OUT 30 %, débit 149 L/min). Faites le même
