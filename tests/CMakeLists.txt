@@ -117,6 +117,7 @@ target_include_directories(mctestsupport PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/sup
 target_link_libraries(mctestsupport PUBLIC Qt6::Core Qt6::Network PRIVATE mc_warnings)
 
 mc_add_qtest(tst_stress_loopserver LIBS mbloop mctestsupport)
+target_compile_definitions(tst_stress_loopserver PRIVATE MC_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples")
 mc_add_qtest(tst_stress_client LIBS mbcore mbsim mctestsupport)
 target_compile_definitions(tst_stress_client PRIVATE
   MC_TEST_SERVER_PATH="$<TARGET_FILE:modbus_test_server>")
