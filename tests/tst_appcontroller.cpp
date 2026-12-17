@@ -2538,8 +2538,16 @@ private slots:
     void simulationCatalogHasThePumpedLoop()
     {
         const QList<SimulationEntry> entries = builtInSimulations();
-        QCOMPARE(entries.size(), 2);
+        QCOMPARE(entries.size(), 8);
         QCOMPARE(entries.at(0).id, QStringLiteral("loop101-step"));
+        const QStringList newIds{"flow201-step", "flow201-sticky-valve", "flow201-linear-valve",
+                                 "temp301-step", "temp301-low-flow", "temp301-cold-inlet"};
+        for (int i = 0; i < newIds.size(); ++i) {
+            const SimulationEntry &n = entries.at(2 + i);
+            QCOMPARE(n.id, newIds.at(i));
+            QCOMPARE(n.scenarioFile, newIds.at(i) + QStringLiteral(".mbloop"));
+            QCOMPARE(n.projectFile, QString::fromLatin1(i < 3 ? "flow201.mbproj" : "temp301.mbproj"));
+        }
         const SimulationEntry &e = entries.at(1);
         QCOMPARE(e.id, QStringLiteral("loop101-pumped"));
         QCOMPARE(e.name, QStringLiteral("Level loop LIC-101, pumped outlet (integrating)"));

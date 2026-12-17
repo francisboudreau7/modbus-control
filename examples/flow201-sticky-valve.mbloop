@@ -1,0 +1,21 @@
+{
+  "format": "modbus-loop-scenario",
+  "version": 1,
+  "process": "flow",
+  "settings": {
+    "stictionPct": 2,
+    "speedFactor": 1
+  },
+  "pid": {
+    "mode": "auto",
+    "kp": 0.3,
+    "tiS": 1,
+    "tdS": 0,
+    "action": "reverse"
+  },
+  "state": {
+    "outPct": 50,
+    "spPct": 50,
+    "stemPct": 50
+  }
+}

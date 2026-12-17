@@ -185,6 +185,7 @@ private slots:
     void v140Rejected_data();
     void v140Rejected();
     void v140ExamplesLoad();
+    void loopSimulatorExamplesLoad();
     void v141RoundTrip();
     void v141DefaultsWhenMissing();
     void v141Rejected_data();
@@ -2186,6 +2187,50 @@ void TstProjectIO::v140ExamplesLoad()
         // Saved again, the file reads back identically.
         const auto again = projectFromJson(projectToJson(*project));
         QVERIFY(again.has_value() && again->analysis == project->analysis);
+    }
+}
+
+void TstProjectIO::loopSimulatorExamplesLoad()
+{
+    QDir dir(QCoreApplication::applicationDirPath());
+    while (!dir.exists(QStringLiteral("examples/demo.mbproj"))) {
+        QVERIFY2(dir.cdUp(), "could not locate examples/demo.mbproj above the test executable");
+    }
+    struct Expect {
+        const char *file;
+        int tags;
+        double pvGain;
+        double spMax;
+        const char *pvName;
+        QList<int> addresses; // PV, SP, OUT, A/M, valve position, disturbances (zero-based)
+    };
+    const Expect cases[] = {
+        {"flow201", 7, 2.0, 200.0, "FT-201 PV", {0, 0, 2, 0, 2, 8, 10}},
+        {"temp301", 8, 1.0, 100.0, "TT-301 PV", {0, 0, 2, 0, 2, 8, 10, 12}},
+    };
+    for (const Expect &c : cases) {
+        QString error;
+        const auto p = loadProject(dir.filePath(QStringLiteral("examples/%1.mbproj").arg(QLatin1String(c.file))), &error);
+        QVERIFY2(p.has_value(), qPrintable(error));
+        QCOMPARE(p->addressBase, 1);
+        QCOMPARE(p->connection.port, quint16(1601));
+        QCOMPARE(p->connection.pollPeriodMs, 100);
+        QCOMPARE(p->tags.size(), c.tags);
+        for (int i = 0; i < c.addresses.size(); ++i)
+            QCOMPARE(int(p->tags.at(i).address), c.addresses.at(i));
+        QCOMPARE(p->tags.at(0).name, QString::fromLatin1(c.pvName));
+        QVERIFY(p->tags.at(0).area == Area::InputRegister && p->tags.at(0).plotted);
+        QCOMPARE(p->tags.at(0).gain, c.pvGain);
+        QCOMPARE(p->tags.at(1).gain, c.pvGain);
+        QCOMPARE(p->tags.at(1).writeMax.value_or(-1), c.spMax);
+        QVERIFY(p->tags.at(2).plotted && p->tags.at(2).isWritable());
+        QVERIFY(p->tags.at(3).area == Area::Coil);
+        QVERIFY(p->tags.at(4).area == Area::InputRegister && !p->tags.at(4).plotted);
+        for (int i = 5; i < c.tags; ++i)
+            QVERIFY(p->tags.at(i).area == Area::HoldingRegister && p->tags.at(i).isWritable()
+                    && p->tags.at(i).writeMin && p->tags.at(i).writeMax);
+        QCOMPARE(p->analysis.pvTagId, p->tags.at(0).id);
+        QCOMPARE(p->analysis.deltaCoTagId, p->tags.at(2).id);
     }
 }
 
