@@ -1,11 +1,14 @@
-# Level loop 101 simulator
+# Loop simulator
 
 Read online: [https://francisboudreau7.github.io/modbus-control/loop-simulator/](https://francisboudreau7.github.io/modbus-control/loop-simulator/)
 
 En français : [Simulateur de boucle de niveau](fr/SIMULATEUR_DE_BOUCLE.md).
 
-`modbus_loop_sim.exe` simulates a small level control loop, for classes and for trying the
-step-response analysis of Modbus Control. A tank is filled by a pump through a control valve and
+`modbus_loop_sim.exe` simulates small control loops, for classes and for trying the step-response
+analysis of Modbus Control. It has three loops: the level loop 101 (the default; this part of the page
+describes it), the flow loop 201 and the temperature loop 301 (see [Three loops](#three-loops)).
+
+In the level loop, a tank is filled by a pump through a control valve and
 drains through a hand valve. The level transmitter and the regulator are a Modbus TCP server, so
 Modbus Control reads and writes them like a real controller. The program has a window with the
 P&ID, the regulator faceplate and a few controls.
@@ -15,11 +18,40 @@ writes it or when you change it on the faceplate. The loop is open, so you can d
 the process. Switch the regulator to **Auto** and it becomes a PID controller that holds the level at
 SP: you then enter the tuning you calculated from the step test and see the closed loop work.
 
-Contents: [Starting it](#starting-it), [The P&ID](#the-pid), [The physics](#the-physics),
-[Modbus registers](#modbus-registers), [The window](#the-window), [The PID controller](#the-pid-controller),
-[Scenario files](#scenario-files), [Exercise: step test](#exercise-step-test-with-modbus-control),
-[Exercise: closed loop](#exercise-closed-loop), [Exercise: integrating level](#exercise-integrating-level),
-[Exercise: relay test](#exercise-relay-test).
+Contents: [Three loops](#three-loops), [Starting it](#starting-it), [The P&ID](#the-pid), [The physics](#the-physics),
+[Pumped outlet](#pumped-outlet-integrating-level), [Flow loop 201](#flow-loop-201),
+[Temperature loop 301](#temperature-loop-301), [Modbus registers](#modbus-registers), [The window](#the-window),
+[The PID controller](#the-pid-controller), [Scenario files](#scenario-files),
+[Exercise: step test](#exercise-step-test-with-modbus-control), [Exercise: closed loop](#exercise-closed-loop),
+[Exercise: integrating level](#exercise-integrating-level), [Exercise: relay test](#exercise-relay-test),
+[Exercise: flow loop](#exercise-flow-loop), [Exercise: sticky valve](#exercise-sticky-valve),
+[Exercise: temperature loop](#exercise-temperature-loop),
+[Exercise: low flow and disturbances](#exercise-low-flow-and-disturbances).
+
+## Three loops
+
+The simulator runs one loop at a time. The level loop 101 is the default. The other two are the flow
+loop 201 and the temperature loop 301, described in [Flow loop 201](#flow-loop-201) and
+[Temperature loop 301](#temperature-loop-301). Choose the loop in one of these ways:
+
+- In the window, the **Loop** menu (between File and Help): **Level loop 101**, **Flow loop 201** or
+  **Temperature loop 301**.
+- On the command line, with `--loop level`, `--loop flow` or `--loop temperature` (see [Starting it](#starting-it)).
+- In a scenario file, with the top-level key `"process"`: `"level"`, `"flow"` or `"temperature"`. The key
+  is optional and the default is `"level"`. With `--scenario` the loop of the file is used, and a `--loop`
+  that names another loop is an error (exit code 2).
+- In Modbus Control, with **Simulation > Load simulation...**: the simulator starts with the loop of the
+  chosen scenario.
+
+Choosing another loop in the **Loop** menu asks first, because the settings and the state of the current
+loop are lost. Save a scenario first to keep them.
+
+The window title shows the loop, and the schematic and the bottom bar change with it. Each loop has its
+own regulator: LIC-101, FIC-201 or TIC-301. For the flow and temperature loops the faceplate shows PV and
+SP in the unit of the measurement, L/min or °C, with the % in brackets (for example "PV 101.3 L/min
+(50.6 %)"). OUT stays in %. The example projects `flow201.mbproj` and `temp301.mbproj` show L/min and °C,
+and Modbus Control scales the values to and from the % that the registers carry. The PID controller, the
+relay test, the speed and the Modbus server work the same way for the three loops.
 
 ## Starting it
 
@@ -177,6 +209,150 @@ the schematic shows P-102 instead of HV-102. **Reset** then sets OUT to the valu
 pump, and SP to the starting level (50 %), so the level holds at 50 %. [examples/loop101-integrating.mbloop](../examples/loop101-integrating.mbloop)
 starts this way; in Modbus Control choose **Level loop LIC-101, pumped outlet (integrating)**.
 
+## Flow loop 201
+
+The flow loop pumps water through a flow control valve and back to the tank. The controller FIC-201
+holds the flow at its setpoint. The loop is fast: a step settles in a few seconds, and the flow
+measurement is noisy.
+
+In plain words: the pump takes water from the tank TK-201 and pushes it through the control valve
+FCV-201 and the orifice FE-201. The water goes back to the tank through the hand valve HV-202. The more
+the valve opens, the more flow. The pump gives less pressure as the flow rises, and the line resistance
+grows with the flow, so the gain falls at high flow. FT-201 measures the flow after the orifice, and
+FIC-201 moves the valve.
+
+| Tag | What it is |
+|---|---|
+| TK-201 | Base tank. It is large, so its level does not matter. |
+| P-201 | Centrifugal pump. Its speed is set in the window (100 % by default). |
+| FCV-201 | Flow control valve. **Fail closed** (air to open). It is moved by the regulator output OUT (0 to 100 %). |
+| FE-201 | Orifice (the flow element). Its pressure drop is part of the line resistance. |
+| FT-201 | Flow transmitter: 0 to 200 L/min = 0 to 100 %. Its output is the regulator input (PV). |
+| HV-202 | Hand valve on the return line, fully open by default. Closing it adds resistance, so less flow for the same OUT. |
+| FIC-201 | Flow indicating controller. It is the Modbus server. |
+
+With the pump speed s, the valve stem position y, the HV-202 opening v (all as fractions from 0 to 1)
+and the flow q in L/min:
+
+| Quantity | Equation |
+|---|---|
+| Pump pressure | dp_pump = s² × p0 − kp × q², with p0 = 3.0 bar and kp = 4.0×10⁻⁵ bar/(L/min)² |
+| Line, orifice and HV-202 | dp_line = kl × q², with kl = kl0 / v² and kl0 = 4.836×10⁻⁵ bar/(L/min)². With v = 0 there is no flow |
+| Valve | q = Cv × f(y) × √dp_valve, with Cv = 486 L/min per √bar |
+| Valve characteristic | Linear: f = y. Equal percentage: f = R^(y − 1) for y > 0, and f = 0 at y = 0 (tight shut-off), with R = 50 |
+| Steady flow | q* = s × √( p0 / (kp + kl + 1 / (Cv × f)²) ) |
+| Flow | follows q* through a first-order lag of 0.3 s |
+| Stem | moves toward OUT at most 100 / (stroke time) % per second. The stroke time is 2 s by default |
+
+**Steady flow.** With the default settings (P-201 at 100 %, HV-202 fully open), the steady flow is:
+
+| OUT | Equal percentage (default) | Linear |
+|---|---|---|
+| 30 % | 52 L/min | 149 L/min |
+| 50 % | 100 L/min | 169 L/min |
+| 70 % | 150 L/min | 176 L/min |
+| 100 % | 180 L/min | 180 L/min |
+
+With the linear valve the gain is high at small openings and falls as the valve opens. With equal
+percentage it rises with the opening. With the default settings OUT 50 % gives about 100 L/min and OUT
+100 % about 170 to 190 L/min. A step's time constant is about 1 to 2 s, from the stroke, the flow lag and
+the damping together.
+
+**Stiction.** The FCV-201 stiction is a dead band b (0 to 5 %). With b > 0 the stem stays where it is
+until OUT differs from the stem by more than b. Then the stem jumps to OUT minus b / 2, on the side of
+the move (stick-slip). A PI controller in Auto then shows a limit cycle: PV keeps cycling around SP.
+
+**Measurement.** FT-201 reads the flow after the dead time (0.2 s by default). Then it adds noise, a
+uniform random value of ±1 % of the range (a new value every 0.05 s), and the damping of 0.5 s filters
+the result. The noise is added before the damping, as for LT-101.
+
+**Window controls.** The bottom bar has these:
+
+- **P-201 speed** (slider, 0 to 100 %, default 100). A slower pump gives less flow at the same OUT.
+- **HV-202 opening** (slider, 0 to 100 %, default 100). Closing it is a load disturbance.
+- **FCV-201 characteristic** (combo: **Linear** or **Equal percentage**; default Equal percentage).
+- **FCV-201 stiction** (slider, 0 to 5 %, default 0). See [Exercise: sticky valve](#exercise-sticky-valve).
+
+These settings are scenario only (see [Scenario files](#scenario-files)): FCV-201 stroke time (0 to 30 s,
+default 2 s), dead time (0 to 5 s, default 0.2 s), FT-201 noise (0 to 5 %, default 1 %) and FT-201 damping
+(0 to 10 s, default 0.5 s).
+
+## Temperature loop 301
+
+The temperature loop heats water with steam. Water flows through the stirred tank TK-301, and a steam
+coil in the tank heats it. The steam valve TV-301 sets the steam flow. The temperature transmitter
+TT-301 is in a thermowell on the outlet pipe, and TIC-301 holds the outlet temperature at its setpoint.
+The loop is slow: a step settles in about 10 minutes of process time, and the dead time grows at low flow.
+
+In plain words: the inlet water enters TK-301 at the inlet temperature and leaves at the through-flow.
+The steam coil adds heat, so the more steam, the hotter the water. The water reaches TT-301 after a delay
+that is the volume of the outlet pipe divided by the flow. At low flow the heat per litre grows, so the
+gain rises, and the tank time constant and the dead time grow too.
+
+| Tag | What it is |
+|---|---|
+| TK-301 | Stirred tank with 40 L of water. Its temperature is the outlet temperature. |
+| Steam coil | Heats the water in TK-301. Its metal lag is 30 s. |
+| TV-301 | Steam valve. **Fail closed**. Linear by default, or equal percentage. Full stroke takes 5 s. |
+| Outlet pipe | 5 L between TK-301 and TT-301. It sets the dead time. |
+| TT-301 | Temperature transmitter, 0 to 100 °C, in a thermowell (lag 10 s). Its output is the regulator input (PV). |
+| TIC-301 | Temperature indicating controller. It is the Modbus server. |
+
+With the steam pressure Ps (bar), the valve stem position y and the through-flow F (L/min):
+
+| Quantity | Equation |
+|---|---|
+| Steam flow | ms = Cs × f(y) × Ps, with Cs = 0.0175 kg/s per bar at full opening. At 3 bar and full opening: 189 kg/h |
+| Heat from the steam | Qs = ms × 2.2 MJ/kg. At 3 bar and full opening: 115.5 kW |
+| Heat into the water | Qc follows Qs through a first-order lag of 30 s (the coil metal) |
+| Tank | V × ρ × c × dT/dt = F × ρ × c × (Ti − T) + Qc, with V = 40 L, ρ = 1 kg/L, c = 4186 J/(kg·K) and Ti the inlet temperature. T is held at 100 °C (boiling) |
+| Outlet pipe | TT-301 sees the tank temperature 5 L / F earlier: 15 s at 20 L/min, 30 s at 10 L/min |
+| TT-301 | Thermowell lag of 10 s on the delayed temperature. Noise of ±0.05 % (a new value every 0.1 s, before the lag) |
+| Valve | the stem moves toward OUT at most 100 / 5 % per second |
+
+**Steady temperature.** With the inlet at 15 °C, the through-flow at 20 L/min and the steam at 3 bar
+(the default settings), the steady temperature is:
+
+| OUT | Linear (default) | Equal percentage |
+|---|---|---|
+| 30 % | 39.8 °C | 20.4 °C |
+| 50 % | 56.4 °C | 26.7 °C |
+| 70 % | 72.9 °C | 40.6 °C |
+| 100 % | 97.8 °C | 97.8 °C |
+
+Full opening heats 20 L/min by 82.8 K, so the water reaches 97.8 °C, just below boiling. The through-flow
+changes the result a lot (linear valve, same inlet and steam):
+
+| OUT | 10 L/min | 20 L/min | 40 L/min |
+|---|---|---|---|
+| 30 % | 64.7 °C | 39.8 °C | 27.4 °C |
+| 50 % | 97.8 °C | 56.4 °C | 35.7 °C |
+| 70 % | boiling | 72.9 °C | 44.0 °C |
+| 100 % | boiling | 97.8 °C | 56.4 °C |
+
+**Step response.** From a step of OUT 50 to 60 % at 20 L/min, the Smith model gives K 0.83 %/%, L 52 s
+and T 127 s (process times). At 10 L/min, a step of OUT 30 to 40 % gives K 1.60 %/%, L 72 s and T 227 s.
+The tank time constant is V / F: 2 minutes at 20 L/min.
+
+**Boiling.** The water is held at 100 °C. When it boils the schematic shows **Boiling!**, and the
+temperature stops rising. A step that goes into boiling gives a wrong K and T, as for the overflow of the
+level loop.
+
+**Speed.** A step settles in about 10 minutes of process time. The presets therefore run at ×5, and the
+times that Modbus Control shows are five times shorter than the process times.
+
+**Window controls.** The bottom bar has these:
+
+- **Inlet temperature** (slider, 0 to 50 °C, default 15 °C). It is a disturbance. The same value is the
+  Modbus register described in [Modbus registers](#modbus-registers).
+- **Through-flow** (slider, 5 to 40 L/min, default 20 L/min). Less flow raises the temperature and
+  lengthens the dead time.
+- **Steam pressure** (slider, 0 to 6 bar, default 3 bar).
+- **TV-301 characteristic** (combo: **Linear** or **Equal percentage**; default Linear).
+
+These settings are scenario only: TV-301 stroke time (0 to 60 s, default 5 s), coil lag (0 to 120 s,
+default 30 s), thermowell lag (0 to 60 s, default 10 s) and TT-301 noise (0 to 5 %, default 0.05 %).
+
 ## Modbus registers
 
 The server answers any unit id. Values are `float32` in `ABCD` order (high word first). The
@@ -196,6 +372,20 @@ shows them (**Address base 1**). The protocol addresses in the frames are one le
 | P-101 speed (disturbance 1) | Holding register (FC03, FC16) | 9-10 | 8-9 | 0 to 100 % |
 | HV-102 opening (disturbance 2) | Holding register (FC03, FC16) | 11-12 | 10-11 | 0 to 100 % |
 | P-102 flow (disturbance 3) | Holding register (FC03, FC16) | 13-14 | 12-13 | 0 to 300 L/min |
+
+The same map serves the three loops. The PV, SP, OUT, A/M and relay registers are the same for every
+loop, and the valve position (input registers 3-4) is the valve of the running loop. Only the
+disturbance registers depend on the loop:
+
+| Loop | Registers 9-10 (slot 0) | Registers 11-12 (slot 1) | Registers 13-14 (slot 2) |
+|---|---|---|---|
+| Level 101 | P-101 speed, 0 to 100 % | HV-102 opening, 0 to 100 % | P-102 flow, 0 to 300 L/min |
+| Flow 201 | P-201 speed, 0 to 100 % | HV-202 opening, 0 to 100 % | not used (exception 2) |
+| Temperature 301 | Inlet temperature, 0 to 50 °C | Through-flow, 5 to 40 L/min | Steam pressure, 0 to 6 bar |
+
+The disturbances are written in their own unit, not in %, and their range is the one of the table. A
+value outside it is refused with exception 3, as for SP and OUT. The protocol addresses are one less
+than the numbers shown.
 
 Rules, like the CM50:
 
@@ -374,6 +564,70 @@ the loop starts at the steady state for OUT = 50 %.
 [examples/loop101-step.mbloop](../examples/loop101-step.mbloop) has the default settings at speed ×1, for
 the step test below. A teacher can save other scenarios: a longer dead time, more noise, a slower
 valve, a smaller pump.
+
+The optional top-level key `"process"` chooses the loop: `"level"` (the default), `"flow"` or
+`"temperature"`. It is written only when it is not `"level"`, so level files are the same as before.
+For the flow and temperature loops the `settings` object holds the keys of that loop, each optional. A
+choice is written as its number (0 is the first choice). `speedFactor` is accepted for all loops. The
+`state` object takes `outPct`, `spPct` and `stemPct`; `levelPct` and `outlet` are unknown keys there.
+
+Flow loop 201 (`"settings"` keys):
+
+| Key (in `settings`) | Range | Default |
+|---|---|---|
+| `pumpSpeedPct` | 0 to 100 | 100 |
+| `hvOpeningPct` | 0 to 100 | 100 |
+| `valveCharacteristic` | 0 (linear) or 1 (equal percentage) | 1 |
+| `stictionPct` | 0 to 5 | 0 |
+| `strokeS` | 0 to 30 | 2 |
+| `deadTimeS` | 0 to 5 | 0.2 |
+| `ftNoisePct` | 0 to 5 | 1 |
+| `ftDampingS` | 0 to 10 | 0.5 |
+| `speedFactor` | 1, 2 or 5 | 1 |
+
+Temperature loop 301 (`"settings"` keys):
+
+| Key (in `settings`) | Range | Default |
+|---|---|---|
+| `inletTempC` | 0 to 50 | 15 |
+| `throughFlowLpm` | 5 to 40 | 20 |
+| `steamPressureBar` | 0 to 6 | 3 |
+| `valveCharacteristic` | 0 (linear) or 1 (equal percentage) | 0 |
+| `strokeS` | 0 to 60 | 5 |
+| `coilLagS` | 0 to 120 | 30 |
+| `thermowellS` | 0 to 60 | 10 |
+| `ttNoisePct` | 0 to 5 | 0.05 |
+| `speedFactor` | 1, 2 or 5 | 1 |
+
+A flow scenario, `examples/flow201-sticky-valve.mbloop`:
+
+```json
+{
+  "format": "modbus-loop-scenario",
+  "version": 1,
+  "process": "flow",
+  "settings": { "stictionPct": 2, "speedFactor": 1 },
+  "pid": { "mode": "auto", "kp": 0.3, "tiS": 1, "tdS": 0, "action": "reverse" },
+  "state": { "outPct": 50, "spPct": 50, "stemPct": 50 }
+}
+```
+
+A temperature scenario, `examples/temp301-low-flow.mbloop`:
+
+```json
+{
+  "format": "modbus-loop-scenario",
+  "version": 1,
+  "process": "temperature",
+  "settings": { "throughFlowLpm": 10, "speedFactor": 5 },
+  "pid": { "mode": "manual", "kp": 1.49, "tiS": 128, "tdS": 0, "action": "reverse" },
+  "state": { "outPct": 30, "spPct": 64.7, "stemPct": 30 }
+}
+```
+
+The examples of the other loops are in the `examples` folder: `flow201-step.mbloop` (defaults, Manual),
+`flow201-linear-valve.mbloop` (linear valve, Manual at OUT 30 %), `temp301-step.mbloop` (defaults at speed
+×5, Manual) and `temp301-cold-inlet.mbloop` (Auto with Kp 1.49 and Ti 128 s, at SP 56.4 °C).
 
 ## Exercise: step test with Modbus Control
 
@@ -671,3 +925,128 @@ slow. Tyreus-Luyben was designed for this: the same Ku and Pu, a gentler rule.
 out about the same (about 5.9 %/%). Set h to 0: Ku comes out higher (about 6.6 %/%), so the hysteresis is
 part of the estimate. Switch the relay on and off from Modbus Control with coil 2 (see
 [Modbus registers](#modbus-registers)), and write d and h in holding registers 5 to 8.
+
+## Exercise: flow loop
+
+You measure the flow process at OUT = 50 %, tune FIC-201 with three rules, and compare them in Auto.
+The loop is fast, so the times are seconds. For the panels, see [Analysis](USER_GUIDE.md#analysis-step-response)
+in the User Guide.
+
+1. In Modbus Control, choose **Simulation > Load simulation...**, select "Flow loop FIC-201, step test" and
+   press **Load**. The simulator starts in Manual with OUT at 50 % and the flow at 100 L/min. The speed ×1
+   is right for this loop. (Or start `bin\modbus_loop_sim.exe --scenario examples\flow201-step.mbloop`
+   from the installation folder, see [Starting it](#starting-it).)
+2. Wait 10 s. **FT-201 PV** is about 50 % and flat, with a little noise.
+3. In the **Quick write** dock, click **B: 60** to step OUT from 50 to 60 %. Wait 10 s.
+4. Open the **Analysis** dock, **Open loop** area. The project already has the PV and the CO
+   (**FIC-201 OUT**). Click **Find step**, or place C1 just before the step and C2 after PV has settled with
+   **Place cursors**.
+5. Read K, L and T. Expect K about 1.4 %/% (2.7 L/min for each % of OUT), L about 0.5 s and T about 0.7 s
+   with the Smith method. The project polls every 100 ms, so L is only a few samples long: zoom the Trend
+   on the step before you read it.
+
+**Tune it.** In **Open loop**, in the Tuning group, compare the rules. The PI rows from this model are
+(about):
+
+| Rule | Controller | Kp | Ti |
+|---|---|---|---|
+| IMC / lambda, λ = Auto (= L) | PI | 0.50 | 0.66 s |
+| Ziegler-Nichols | PI | 0.91 | 1.6 s |
+| Cohen-Coon | PI | 0.97 | 0.7 s |
+
+6. Set OUT to 50 % and wait for a steady state (PV and SP at 100 L/min). On the faceplate, type the Kp and
+   Ti of the rule, leave Td at 0 and the action at Reverse, then click **MAN** to go to **AUTO**.
+7. Write 120 to **FIC-201 SP** (Modbus Control sends 60 %, so this is a +10 % step of the range). In the
+   **Closed loop** area, place C1 before the change and C2 after PV has settled, choose **Setpoint step**
+   and read the **Overshoot** and the **Settling time**. Expect about these values, measured in the
+   same way: IMC about 3.7 % and 1.5 s; Ziegler-Nichols no overshoot and 5.0 s; Cohen-Coon about 44 % and
+   a long settling.
+8. Write 100 to **FIC-201 SP**, wait for the steady state, and repeat steps 6 and 7 for the other rules.
+
+**Why not derivative.** Type Td = 0.2 s with the IMC values and repeat the step with PV steady. The
+derivative acts on the noise of FT-201 (±1 %, a new value every 0.05 s). OUT jitters even when the flow
+is steady, and the valve works for nothing. Keep Td at 0 for this loop, as for the level loop.
+
+**Damping of FT-201.** The damping is a scenario setting. Copy `examples\flow201-step.mbloop` to two new
+files, set `"ftDampingS"` in `"settings"` to 0 in one and to 2 in the other, and start the simulator with
+each one (`--scenario`, from the installation folder). Watch the noise of **FT-201 PV** on the Trend, then
+repeat the step test. A larger damping gives a smoother PV, but it adds a lag: L and T grow, and the tuning
+from step 5 is no longer the best.
+
+## Exercise: sticky valve
+
+The valve of this loop has a dead band (stiction): the stem sticks, then jumps. A PI loop in Auto then
+hunts. You see the cycle, compare the controller output with the valve position, and find the cause.
+
+1. Load "Flow loop FIC-201, sticky valve" with **Simulation > Load simulation...**. The simulator starts in
+   Auto at SP 50 % (100 L/min), with FCV-201 stiction 2 %, Kp 0.3 and Ti 1 s.
+2. Wait about a minute, for two or three cycles. PV cycles around SP by about 1.4 % of the range (about
+   3 L/min peak to peak), with a period of about 28 s.
+3. Add **FCV-201 position** to the Trend (the project does not plot it: turn its plot on). Compare it with
+   **FIC-201 OUT**. OUT moves smoothly, but the stem stays and then jumps.
+4. In the window, set **FCV-201 stiction** to 0 %. PV settles on SP: the PI works, and the valve is the cause.
+5. Set the stiction back to 2 %, then click **AUTO** to go to **MAN** and set OUT to 50 %. In **Open loop**,
+   make an up step (OUT 50 to 55 %, typed in the OUT box), click **Keep this result**, then a down step
+   (OUT 55 to 50 %) and click **Keep this result** again. The two kept results differ. With stiction the
+   stem moves in a different way for each direction.
+6. Two ways to calm the loop: less integral action (type Ti = 2 s: the period grows to about 54 s, and
+   the valve moves less often), or Manual (the loop is open, so the valve no longer hunts, but the flow is
+   not controlled any more). The cure for the cause is the valve itself.
+7. Load "Flow loop FIC-201, linear valve" (it starts in Manual at OUT 30 %, flow 149 L/min). Make the same
+   10 % step at OUT 30 % with the linear valve and with the equal percentage valve (the default), and
+   compare the K. With the linear valve the gain falls as the valve opens. With equal percentage it rises
+   with the opening (the steady flow is 52 L/min at 30 % and 100 L/min at 50 %).
+
+## Exercise: temperature loop
+
+This process is slow. Its dead time is long and its time constant is minutes. You measure it, compare the
+tuning rules, check the prediction in Auto, and find the ultimate gain with the relay test.
+
+1. Load "Temperature loop TIC-301, step test". The simulator starts in Manual at OUT 50 % (56.4 °C), with
+   the inlet at 15 °C and a through-flow of 20 L/min. The speed is ×5. Wait until **TT-301 PV** is flat.
+2. In the **Quick write** dock, click **B: 60**. Wait about 2 minutes of clock time (10 minutes of process
+   time) for the PV to settle.
+3. Open **Analysis**, **Open loop**, and read K, L and T. Expect K about 0.83 %/%, and about 10 s for L
+   and 25 s for T on the clock: multiply the times of Modbus Control by 5 to get the process times (52 s
+   and 127 s, see [The window](#the-window)).
+4. In the Tuning group, compare the PI rows (process times): IMC / lambda, λ = Auto (= L), Kp 1.49,
+   Ti 127 s; Ziegler-Nichols, Kp 2.67, Ti 173 s; Cohen-Coon, Kp 2.78, Ti 94 s.
+5. Set OUT to 50 % and wait until PV is flat at 56.4 °C. Type the Kp and Ti of the rule, then click **MAN** to
+   go to **AUTO**. Write 66.4 to **TIC-301 SP** (+10 °C) and measure the step in **Closed loop**: C1
+   before the change, C2 after PV has settled. Expect about: IMC 5 % overshoot and 278 s to settle;
+   Ziegler-Nichols 17 % and 370 s; Cohen-Coon 45 % and 514 s. The settling times are process times.
+6. In **Closed loop**, tick **Predict from the open-loop model** and compare the dashed predicted curves,
+   and the Predicted column, with the measured ones for each rule.
+7. Relay test: write 58.4 to **TIC-301 SP** (2 °C above PV), so PV is outside the band SP ± h. Check d = 10 %
+   and h = 0.5 % (for this loop 0.5 % of the range is 0.5 °C) and click **Relay test**. OUT switches between
+   60 % and 40 %. The cycle of this loop is long, so let it run for several cycles. Then, in the **Ultimate
+   test** area, place C1 and C2 around four cycles, choose **Relay test** and read the results as in
+   [Exercise: relay test](#exercise-relay-test).
+
+## Exercise: low flow and disturbances
+
+The gain and the dead time of this loop depend on the through-flow. A tuning that is right at 20 L/min
+overshoots more at 10 L/min. Then you disturb the loop with the inlet temperature.
+
+1. Load "Temperature loop TIC-301, low through-flow". The simulator starts in Manual at OUT 30 % (64.7 °C),
+   with a through-flow of 10 L/min.
+2. Once PV is flat, type 40 in the **OUT** box of the faceplate and press Enter. Wait for PV to settle
+   (about 2 minutes of clock time at ×5).
+3. In **Open loop**, read K, L and T. Expect K about 1.60 %/%, L about 72 s and T about 227 s (process
+   times). At 20 L/min the same step gave K 0.83 %/%, L 52 s and T 127 s: the gain is larger, and the
+   dead time and the time constant are longer.
+4. Type Kp 1.49 and Ti 128 s (the tuning of the step at 20 L/min), set SP to 64.7 °C and click **MAN** to go
+   to **AUTO**. Write 74.7 to **TIC-301 SP** and measure the step in **Closed loop**. The overshoot is larger
+   than the 5 % measured at 20 L/min. Move the **Through-flow** slider back to 20 L/min and repeat to see
+   the difference.
+5. Load "Temperature loop TIC-301, cold inlet (disturbance)". It starts in Auto at SP 56.4 °C, with the
+   inlet at 15 °C and a through-flow of 20 L/min.
+6. In **Closed loop**, **3. Test**, choose **Disturbance**. Place C1 before you write the inlet temperature
+   and C2 after PV is back at SP.
+7. In Modbus Control, write 5 to the **Inlet temperature** tag (the window's **Inlet temperature** slider
+   does the same). A disturbance is accepted in Auto. The colder inlet pulls PV down, and the controller
+   opens TV-301 to bring it back. Read the **Max deviation**, the **Time of max deviation**, the
+   **Settling time** and the movement of OUT in the table.
+8. Write 15 back to **Inlet temperature** to end the disturbance, and measure the return with the same
+   test.
+
