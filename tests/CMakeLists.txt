@@ -104,6 +104,43 @@ target_compile_definitions(tst_integration PRIVATE
   MC_TEST_SERVER_PATH="$<TARGET_FILE:modbus_test_server>")
 add_dependencies(tst_integration modbus_test_server)
 
+# Test wave: shared helpers (seeded random, raw Modbus client, fake device, watchdog, level
+# golden driver) and the stress / fuzz / rule / guide-number tests. Labels let them be run or
+# skipped: ctest -L stress, ctest -LE "stress|fuzz". MC_TEST_LONG=1 runs the long versions,
+# MC_TEST_SEED=<n> replays a seed.
+add_library(mctestsupport STATIC
+  support/TestSupport.h support/TestSupport.cpp
+  support/RawModbusClient.h support/RawModbusClient.cpp
+  support/FakeModbusDevice.h support/FakeModbusDevice.cpp
+  support/LevelGoldenDriver.h)
+target_include_directories(mctestsupport PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/support")
+target_link_libraries(mctestsupport PUBLIC Qt6::Core Qt6::Network PRIVATE mc_warnings)
+
+mc_add_qtest(tst_stress_loopserver LIBS mbloop mctestsupport)
+mc_add_qtest(tst_stress_client LIBS mbcore mbsim mctestsupport)
+target_compile_definitions(tst_stress_client PRIVATE
+  MC_TEST_SERVER_PATH="$<TARGET_FILE:modbus_test_server>")
+add_dependencies(tst_stress_client modbus_test_server)
+set_tests_properties(tst_stress_loopserver tst_stress_client PROPERTIES LABELS stress)
+
+mc_add_qtest(tst_physicsrules LIBS mbloop mctestsupport)
+target_compile_definitions(tst_physicsrules PRIVATE
+  MC_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+  MC_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples")
+set_tests_properties(tst_physicsrules PROPERTIES LABELS rules)
+
+mc_add_qtest(tst_fuzz_servers LIBS mbloop mbsim mctestsupport)
+mc_add_qtest(tst_fuzz_client LIBS mbcore mctestsupport)
+mc_add_qtest(tst_fuzz_files LIBS mbcore mbloop mbsim mctestsupport)
+target_compile_definitions(tst_fuzz_files PRIVATE
+  MC_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples"
+  MC_SERVER_EXAMPLE="${PROJECT_SOURCE_DIR}/server/server.example.json")
+set_tests_properties(tst_fuzz_servers tst_fuzz_client tst_fuzz_files PROPERTIES LABELS fuzz)
+
+mc_add_qtest(tst_guidenumbers LIBS mbloop mbcore mctestsupport)
+target_compile_definitions(tst_guidenumbers PRIVATE MC_DOCS_DIR="${PROJECT_SOURCE_DIR}/docs")
+set_tests_properties(tst_guidenumbers PROPERTIES LABELS docs)
+
 add_test(NAME app_smoke COMMAND modbus_control --smoke)
 add_test(NAME server_version COMMAND modbus_test_server --version)
 set_tests_properties(app_smoke server_version PROPERTIES

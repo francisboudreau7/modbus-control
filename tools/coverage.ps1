@@ -1,12 +1,17 @@
-# Line coverage of our sources (src\, server\) by the test suite, measured with OpenCppCoverage
+# Line coverage of our sources (src\, loopsim\, server\) by the test suite, measured with OpenCppCoverage
 # (https://github.com/OpenCppCoverage/OpenCppCoverage, installed in C:\Program Files\OpenCppCoverage).
 # Runs every test executable of the msvc-debug build (and the app smoke test) under the tool,
 # merges the results and writes:
 #   build\coverage\html\index.html   per-file and per-line report
 #   build\coverage\coverage.xml      Cobertura summary
-# and prints the line coverage per source file. Build the msvc-debug preset first.
+# and prints the line coverage per source file, per module (src\core, src\app, loopsim, server) and
+# the files with the most uncovered lines. Build the msvc-debug preset first. OpenCppCoverage
+# measures lines only (no branch coverage).
 #
-#   powershell -NoProfile -ExecutionPolicy Bypass -File tools\coverage.ps1
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tools\coverage.ps1 [-Tests <regex>]
+#
+# -Tests limits the run to the test executables whose name matches (e.g. 'loop|flow').
+param([string]$Tests = '')
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -27,12 +32,14 @@ if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $out | Out-Null
 
 $common = @('--quiet', '--sources', (Join-Path $repo 'src'), '--sources', (Join-Path $repo 'server'),
+            '--sources', (Join-Path $repo 'loopsim'),
             '--modules', $bin, '--cover_children')
 $runs = @()
 foreach ($exe in Get-ChildItem $bin -Filter 'tst_*.exe') {
+    if ($Tests -and $exe.BaseName -notmatch $Tests) { continue }
     $runs += ,@($exe.BaseName, $exe.FullName, @())
 }
-$runs += ,@('app_smoke', (Join-Path $bin 'modbus_control.exe'), @('--smoke'))
+if (-not $Tests) { $runs += ,@('app_smoke', (Join-Path $bin 'modbus_control.exe'), @('--smoke')) }
 
 $inputs = @()
 foreach ($run in $runs) {
@@ -67,6 +74,20 @@ $rows = foreach ($name in $files.Keys) {
                        Percent = if ($lines.Count) { [math]::Round(100.0 * $hit / $lines.Count, 1) } else { 0 } }
 }
 $rows | Where-Object { $_.File -like '*.cpp' } | Sort-Object Percent | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+$modules = foreach ($m in @('src\core', 'src\app', 'loopsim', 'server')) {
+    $mine = @($rows | Where-Object { $_.File -like "$m\*" -or $_.File -like ($m.Replace('\', '/') + '/*') })
+    $l = ($mine | Measure-Object Lines -Sum).Sum
+    $c = ($mine | Measure-Object Covered -Sum).Sum
+    [pscustomobject]@{ Module = $m; Lines = $l; Covered = $c
+                       Percent = if ($l) { [math]::Round(100.0 * $c / $l, 1) } else { 0 } }
+}
+Write-Host 'Per module:'
+$modules | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+Write-Host 'Most uncovered lines:'
+$rows | Where-Object { $_.File -like '*.cpp' } | ForEach-Object {
+    $_ | Add-Member -NotePropertyName Uncovered -NotePropertyValue ($_.Lines - $_.Covered) -PassThru
+} | Sort-Object Uncovered -Descending | Select-Object -First 20 File, Uncovered, Lines, Percent |
+    Format-Table -AutoSize | Out-String -Width 200 | Write-Host
 $total = ($rows | Measure-Object Lines -Sum).Sum
 $covered = ($rows | Measure-Object Covered -Sum).Sum
 Write-Host ("Total (all files): {0} / {1} lines = {2:N1} %" -f $covered, $total, (100.0 * $covered / $total))
