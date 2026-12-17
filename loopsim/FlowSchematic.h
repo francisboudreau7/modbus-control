@@ -4,6 +4,7 @@
 
 #include <QHash>
 
+class QGraphicsItemGroup;
 class QGraphicsScene;
 class QGraphicsSimpleTextItem;
 class TstLoopWindow;
@@ -39,7 +40,10 @@ private:
     QGraphicsView *m_view = nullptr;
     QGraphicsScene *m_scene = nullptr;
     bool m_processData = false;
+    QGraphicsItemGroup *m_processGroup = nullptr;
     QHash<QString, QGraphicsSimpleTextItem *> m_labels;
+
+    void build();
 };
 
 } // namespace mbloop
