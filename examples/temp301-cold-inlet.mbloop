@@ -3,7 +3,6 @@
   "version": 1,
   "process": "temperature",
   "settings": {
-    "inletTempC": 5,
     "speedFactor": 5
   },
   "pid": {

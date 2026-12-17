@@ -47,7 +47,8 @@ QList<SimulationEntry> builtInSimulations()
         {QStringLiteral("temp301-cold-inlet"),
          QCoreApplication::translate("mb::SimulationCatalog", "Temperature loop TIC-301, cold inlet (disturbance)"),
          QCoreApplication::translate("mb::SimulationCatalog",
-                                     "Temperature loop in Auto with a cold inlet; write the inlet temperature to make a disturbance."),
+                                     "Temperature loop in Auto at a steady 56 °C; write a colder inlet temperature to test how the "
+                                     "regulator rejects the disturbance."),
          QStringLiteral("temp301-cold-inlet.mbloop"), QStringLiteral("temp301.mbproj")},
     };
 }
