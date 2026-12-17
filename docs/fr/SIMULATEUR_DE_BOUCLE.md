@@ -273,8 +273,9 @@ et OUT 100 % environ 170 à 190 L/min. Une constante de temps d'échelon est d'e
 course, du retard du débit et de l'amortissement ensemble.
 
 **Frottement statique.** Le frottement statique de FCV-201 est une zone morte b (0 à 5 %). Avec b > 0, la
-tige reste en place tant que OUT diffère de la tige de plus de b. Elle saute alors à OUT moins b / 2, du côté
-du mouvement (collage-glissement). Un PID en Auto montre alors un cycle limite : PV oscille sans cesse
+tige reste en place tant que OUT diffère de la tige de plus de b. Elle glisse alors, à la vitesse de course,
+jusqu'à OUT moins b / 2 du côté du mouvement, puis colle de nouveau (collage-glissement). OUT à 0 % ou à 100 %
+amène la tige en butée : la vanne se ferme quand même. Un PID en Auto montre alors un cycle limite : PV oscille sans cesse
 autour de SP.
 
 **Mesure.** FT-201 lit le débit après le temps mort (0.2 s par défaut). Il ajoute ensuite du bruit, une

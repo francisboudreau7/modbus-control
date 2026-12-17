@@ -259,8 +259,10 @@ percentage it rises with the opening. With the default settings OUT 50 % gives a
 the damping together.
 
 **Stiction.** The FCV-201 stiction is a dead band b (0 to 5 %). With b > 0 the stem stays where it is
-until OUT differs from the stem by more than b. Then the stem jumps to OUT minus b / 2, on the side of
-the move (stick-slip). A PI controller in Auto then shows a limit cycle: PV keeps cycling around SP.
+until OUT differs from the stem by more than b. Then the stem slips, at the stroke speed, to OUT minus
+b / 2 on the side of the move, and sticks again (stick-slip). OUT 0 % or 100 % takes the stem to the end
+stop, so the valve still closes. A PI controller in Auto then shows a limit cycle: PV keeps cycling
+around SP.
 
 **Measurement.** FT-201 reads the flow after the dead time (0.2 s by default). Then it adds noise, a
 uniform random value of ±1 % of the range (a new value every 0.05 s), and the damping of 0.5 s filters
