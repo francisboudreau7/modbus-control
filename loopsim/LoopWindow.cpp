@@ -1605,6 +1605,16 @@ void LoopWindow::openScenario()
         m_warning(tr("Open scenario"), error);
         return;
     }
+    if (scenario->process != m_controller->process()) {
+        const auto proc = createProcess(scenario->process);
+        const QString name = QCoreApplication::translate("mbloop::Process", proc->title());
+        if (!m_question(tr("Open scenario"),
+                        tr("This scenario is for %1. Switch loops? The current loop's settings and "
+                           "state are lost (save a scenario first to keep them).")
+                            .arg(name))) {
+            return;
+        }
+    }
     m_controller->loadScenario(*scenario);
     refresh();
 }

@@ -853,6 +853,41 @@ private slots:
         QCOMPARE(w.findChild<QLabel *>("faceplateTitle")->text(), QString("LIC-101"));
     }
 
+    void openScenarioForAnotherLoopAsks()
+    {
+        LoopController c;
+        LoopWindow w(&c);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("flow.mbloop");
+        // a flow scenario saved from a flow loop
+        c.setProcess(ProcessKind::Flow);
+        w.m_saveFileName = [&](const QString &) { return path; };
+        w.findChild<QAction *>("saveAction")->trigger();
+        QVERIFY(QFileInfo::exists(path));
+        c.setProcess(ProcessKind::Level);
+
+        w.m_openFileName = [&](const QString &) { return path; };
+        QString asked;
+        bool answer = false;
+        w.m_question = [&](const QString &, const QString &text) {
+            asked = text;
+            return answer;
+        };
+        // No: the level loop stays
+        w.findChild<QAction *>("openAction")->trigger();
+        QVERIFY(asked.contains("Flow loop 201"));
+        QCOMPARE(c.process(), ProcessKind::Level);
+        // Yes: the scenario's loop runs
+        answer = true;
+        w.findChild<QAction *>("openAction")->trigger();
+        QCOMPARE(c.process(), ProcessKind::Flow);
+        // same loop: nothing asked
+        asked.clear();
+        w.findChild<QAction *>("openAction")->trigger();
+        QVERIFY(asked.isEmpty());
+    }
+
     void bottomBarPerProcess()
     {
         LoopController c;

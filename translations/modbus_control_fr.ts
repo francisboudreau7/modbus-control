@@ -5455,6 +5455,10 @@ Serveur&#xa0;: %3</translation>
         <translation>Ouvrir un scénario</translation>
     </message>
     <message>
+        <source>This scenario is for %1. Switch loops? The current loop&apos;s settings and state are lost (save a scenario first to keep them).</source>
+        <translation>Ce scénario est pour %1. Changer de boucle&#xa0;? Les réglages et l&apos;état de la boucle actuelle seront perdus (enregistrez d&apos;abord un scénario pour les conserver).</translation>
+    </message>
+    <message>
         <source>Save scenario</source>
         <translation>Enregistrer le scénario</translation>
     </message>
