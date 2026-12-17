@@ -1,5 +1,7 @@
+#include "FlowSchematic.h"
 #include "LoopController.h"
 #include "LoopWindow.h"
+#include "TemperatureSchematic.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -11,6 +13,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPushButton>
 #include <QSlider>
 #include <QStatusBar>
@@ -492,7 +495,20 @@ private slots:
         QCOMPARE(c.server().host(), QString("127.0.0.1"));
         auto *t = w.findChild<QTableWidget *>("modbusTable");
         QVERIFY(t);
-        QCOMPARE(t->rowCount(), 7);
+        // 1.4.2: the 7 rows of 1.4.1, the valve position and the three disturbances of the level
+        // loop (was 7 rows)
+        QCOMPARE(t->rowCount(), 11);
+        QCOMPARE(t->item(7, 1)->text(), QString("Input register 3-4"));
+        QCOMPARE(t->item(7, 2)->text(), QString("IR 2"));
+        QVERIFY(t->item(7, 0)->text().startsWith("Valve position"));
+        QCOMPARE(t->item(8, 0)->text(), QString("P-101 speed, %"));
+        QCOMPARE(t->item(8, 1)->text(), QString("Holding register 9-10"));
+        QCOMPARE(t->item(8, 2)->text(), QString("HR 8"));
+        QCOMPARE(t->item(9, 2)->text(), QString("HR 10"));
+        QCOMPARE(t->item(10, 2)->text(), QString("HR 12"));
+        QVERIFY(t->item(10, 0)->text().startsWith("P-102 flow"));
+        QVERIFY(t->item(10, 5)->text().contains("0\u2013300"));
+        QCOMPARE(t->item(8, 6)->text(), QString("100 %"));
         QVERIFY(!t->verticalHeader()->isVisible());
         QCOMPARE(t->item(0, 1)->text(), QString("Input register 1-2"));
         QCOMPARE(t->item(0, 2)->text(), QString("IR 0"));
@@ -785,6 +801,155 @@ private slots:
         QVERIFY(w.findChild<QWidget *>("modbusPanel")->isVisible());
         w.findChild<QCheckBox *>("modbusCheck")->setChecked(false);
         QVERIFY(!w.findChild<QWidget *>("modbusPanel")->isVisible());
+    }
+
+    void loopMenuSwitchesProcess()
+    {
+        LoopController c;
+        LoopWindow w(&c);
+        auto *level = w.findChild<QAction *>("loopLevelAction");
+        auto *flow = w.findChild<QAction *>("loopFlowAction");
+        auto *temp = w.findChild<QAction *>("loopTemperatureAction");
+        QVERIFY(level && flow && temp);
+        QVERIFY(w.findChild<QMenu *>("loopMenu"));
+        QVERIFY(level->isCheckable() && flow->isCheckable() && temp->isCheckable());
+        QVERIFY(level->isChecked() && !flow->isChecked() && !temp->isChecked());
+        QCOMPARE(w.windowTitle(), QString::fromUtf8("Modbus Loop Simulator \u2014 Level loop 101"));
+        QCOMPARE(w.currentSchematic(), static_cast<ProcessSchematic *>(w.schematic()));
+
+        QString asked;
+        bool answer = false;
+        w.m_question = [&](const QString &, const QString &text) {
+            asked = text;
+            return answer;
+        };
+        // No: nothing changes, the check mark goes back
+        flow->trigger();
+        QVERIFY(asked.contains("Flow loop 201"));
+        QVERIFY(asked.contains("lost"));
+        QCOMPARE(c.process(), ProcessKind::Level);
+        QVERIFY(level->isChecked() && !flow->isChecked());
+        // Yes
+        answer = true;
+        asked.clear();
+        flow->trigger();
+        QCOMPARE(c.process(), ProcessKind::Flow);
+        QVERIFY(flow->isChecked() && !level->isChecked());
+        QCOMPARE(w.windowTitle(), QString::fromUtf8("Modbus Loop Simulator \u2014 Flow loop 201"));
+        QCOMPARE(dynamic_cast<FlowSchematic *>(w.currentSchematic()) != nullptr, true);
+        QCOMPARE(w.findChild<QLabel *>("faceplateTitle")->text(), QString("FIC-201"));
+        temp->trigger();
+        QCOMPARE(c.process(), ProcessKind::Temperature);
+        QVERIFY(dynamic_cast<TemperatureSchematic *>(w.currentSchematic()) != nullptr);
+        QCOMPARE(w.findChild<QLabel *>("faceplateTitle")->text(), QString("TIC-301"));
+        // choosing the running loop asks nothing
+        asked.clear();
+        temp->trigger();
+        QVERIFY(asked.isEmpty());
+        // a process change from outside (scenario, command line) is followed too
+        c.setProcess(ProcessKind::Level);
+        QVERIFY(level->isChecked());
+        QCOMPARE(w.windowTitle(), QString::fromUtf8("Modbus Loop Simulator \u2014 Level loop 101"));
+        QCOMPARE(w.findChild<QLabel *>("faceplateTitle")->text(), QString("LIC-101"));
+    }
+
+    void bottomBarPerProcess()
+    {
+        LoopController c;
+        LoopWindow w(&c);
+        w.show();
+        auto *hv = w.findChild<QSlider *>("hvSlider");
+        auto *pump = w.findChild<QSlider *>("pumpSlider");
+        QVERIFY(hv && pump);
+        QVERIFY(hv->isVisible() && pump->isVisible());
+        QWidget *paramBar = w.findChild<QWidget *>("paramBar");
+        QVERIFY(paramBar && !paramBar->isVisible());
+
+        w.m_question = [](const QString &, const QString &) { return true; };
+        for (ProcessKind kind : {ProcessKind::Flow, ProcessKind::Temperature}) {
+            c.setProcess(kind);
+            QVERIFY(!hv->isVisible() && !pump->isVisible());
+            QVERIFY(paramBar->isVisible());
+            // one control per window setting, named by the ParamSpec
+            for (const ParamSpec &spec : c.loop().process().paramSpecs()) {
+                const QString name = spec.objectName.isEmpty() ? "param-" + spec.key : spec.objectName;
+                if (!spec.inWindow) {
+                    QVERIFY2(!w.findChild<QWidget *>(name), qPrintable(name));
+                    continue;
+                }
+                QWidget *ctl = w.findChild<QWidget *>(name);
+                QVERIFY2(ctl, qPrintable(name));
+                if (auto *slider = qobject_cast<QSlider *>(ctl)) {
+                    // moving it sets the process setting; the setting moves it back
+                    const double step = spec.sliderStep > 0.0 ? spec.sliderStep : 1.0;
+                    slider->setValue(slider->maximum());
+                    QCOMPARE(c.loop().process().param(spec.key), slider->maximum() * step);
+                    c.setParam(spec.key, spec.min);
+                    QCOMPARE(slider->value(), static_cast<int>(std::lround(spec.min / step)));
+                }
+            }
+        }
+        // back to the level loop: its bar, unchanged
+        c.setProcess(ProcessKind::Level);
+        QVERIFY(hv->isVisible() && pump->isVisible());
+        QVERIFY(!paramBar->isVisible());
+        pump->setValue(70);
+        QCOMPARE(c.model().params().pumpSpeedPct, 70.0);
+    }
+
+    void faceplateTitleAndUnitsPerProcess()
+    {
+        LoopController c;
+        LoopWindow w(&c);
+        auto *title = w.findChild<QLabel *>("faceplateTitle");
+        QCOMPARE(title->text(), QString("LIC-101"));
+        auto *pvLabel = w.faceplate()->findChild<QLabel *>("pvLabel");
+        QVERIFY(pvLabel->text().endsWith(" %"));
+        QVERIFY(!pvLabel->text().contains("("));
+        c.setProcess(ProcessKind::Flow);
+        QCOMPARE(title->text(), QString("FIC-201"));
+        // engineering unit with the % in brackets (the stub range is the default MeasurementInfo)
+        const MeasurementInfo m = c.loop().process().measurements().value(0);
+        QVERIFY(pvLabel->text().contains("(") && pvLabel->text().endsWith(" %)"));
+        QVERIFY(pvLabel->text().contains(m.unit));
+        // SP typed in the engineering unit
+        auto *spEdit = w.faceplate()->findChild<QLineEdit *>("spEdit");
+        spEdit->setText(QString::number(m.rangeLo + 0.25 * (m.rangeHi - m.rangeLo), 'f', 3));
+        QTest::keyClick(spEdit, Qt::Key_Return);
+        QVERIFY(qAbs(c.loop().spPct() - 25.0) < 1e-6);
+        // OUT stays in %
+        auto *outEdit = w.faceplate()->findChild<QLineEdit *>("outEdit");
+        outEdit->setText("40");
+        QTest::keyClick(outEdit, Qt::Key_Return);
+        QCOMPARE(c.loop().outPct(), 40.0);
+    }
+
+    void disturbanceWriteMovesSliders()
+    {
+        LoopController c;
+        QString error;
+        QVERIFY2(c.startServer("127.0.0.1", 0, &error), qPrintable(error));
+        LoopWindow w(&c);
+        modbus_t *ctx = modbus_new_tcp("127.0.0.1", c.server().port());
+        QVERIFY(ctx);
+        QVERIFY(modbus_connect(ctx) == 0);
+        auto write = [ctx](int address, float v) {
+            std::uint32_t bits = 0;
+            std::memcpy(&bits, &v, sizeof(bits));
+            const uint16_t r[2] = {static_cast<uint16_t>(bits >> 16), static_cast<uint16_t>(bits & 0xFFFF)};
+            return modbus_write_registers(ctx, address, 2, r);
+        };
+        QCOMPARE(write(8, 40.0f), 2);  // P-101 speed
+        QCOMPARE(write(10, 25.0f), 2); // HV-102 opening
+        c.tickFor(0.05);
+        QCOMPARE(w.findChild<QSlider *>("pumpSlider")->value(), 40);
+        QCOMPARE(w.findChild<QSlider *>("hvSlider")->value(), 25);
+        w.findChild<QCheckBox *>("modbusCheck")->setChecked(true);
+        auto *t = w.findChild<QTableWidget *>("modbusTable");
+        QCOMPARE(t->item(8, 6)->text(), QString("40 %"));
+        QCOMPARE(t->item(9, 6)->text(), QString("25 %"));
+        modbus_close(ctx);
+        modbus_free(ctx);
     }
 
     void snapshot()

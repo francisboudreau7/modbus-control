@@ -68,6 +68,7 @@ la fenêtre affiche l'adresse et le nombre de clients.
 | `--port <port>` | Port TCP. 1601 par défaut. `0` laisse le système choisir. |
 | `--host <adresse>` | Adresse d'écoute. `127.0.0.1` par défaut. Utilisez `0.0.0.0` pour accepter les clients du réseau. Le serveur n'a pas d'authentification. |
 | `--scenario <fichier>` | Charger un fichier de scénario (`.mbloop`) au démarrage (voir [Fichiers de scénario](#fichiers-de-scénario)). |
+| `--loop <level\|flow\|temperature>` | La boucle à exécuter : `level` (boucle 101, par défaut), `flow` (boucle 201) ou `temperature` (boucle 301). Avec `--scenario`, la boucle du scénario est utilisée; donner aussi `--loop` avec une autre boucle est une erreur. |
 | `--speed <facteur>` | Vitesse de simulation : 1, 2 ou 5 (voir **Speed** plus bas). 1 par défaut. |
 | `--headless` | Sans fenêtre. Exécute seulement la boucle et le serveur Modbus, et affiche `Listening on <hôte>:<port>`. Arrêtez-le avec Ctrl+C. |
 
@@ -202,11 +203,16 @@ dans les trames sont plus petites de un.
 | LIC-101 test à relais | Bobine (FC01, FC05) | 2 | 1 | 0 = arrêt, 1 = relais actif |
 | Relais, amplitude d | Registre de maintien (FC03, FC16) | 5-6 | 4-5 | 0 à 50 % |
 | Relais, hystérésis h | Registre de maintien (FC03, FC16) | 7-8 | 6-7 | 0 à 10 % |
+| FCV-101 position de la vanne | Registre d'entrée (FC04) | 3-4 | 2-3 | lecture seule, 0 à 100 % |
+| Vitesse de P-101 (perturbation 1) | Registre de maintien (FC03, FC16) | 9-10 | 8-9 | 0 à 100 % |
+| Ouverture de HV-102 (perturbation 2) | Registre de maintien (FC03, FC16) | 11-12 | 10-11 | 0 à 100 % |
+| Débit de P-102 (perturbation 3) | Registre de maintien (FC03, FC16) | 13-14 | 12-13 | 0 à 300 L/min |
 
 Règles, comme le CM50 :
 
 - Lisez un nombre à virgule flottante avec une requête de 2 registres. Lire les registres de maintien 1-8
-  en une seule requête fonctionne aussi.
+  en une seule requête fonctionne aussi, de même que les registres d'entrée 1-4 (PV et position de la vanne)
+  ou les registres de maintien 1-14 (tous).
 - L'écriture de SP, de OUT, de d ou de h doit être une requête FC16 sur des paires (début à 1, 3, 5 ou 7,
   nombre pair, dans les registres 1-8). Une valeur hors de sa plage (0 à 100 pour SP et OUT, 0 à 50 pour d,
   0 à 10 pour h), ou qui n'est pas un nombre, est refusée avec l'exception 3 (valeur de donnée illégale),
@@ -220,6 +226,14 @@ Règles, comme le CM50 :
   l'exception 3 (valeur de donnée illégale) et rien n'est écrit, pas même la SP de la même requête.
   Écrire SP seule (registres 1-2) est accepté. La lecture n'est pas touchée : OUT est calculée par le
   PID et vous la lisez comme avant.
+- Les **perturbations** (vitesse de P-101, ouverture de HV-102 et débit de P-102, les mêmes réglages que les
+  curseurs de la fenêtre) s'écrivent comme SP et OUT, avec une requête FC16 sur une paire, et sont
+  **toujours inscriptibles**, aussi en Auto et en Relais : ce sont elles que vous changez pour perturber une
+  boucle qui régule. Une valeur hors de la plage du tableau, ou qui n'est pas un nombre, est refusée avec
+  l'exception 3. Les curseurs de la fenêtre suivent ce qu'un client écrit. Les perturbations que la boucle
+  en cours n'a pas (elles dépendent de la boucle) sont une adresse illégale (exception 2), même au milieu
+  d'une lecture plus longue. La position de la vanne ne s'écrit pas : c'est la position réelle de FCV-101,
+  qui suit OUT à la vitesse de course.
 
 En Manual, une valeur OUT écrite agit tout de suite sur FCV-101 (la tige se déplace ensuite à la vitesse
 de la course).

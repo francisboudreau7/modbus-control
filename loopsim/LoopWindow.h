@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ProcessModel.h"
 #include "ProcessSchematic.h"
 
 #include <QHash>
@@ -8,6 +9,8 @@
 
 #include <functional>
 
+class QAction;
+class QActionGroup;
 class QCheckBox;
 class QComboBox;
 class QGraphicsItem;
@@ -18,6 +21,7 @@ class QGraphicsSimpleTextItem;
 class QGraphicsView;
 class QLabel;
 class QLineEdit;
+class QMenu;
 class QPushButton;
 class QSlider;
 class QStackedWidget;
@@ -27,10 +31,12 @@ class TstLoopWindow;
 namespace mbloop {
 
 class Faceplate;
+class FlowSchematic;
 class LoopController;
 struct PidSettings;
 struct RelaySettings;
 class SchematicView;
+class TemperatureSchematic;
 
 /// The ISA schematic of level loop 101 (QGraphicsScene, scales with the view; ISA-5.1-style
 /// symbols drawn with QPainterPath, no images). Items (object names for tests are in brackets,
@@ -122,7 +128,9 @@ private:
     void applyRelay(QLineEdit *edit, double RelaySettings::*member, double max);
     void applyTuning(QLineEdit *edit, double PidSettings::*member, double max);
     void applyAction(int index);
+    bool engineeringUnits() const; ///< flow and temperature show PV and SP in the measurement's unit
     LoopController *m_controller = nullptr;
+    QLabel *m_title = nullptr;
     QWidget *m_bar = nullptr;
     QLabel *m_pvLabel = nullptr;
     QLabel *m_pvMaLabel = nullptr;
@@ -201,7 +209,28 @@ private:
     void buildModbusPanel(QWidget *parent);
     void showModbusHelp();
     void saveScenario();
+    void onProcessChanged();  ///< process switched: stack page, bottom bar, Modbus rows, title
+    void buildParamBar();     ///< bottom bar generated from the process's ParamSpecs
+    void syncParamBar();      ///< generated controls follow the process settings
+    void fillModbusRows();    ///< Modbus table rows of the running process
+    void requestProcess(ProcessKind kind); ///< asks (question seam), then switches
     LoopController *m_controller = nullptr;
+    struct ParamControl {
+        ParamSpec spec;
+        QSlider *slider = nullptr;
+        QComboBox *combo = nullptr;
+        QLabel *value = nullptr;
+    };
+    QWidget *m_levelBar = nullptr;  ///< the 1.4.1 bottom bar controls (level loop)
+    QWidget *m_paramBar = nullptr;  ///< generated controls (flow, temperature)
+    QList<ParamControl> m_paramControls;
+    QList<ParamSpec> m_disturbanceRows; ///< disturbances listed in the Modbus table, by slot
+    QStackedWidget *m_stack = nullptr;
+    FlowSchematic *m_flowSchematic = nullptr;
+    TemperatureSchematic *m_temperatureSchematic = nullptr;
+    QMenu *m_loopMenu = nullptr;
+    QActionGroup *m_loopGroup = nullptr;
+    QAction *m_loopActions[3] = {nullptr, nullptr, nullptr};
     QSlider *m_hvSlider = nullptr;
     QLabel *m_outletLabel = nullptr;
     QSlider *m_outletFlowSlider = nullptr;
@@ -224,6 +253,8 @@ private:
     std::function<QString(const QString &caption)> m_openFileName;
     std::function<QString(const QString &caption)> m_saveFileName;
     std::function<void(const QString &title, const QString &text)> m_warning;
+    /// Yes/No question (loop switch); true = yes.
+    std::function<bool(const QString &title, const QString &text)> m_question;
 };
 
 } // namespace mbloop

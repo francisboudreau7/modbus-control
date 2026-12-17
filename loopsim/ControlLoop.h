@@ -19,9 +19,10 @@ enum class StrategyKind { Single };
 /// A running loop: one process, its regulator(s) and the strategy that wires them. Pure
 /// computation (no Qt event loop), deterministic for a given seed.
 ///
-/// advance(seconds) runs process steps of process().stepS(); after every step that completes a
-/// kRegulatorPeriodS of simulation time it executes the regulator(s) with the current
-/// measurement and applies their OUT as the actuator command. The remainder below one step is
+/// advance(seconds) runs process steps of process().stepS(). In Auto and Relay the regulator(s)
+/// execute once per kRegulatorPeriodS of simulation time (before every kRegulatorPeriodS /
+/// stepS()-th step, counted from entering Auto or Relay) on the current measurement, and their
+/// OUT becomes the actuator command. The remainder below one step is
 /// carried to the next call, so many small calls equal one big call. (Loop 101: identical to
 /// LoopModel 1.4.1, which ran the PID every 10 steps of 10 ms on the PV after the step.)
 ///
@@ -74,7 +75,10 @@ protected:
     std::unique_ptr<ProcessModel> m_process;
     Regulator m_regulator;
     double m_carryS = 0.0;
-    double m_sincePidS = 0.0;
+    int m_sinceRegSteps = 0; ///< process steps since the regulator last ran (counted in Auto / Relay)
+
+    /// Applies the regulator's OUT as the actuator command.
+    void applyOut();
 };
 
 } // namespace mbloop

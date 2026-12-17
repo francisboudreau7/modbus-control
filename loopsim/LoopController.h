@@ -104,8 +104,10 @@ private:
     void applyClientWrites(); ///< Modbus writes -> model
     void publish();           ///< model -> Modbus registers
     void updateOutWritable(); ///< OUT is writable by clients in Manual only (not Auto, not Relay)
-    LoopModel m_model;
-    std::unique_ptr<ControlLoop> m_loop; ///< 1.4.2 (contract stub): the running loop
+    LoopModel *levelModel() const; ///< the running loop as a LoopModel; nullptr unless Level
+    void configureDisturbances();  ///< server disturbance slots from the process's ParamSpecs
+    quint32 m_seed = 1;
+    std::unique_ptr<ControlLoop> m_loop; ///< the running loop (a LoopModel for the level loop)
     LoopServer m_server;
     QTimer *m_timer = nullptr;
     QElapsedTimer m_clock;

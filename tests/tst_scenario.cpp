@@ -1,3 +1,4 @@
+#include "LoopController.h"
 #include "Scenario.h"
 
 #include <QFile>
@@ -55,6 +56,14 @@ private slots:
     void wrongFormatOrVersionRejected();
     void speedFactorRestricted();
     void saveAndLoadFiles();
+    void levelFilesHaveNoProcessKey();
+    void processRoundTrip_data();
+    void processRoundTrip();
+    void processErrors();
+    void processSettingsErrors();
+    void strategyKey();
+    void applyScenarioOnControlLoop();
+    void controllerLoadsOtherProcess();
     void loadMissingFileReportsPath();
     void applyScenarioSetsParams();
     void applyScenarioWithState();
@@ -523,6 +532,207 @@ void TstScenario::shippedIntegratingExampleLoads()
     const std::optional<Scenario> again = scenarioFromJson(scenarioToJson(*s), &error);
     QVERIFY2(again.has_value(), qPrintable(error));
     QCOMPARE(*again, *s);
+}
+
+namespace {
+
+// A scenario of `kind` with every setting of its process at a non-default value.
+Scenario processScenario(ProcessKind kind)
+{
+    Scenario s;
+    s.process = kind;
+    s.speedFactor = 2.0;
+    for (const ParamSpec &spec : createProcess(kind)->paramSpecs()) {
+        double v = spec.min + 0.25 * (spec.max - spec.min);
+        if (!spec.choices.isEmpty())
+            v = static_cast<double>(spec.choices.size() - 1);
+        s.processSettings.insert(spec.key, v);
+    }
+    s.pid.kp = 2.5;
+    s.pid.tiS = 12.0;
+    s.autoMode = true;
+    Scenario::State st;
+    st.outPct = 35.0;
+    st.spPct = 44.0;
+    st.stemPct = 33.0;
+    s.state = st;
+    return s;
+}
+
+} // namespace
+
+void TstScenario::levelFilesHaveNoProcessKey()
+{
+    const QByteArray json = scenarioToJson(sampleScenario());
+    QVERIFY(!json.contains("\"process\""));
+    QVERIFY(!json.contains("\"strategy\""));
+    QString error;
+    const auto back = scenarioFromJson(json, &error);
+    QVERIFY2(back.has_value(), qPrintable(error));
+    QCOMPARE(back->process, ProcessKind::Level);
+    QVERIFY(back->processSettings.isEmpty());
+    QCOMPARE(scenarioToJson(*back), json);
+    // an explicit "level" is accepted and not written back
+    const auto explicitLevel = scenarioFromJson(doc("{}", {}, "\"process\":\"level\""), &error);
+    QVERIFY2(explicitLevel.has_value(), qPrintable(error));
+    QVERIFY(!scenarioToJson(*explicitLevel).contains("\"process\""));
+}
+
+void TstScenario::processRoundTrip_data()
+{
+    QTest::addColumn<int>("kind");
+    QTest::newRow("flow") << static_cast<int>(ProcessKind::Flow);
+    QTest::newRow("temperature") << static_cast<int>(ProcessKind::Temperature);
+}
+
+void TstScenario::processRoundTrip()
+{
+    QFETCH(int, kind);
+    const ProcessKind k = static_cast<ProcessKind>(kind);
+    const Scenario s = processScenario(k);
+    const QByteArray json = scenarioToJson(s);
+    QVERIFY(json.contains(QByteArray("\"process\": \"") + processId(k).toUtf8() + "\""));
+    QVERIFY(!json.contains("levelPct"));
+    QVERIFY(!json.contains("\"strategy\""));
+    QString error;
+    const auto back = scenarioFromJson(json, &error);
+    QVERIFY2(back.has_value(), qPrintable(error));
+    QCOMPARE(back->process, k);
+    QVERIFY(*back == s);
+    QCOMPARE(scenarioToJson(*back), json);
+    // every key of the process is written (the specs of the stubs may be empty until the
+    // process exists)
+    for (const ParamSpec &spec : createProcess(k)->paramSpecs())
+        QVERIFY2(json.contains(spec.key.toUtf8()), qPrintable(spec.key));
+    // defaults from the specs when a key is missing
+    const auto minimal = scenarioFromJson(
+        QByteArray("{\"format\":\"modbus-loop-scenario\",\"version\":1,\"process\":\"")
+            + processId(k).toUtf8() + "\"}",
+        &error);
+    QVERIFY2(minimal.has_value(), qPrintable(error));
+    for (const ParamSpec &spec : createProcess(k)->paramSpecs())
+        QCOMPARE(minimal->processSettings.value(spec.key), spec.defaultValue);
+}
+
+void TstScenario::processErrors()
+{
+    QString error;
+    auto bad = [&error](const QByteArray &json) {
+        error.clear();
+        return !scenarioFromJson(json, &error).has_value() && !error.isEmpty();
+    };
+    QVERIFY(bad(doc("{}", {}, "\"process\":\"boiler\"")));
+    QVERIFY(error.startsWith("process:"));
+    QVERIFY(bad(doc("{}", {}, "\"process\":3")));
+    QVERIFY(bad(doc("{}", {}, "\"process\":\"Flow\""))); // exact, lower case
+    // level keys are unknown in the settings and state of another process
+    QVERIFY(bad(doc("{\"outlet\":{\"mode\":\"pump\"}}", {}, "\"process\":\"flow\"")));
+    QVERIFY(error.contains("settings.outlet: unknown key"));
+    QVERIFY(bad(doc("{\"nonsense\":1}", {}, "\"process\":\"temperature\"")));
+    QVERIFY(error.contains("settings.nonsense: unknown key"));
+    QVERIFY(bad(doc("{}", "{\"levelPct\":50}", "\"process\":\"flow\"")));
+    QVERIFY(error.contains("state.levelPct: unknown key"));
+    // speedFactor and the state keep their rules
+    QVERIFY(bad(doc("{\"speedFactor\":3}", {}, "\"process\":\"flow\"")));
+    QVERIFY(bad(doc("{}", "{\"spPct\":101}", "\"process\":\"flow\"")));
+    QVERIFY(error.contains("state.spPct: must be 0..100"));
+    const auto ok = scenarioFromJson(doc("{\"speedFactor\":5}", "{\"outPct\":10,\"spPct\":20,\"stemPct\":30}",
+                                         "\"process\":\"flow\""),
+                                     &error);
+    QVERIFY2(ok.has_value(), qPrintable(error));
+    QCOMPARE(ok->speedFactor, 5.0);
+    QCOMPARE(ok->state->stemPct, 30.0);
+}
+
+void TstScenario::processSettingsErrors()
+{
+    // per-spec ranges: "settings.<key>: must be <min>..<max>"; choices are indexes
+    for (ProcessKind k : {ProcessKind::Flow, ProcessKind::Temperature}) {
+        for (const ParamSpec &spec : createProcess(k)->paramSpecs()) {
+            const double max = spec.choices.isEmpty() ? spec.max : spec.choices.size() - 1;
+            const double min = spec.choices.isEmpty() ? spec.min : 0.0;
+            QString error;
+            const QByteArray high = doc(QStringLiteral("{\"%1\":%2}").arg(spec.key).arg(max + 1), {},
+                                        QStringLiteral("\"process\":\"%1\"").arg(processId(k)));
+            QVERIFY(!scenarioFromJson(high, &error).has_value());
+            QCOMPARE(error, QStringLiteral("settings.%1: must be %2..%3")
+                                .arg(spec.key, QString::number(min), QString::number(max)));
+            const QByteArray text = doc(QStringLiteral("{\"%1\":\"x\"}").arg(spec.key), {},
+                                        QStringLiteral("\"process\":\"%1\"").arg(processId(k)));
+            QVERIFY(!scenarioFromJson(text, &error).has_value());
+            QVERIFY(error.contains("must be a number"));
+            const QByteArray fine = doc(QStringLiteral("{\"%1\":%2}").arg(spec.key).arg(max), {},
+                                        QStringLiteral("\"process\":\"%1\"").arg(processId(k)));
+            QVERIFY2(scenarioFromJson(fine, &error).has_value(), qPrintable(error));
+        }
+    }
+    // the level loop itself: the generic message format is the 1.4.1 one
+    QString error;
+    QVERIFY(!scenarioFromJson(doc("{\"deadTimeS\":31}"), &error).has_value());
+    QCOMPARE(error, QString("settings.deadTimeS: must be 0..30"));
+}
+
+void TstScenario::strategyKey()
+{
+    QString error;
+    const auto single = scenarioFromJson(doc("{}", {}, "\"strategy\":\"single\""), &error);
+    QVERIFY2(single.has_value(), qPrintable(error));
+    QVERIFY(!scenarioToJson(*single).contains("strategy"));
+    QVERIFY(!scenarioFromJson(doc("{}", {}, "\"strategy\":\"cascade\""), &error).has_value());
+    QVERIFY(error.startsWith("strategy:"));
+    QVERIFY(!scenarioFromJson(doc("{}", {}, "\"strategy\":1"), &error).has_value());
+}
+
+void TstScenario::applyScenarioOnControlLoop()
+{
+    for (ProcessKind k : {ProcessKind::Flow, ProcessKind::Temperature}) {
+        const Scenario s = processScenario(k);
+        ControlLoop loop(createProcess(k));
+        applyScenario(loop, s);
+        QCOMPARE(loop.kind(), k);
+        QVERIFY(loop.isAuto());
+        QCOMPARE(loop.spPct(), 44.0);
+        QCOMPARE(loop.outPct(), 35.0);
+        QCOMPARE(loop.pid().kp, 2.5);
+        QCOMPARE(loop.pid().tiS, 12.0);
+        for (const ParamSpec &spec : createProcess(k)->paramSpecs())
+            QCOMPARE(loop.process().param(spec.key), s.processSettings.value(spec.key));
+        // no state: back to OUT 50 in Manual
+        Scenario plain = s;
+        plain.state.reset();
+        plain.autoMode = false;
+        applyScenario(loop, plain);
+        QVERIFY(!loop.isAuto());
+        QCOMPARE(loop.outPct(), 50.0);
+    }
+    // the level loop through the ControlLoop overload is the LoopModel path
+    LoopModel level;
+    Scenario s = sampleScenario();
+    applyScenario(static_cast<ControlLoop &>(level), s);
+    QCOMPARE(level.params().pumpSpeedPct, 80.0);
+    QCOMPARE(level.params().deadTimeS, 3.25);
+}
+
+void TstScenario::controllerLoadsOtherProcess()
+{
+    LoopController c;
+    QCOMPARE(c.process(), ProcessKind::Level);
+    const Scenario flow = processScenario(ProcessKind::Flow);
+    c.loadScenario(flow);
+    QCOMPARE(c.process(), ProcessKind::Flow);
+    QCOMPARE(c.loop().spPct(), 44.0);
+    QVERIFY(c.loop().isAuto());
+    QCOMPARE(c.speedFactor(), 2.0);
+    // what the controller saves is what it loaded
+    const Scenario back = c.currentScenario();
+    QCOMPARE(back.process, ProcessKind::Flow);
+    QCOMPARE(back.processSettings, flow.processSettings);
+    QCOMPARE(back.state->spPct, 44.0);
+    QCOMPARE(back.state->outPct, 35.0);
+    // and back to a level scenario
+    c.loadScenario(sampleScenario());
+    QCOMPARE(c.process(), ProcessKind::Level);
+    QCOMPARE(c.model().params().pumpSpeedPct, 80.0);
 }
 
 QTEST_MAIN(TstScenario)

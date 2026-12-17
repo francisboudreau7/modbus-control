@@ -4923,8 +4923,8 @@ Serveur&#xa0;: %3</translation>
         <translation>MAN</translation>
     </message>
     <message>
-        <source>Switch LIC-101 between Manual and Auto (PID)</source>
-        <translation>Basculer LIC-101 entre Manuel et Auto (PID)</translation>
+        <source>Switch %1 between Manual and Auto (PID)</source>
+        <translation>Basculer %1 entre Manuel et Auto (PID)</translation>
     </message>
     <message>
         <source>OUT +1 % (Shift: +5 %)</source>
@@ -5006,6 +5006,10 @@ Serveur&#xa0;: %3</translation>
         <source>RELAY</source>
         <translation>RELAIS</translation>
     </message>
+    <message>
+        <source>Type SP in %1 and press Enter</source>
+        <translation>Saisir SP en %1 et appuyer sur Entrée</translation>
+    </message>
 </context>
 <context>
     <name>mbloop::LoopServer</name>
@@ -5040,10 +5044,6 @@ Serveur&#xa0;: %3</translation>
 </context>
 <context>
     <name>mbloop::LoopWindow</name>
-    <message>
-        <source>Modbus Loop Simulator — Level loop 101</source>
-        <translation>Simulateur de boucle Modbus — Boucle de niveau 101</translation>
-    </message>
     <message>
         <source>Loop scenario (*.mbloop)</source>
         <translation>Scénario de boucle (*.mbloop)</translation>
@@ -5109,8 +5109,16 @@ Serveur&#xa0;: %3</translation>
         <translation>À propos du simulateur de boucle Modbus</translation>
     </message>
     <message>
-        <source>&lt;b&gt;Modbus Loop Simulator&lt;/b&gt; %1&lt;br&gt;Level loop 101 with the LIC-101 regulator as a Modbus TCP server, for instrumentation courses.</source>
-        <translation>&lt;b&gt;Simulateur de boucle Modbus&lt;/b&gt; %1&lt;br&gt;Boucle de niveau 101 avec le régulateur LIC-101 comme serveur Modbus TCP, pour les cours d&apos;instrumentation.</translation>
+        <source>Modbus Loop Simulator — %1</source>
+        <translation>Simulateur de boucle Modbus — %1</translation>
+    </message>
+    <message>
+        <source>&amp;Loop</source>
+        <translation>&amp;Boucle</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Modbus Loop Simulator&lt;/b&gt; %1&lt;br&gt;Level, flow and temperature loops with the regulator as a Modbus TCP server, for instrumentation courses.</source>
+        <translation>&lt;b&gt;Simulateur de boucle Modbus&lt;/b&gt; %1&lt;br&gt;Boucles de niveau, de débit et de température avec le régulateur comme serveur Modbus TCP, pour les cours d&apos;instrumentation.</translation>
     </message>
     <message>
         <source>Portable copy: settings are saved in %1</source>
@@ -5119,6 +5127,14 @@ Serveur&#xa0;: %3</translation>
     <message>
         <source>Run</source>
         <translation>Marche</translation>
+    </message>
+    <message>
+        <source>Loop</source>
+        <translation>Boucle</translation>
+    </message>
+    <message>
+        <source>Switch to %1? The current loop&apos;s settings and state are lost (save a scenario first to keep them).</source>
+        <translation>Passer à %1&#xa0;? Les réglages et l&apos;état de la boucle actuelle seront perdus (enregistrez d&apos;abord un scénario pour les conserver).</translation>
     </message>
     <message>
         <source>PV – LT-101 level, %</source>
@@ -5223,6 +5239,26 @@ Serveur&#xa0;: %3</translation>
     <message>
         <source>Read / write (0–10)</source>
         <translation>Lecture / écriture (0–10)</translation>
+    </message>
+    <message>
+        <source>PV – %1, %</source>
+        <translation>PV – %1, %</translation>
+    </message>
+    <message>
+        <source>Valve position – %1, %</source>
+        <translation>Position de la vanne – %1, %</translation>
+    </message>
+    <message>
+        <source>Input register 3-4</source>
+        <translation>Registre d&apos;entrée 3-4</translation>
+    </message>
+    <message>
+        <source>Holding register %1-%2</source>
+        <translation>Registre de maintien %1-%2</translation>
+    </message>
+    <message>
+        <source>Read / write (%1–%2), also in AUTO</source>
+        <translation>Lecture / écriture (%1–%2), aussi en AUTO</translation>
     </message>
     <message>
         <source>Each value is a 32-bit float on two registers: read or write both registers in one request (FC06 and half a float are refused). In Modbus Control tick Options › Use 1-based register numbers, or open examples\loop101.mbproj. The A/M coil is one bit: FC05 (or FC15 with one coil) switches the controller like the A/M button.</source>
@@ -5349,6 +5385,73 @@ Serveur&#xa0;: %3</translation>
     </message>
 </context>
 <context>
+    <name>mbloop::Process</name>
+    <message>
+        <source>Level loop 101</source>
+        <translation>Boucle de niveau 101</translation>
+    </message>
+    <message>
+        <source>P-101 speed</source>
+        <translation>Vitesse de P-101</translation>
+    </message>
+    <message>
+        <source>HV-102 opening</source>
+        <translation>Ouverture de HV-102</translation>
+    </message>
+    <message>
+        <source>P-102 flow</source>
+        <translation>Débit de P-102</translation>
+    </message>
+    <message>
+        <source>Outlet device</source>
+        <translation>Dispositif de sortie</translation>
+    </message>
+    <message>
+        <source>Hand valve HV-102</source>
+        <translation>Vanne manuelle HV-102</translation>
+    </message>
+    <message>
+        <source>Pump P-102</source>
+        <translation>Pompe P-102</translation>
+    </message>
+    <message>
+        <source>Dead time</source>
+        <translation>Temps mort</translation>
+    </message>
+    <message>
+        <source>LT-101 noise</source>
+        <translation>Bruit de LT-101</translation>
+    </message>
+    <message>
+        <source>LT-101 damping</source>
+        <translation>Amortissement de LT-101</translation>
+    </message>
+    <message>
+        <source>FCV-101 stroke time</source>
+        <translation>Temps de course de FCV-101</translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation>Niveau</translation>
+    </message>
+    <message>
+        <source>Qin</source>
+        <translation>Qin</translation>
+    </message>
+    <message>
+        <source>Qhv</source>
+        <translation>Qhv</translation>
+    </message>
+    <message>
+        <source>Overflow</source>
+        <translation>Trop-plein</translation>
+    </message>
+    <message>
+        <source>Pump</source>
+        <translation>Pompe</translation>
+    </message>
+</context>
+<context>
     <name>mbloop::Scenario</name>
     <message>
         <source>%1%2: unknown key</source>
@@ -5373,6 +5476,18 @@ Serveur&#xa0;: %3</translation>
     <message>
         <source>settings.outlet.mode: must be &quot;valve&quot; or &quot;pump&quot;</source>
         <translation>settings.outlet.mode : doit être « valve » ou « pump »</translation>
+    </message>
+    <message>
+        <source>process: must be &quot;level&quot;, &quot;flow&quot; or &quot;temperature&quot;</source>
+        <translation>process&#xa0;: doit être « level », « flow » ou « temperature »</translation>
+    </message>
+    <message>
+        <source>strategy: must be &quot;single&quot;</source>
+        <translation>strategy&#xa0;: doit être « single »</translation>
+    </message>
+    <message>
+        <source>%1%2: must be %3..%4</source>
+        <translation>%1%2&#xa0;: doit être compris entre %3 et %4</translation>
     </message>
     <message>
         <source>pid.mode: must be &quot;manual&quot;, &quot;auto&quot; or &quot;relay&quot;</source>
@@ -5493,6 +5608,14 @@ Position %3 %</translation>
     <message>
         <source>--speed must be 1, 2 or 5</source>
         <translation>--speed doit être 1, 2 ou 5</translation>
+    </message>
+    <message>
+        <source>--loop must be level, flow or temperature</source>
+        <translation>--loop doit être level, flow ou temperature</translation>
+    </message>
+    <message>
+        <source>--loop and the scenario&apos;s process differ</source>
+        <translation>--loop et le processus du scénario diffèrent</translation>
     </message>
     <message>
         <source>Modbus server on %1:%2</source>

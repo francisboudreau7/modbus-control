@@ -1,4 +1,7 @@
+#include "ControlLoop.h"
+#include "LevelProcess.h"
 #include "LoopModel.h"
+#include "Regulator.h"
 
 #include <QtTest>
 
@@ -894,6 +897,196 @@ private slots:
         }
         QVERIFY2(switches >= 4, qPrintable(QString::number(switches)));
         QVERIFY(m.state().outPct == 60.0 || m.state().outPct == 40.0);
+    }
+
+    // --- 1.4.2: the regulator alone, the control loop, the level process
+    void regulatorBumplessAuto()
+    {
+        Regulator r;
+        r.reset(40.0, 50.0);
+        r.setPid(PidSettings{.kp = 2.0, .tiS = 10.0, .tdS = 0.0, .reverse = true}, 45.0);
+        QCOMPARE(r.mode(), RegulatorMode::Manual);
+        r.setAuto(true, 45.0);
+        QCOMPARE(r.mode(), RegulatorMode::Auto);
+        QCOMPARE(r.outPct(), 40.0); // no jump at the transfer
+        r.execute(45.0, 0.1);       // e = 5: P = 10, I = 30 + 2 / 10 * 5 * 0.1
+        QVERIFY(qAbs(r.outPct() - 40.1) < 1e-9);
+        // leaving Auto keeps OUT, and OUT can be set again
+        r.setAuto(false, 45.0);
+        QCOMPARE(r.outPct(), r.outPct());
+        QVERIFY(qAbs(r.outPct() - 40.1) < 1e-9);
+        r.setOut(10.0);
+        QCOMPARE(r.outPct(), 10.0);
+        // setOut is ignored in Auto
+        r.setAuto(true, 45.0);
+        r.setOut(80.0);
+        QCOMPARE(r.outPct(), 10.0);
+        // changing Kp in Auto does not make OUT jump
+        r.setPid(PidSettings{.kp = 5.0, .tiS = 10.0, .tdS = 0.0, .reverse = true}, 45.0);
+        QCOMPARE(r.outPct(), 10.0);
+        // Cascade is not available yet
+        QVERIFY(!r.setMode(RegulatorMode::Cascade, 45.0));
+        QCOMPARE(r.mode(), RegulatorMode::Auto);
+        QVERIFY(r.setMode(RegulatorMode::Manual, 45.0));
+        QCOMPARE(r.mode(), RegulatorMode::Manual);
+    }
+
+    void regulatorAntiWindup()
+    {
+        Regulator r;
+        r.reset(50.0, 100.0);
+        r.setPid(PidSettings{.kp = 1.0, .tiS = 1.0, .tdS = 0.0, .reverse = true}, 0.0);
+        r.setAuto(true, 0.0);
+        for (int i = 0; i < 1000; ++i) // 100 s saturated at 100 %
+            r.execute(0.0, 0.1);
+        QCOMPARE(r.outPct(), 100.0);
+        r.setSp(0.0); // e = 0: a wound-up integral would hold OUT at 100 for a long time
+        r.execute(0.0, 0.1);
+        QVERIFY2(r.outPct() <= 1.0, qPrintable(QString::number(r.outPct())));
+    }
+
+    void regulatorRelay()
+    {
+        Regulator r;
+        r.reset(50.0, 50.0);
+        r.setRelay(RelaySettings{.dPct = 10.0, .hPct = 0.5});
+        r.setRelayOn(true, 50.0);
+        QVERIFY(r.isRelay());
+        QCOMPARE(r.relayBiasPct(), 50.0);
+        r.execute(40.0, 0.1); // PV below SP - h: OUT = bias + d
+        QCOMPARE(r.outPct(), 60.0);
+        r.execute(50.2, 0.1); // inside the band: unchanged
+        QCOMPARE(r.outPct(), 60.0);
+        r.execute(51.0, 0.1); // above SP + h
+        QCOMPARE(r.outPct(), 40.0);
+        r.setOut(70.0); // ignored in Relay
+        QCOMPARE(r.outPct(), 40.0);
+        // Direct action swaps the two
+        r.setPid(PidSettings{.kp = 1.0, .tiS = 30.0, .tdS = 0.0, .reverse = false}, 51.0);
+        r.execute(40.0, 0.1);
+        QCOMPARE(r.outPct(), 40.0);
+        r.execute(60.0, 0.1);
+        QCOMPARE(r.outPct(), 60.0);
+        // settings are clamped
+        r.setRelay(RelaySettings{.dPct = 99.0, .hPct = 99.0});
+        QCOMPARE(r.relay().dPct, 50.0);
+        QCOMPARE(r.relay().hPct, 10.0);
+        // Auto ends the relay (OUT = bias) and takes over bumplessly
+        r.setAuto(true, 50.0);
+        QVERIFY(r.isAuto() && !r.isRelay());
+        QCOMPARE(r.outPct(), 50.0);
+        // setRelayOn(false) from Relay returns to Manual with OUT = bias
+        r.setAuto(false, 50.0);
+        r.setOut(30.0);
+        r.setRelayOn(true, 50.0);
+        r.execute(10.0, 0.1);
+        r.setRelayOn(false, 50.0);
+        QCOMPARE(r.mode(), RegulatorMode::Manual);
+        QCOMPARE(r.outPct(), 30.0);
+    }
+
+    void controlLoopCarryAndEquivalence()
+    {
+        // many small advances equal one big one, in Manual and in Auto
+        for (const bool autoMode : {false, true}) {
+            ControlLoop a(createProcess(ProcessKind::Level, 7));
+            ControlLoop b(createProcess(ProcessKind::Level, 7));
+            for (ControlLoop *l : {&a, &b}) {
+                l->reset(50.0);
+                l->setPid(PidSettings{.kp = 2.0, .tiS = 20.0, .tdS = 1.0, .reverse = true});
+                l->setSp(60.0);
+                l->setAuto(autoMode);
+            }
+            a.advance(30.0);
+            for (int i = 0; i < 6000; ++i)
+                b.advance(0.005);
+            QCOMPARE(a.timeS(), b.timeS());
+            QCOMPARE(a.pvPct(), b.pvPct());
+            QCOMPARE(a.outPct(), b.outPct());
+            QCOMPARE(a.stemPct(), b.stemPct());
+        }
+        // advance(0) and negative values do nothing
+        ControlLoop c(createProcess(ProcessKind::Level));
+        c.advance(0.0);
+        c.advance(-1.0);
+        QCOMPARE(c.timeS(), 0.0);
+        // a remainder below one step is kept: 0.004 s three times = 1 step
+        c.advance(0.004);
+        c.advance(0.004);
+        QCOMPARE(c.timeS(), 0.0);
+        c.advance(0.004);
+        QVERIFY(qAbs(c.timeS() - 0.01) < 1e-12);
+    }
+
+    void loopModelIsAControlLoopOnLevelProcess()
+    {
+        LoopModel m(3);
+        ControlLoop c(std::make_unique<LevelProcess>(3));
+        const LoopParams p;
+        m.reset(p, 50.0);
+        static_cast<LevelProcess &>(c.process()).setParams(p);
+        c.reset(50.0);
+        for (ControlLoop *l : {static_cast<ControlLoop *>(&m), &c}) {
+            l->setPid(PidSettings{.kp = 3.0, .tiS = 25.0, .tdS = 2.0, .reverse = true});
+            l->setSp(65.0);
+            l->setAuto(true);
+            l->advance(120.0);
+        }
+        QCOMPARE(m.pvPct(), c.pvPct());
+        QCOMPARE(m.outPct(), c.outPct());
+        QCOMPARE(m.state().levelM, static_cast<LevelProcess &>(c.process()).physicalState().levelM);
+        QVERIFY(m.state().autoMode);
+        QCOMPARE(m.state().outPct, m.outPct());
+        QCOMPARE(m.state().spPct, 65.0);
+    }
+
+    void levelProcessSpecs()
+    {
+        LevelProcess lp;
+        const QList<ParamSpec> specs = lp.paramSpecs();
+        QStringList keys;
+        for (const ParamSpec &sp : specs)
+            keys << sp.key;
+        QVERIFY(keys.contains("pumpSpeedPct") && keys.contains("hvOpeningPct") && keys.contains("outletPumpLpm"));
+        QVERIFY(keys.contains("outletMode") && keys.contains("deadTimeS") && keys.contains("ltNoisePct"));
+        QVERIFY(keys.contains("ltDampingS") && keys.contains("fcvStrokeS"));
+        for (const ParamSpec &sp : specs) {
+            QVERIFY2(sp.min < sp.max, qPrintable(sp.key));
+            QVERIFY(sp.defaultValue >= sp.min && sp.defaultValue <= sp.max);
+            QCOMPARE(lp.param(sp.key), sp.defaultValue);
+            if (sp.disturbanceSlot >= 0)
+                QVERIFY(sp.inWindow);
+        }
+        // the slots and their object names
+        auto find = [&specs](const QString &key) {
+            for (const ParamSpec &sp : specs)
+                if (sp.key == key)
+                    return sp;
+            return ParamSpec{};
+        };
+        QCOMPARE(find("pumpSpeedPct").disturbanceSlot, 0);
+        QCOMPARE(find("hvOpeningPct").disturbanceSlot, 1);
+        QCOMPARE(find("outletPumpLpm").disturbanceSlot, 2);
+        QCOMPARE(find("outletPumpLpm").max, 300.0);
+        QCOMPARE(find("pumpSpeedPct").objectName, QString("pumpSlider"));
+        QCOMPARE(find("outletMode").choices.size(), 2);
+        QVERIFY(!find("outletMode").inWindow);
+        // setParam clamps, rounds a choice, refuses an unknown key
+        QVERIFY(lp.setParam("pumpSpeedPct", 150.0));
+        QCOMPARE(lp.param("pumpSpeedPct"), 100.0);
+        QVERIFY(lp.setParam("outletMode", 0.7));
+        QCOMPARE(lp.params().outletMode, OutletMode::Pump);
+        QVERIFY(!lp.setParam("nope", 1.0));
+        QVERIFY(std::isnan(lp.param("nope")));
+        QCOMPARE(lp.measurements().size(), 1);
+        QCOMPARE(lp.measurements().first().tag, QString("LT-101"));
+        QCOMPARE(lp.actuators().first().tag, QString("FCV-101"));
+        QCOMPARE(lp.regulatorTag(), QString("LIC-101"));
+        // steady PV: 100 h / H
+        lp.setParams(LoopParams{});
+        QVERIFY(qAbs(lp.steadyPvPct(50.0) - 50.0) < 0.1);
+        lp.setParam("outletMode", 1.0);
+        QVERIFY(std::isnan(lp.steadyPvPct(50.0)));
     }
 };
 

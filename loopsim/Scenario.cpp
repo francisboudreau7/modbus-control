@@ -1,5 +1,6 @@
 #include "Scenario.h"
 
+
 #include <QCoreApplication>
 #include <QFile>
 #include <QJsonDocument>
@@ -150,6 +151,64 @@ bool readSettings(const QJsonObject &root, Scenario &scenario, QString *error)
     return readOutlet(obj, prefix, p, error);
 }
 
+// "process" (optional, default "level") and "strategy" (optional, only "single").
+bool readProcessAndStrategy(const QJsonObject &root, Scenario &scenario, QString *error)
+{
+    const QJsonValue process = root.value(QStringLiteral("process"));
+    if (!process.isUndefined()) {
+        ProcessKind kind = ProcessKind::Level;
+        if (!process.isString() || !processKindFromId(process.toString(), &kind)) {
+            setError(error, QCoreApplication::translate("mbloop::Scenario",
+                                                        "process: must be \"level\", \"flow\" or \"temperature\""));
+            return false;
+        }
+        scenario.process = kind;
+    }
+    const QJsonValue strategy = root.value(QStringLiteral("strategy"));
+    if (!strategy.isUndefined() && !(strategy.isString() && strategy.toString() == QStringLiteral("single"))) {
+        setError(error, QCoreApplication::translate("mbloop::Scenario", "strategy: must be \"single\""));
+        return false;
+    }
+    return true;
+}
+
+// "settings" of a flow / temperature scenario: the process's ParamSpec keys plus speedFactor.
+bool readProcessSettings(const QJsonObject &root, Scenario &scenario, QString *error)
+{
+    const QList<ParamSpec> specs = createProcess(scenario.process)->paramSpecs();
+    for (const ParamSpec &spec : specs)
+        scenario.processSettings.insert(spec.key, spec.defaultValue);
+    QJsonObject obj;
+    bool present = false;
+    if (!readObject(root, QStringLiteral("settings"), obj, present, error))
+        return false;
+    if (!present)
+        return true;
+    const QString prefix = QStringLiteral("settings.");
+    QStringList allowed{QStringLiteral("speedFactor")};
+    for (const ParamSpec &spec : specs)
+        allowed.append(spec.key);
+    if (!checkKeys(obj, allowed, prefix, error))
+        return false;
+    for (const ParamSpec &spec : specs) {
+        double value = spec.defaultValue;
+        if (!spec.choices.isEmpty()) {
+            const double max = static_cast<double>(spec.choices.size() - 1);
+            if (!readRange(obj, spec.key, prefix, 0.0, max, value, error))
+                return false;
+            if (std::trunc(value) != value) {
+                setError(error, QCoreApplication::translate("mbloop::Scenario", "%1%2: must be %3..%4")
+                                    .arg(prefix, spec.key, QStringLiteral("0"), QString::number(max)));
+                return false;
+            }
+        } else if (!readRange(obj, spec.key, prefix, spec.min, spec.max, value, error)) {
+            return false;
+        }
+        scenario.processSettings.insert(spec.key, value);
+    }
+    return readSpeedFactor(obj, prefix, scenario.speedFactor, error);
+}
+
 bool readPid(const QJsonObject &root, Scenario &scenario, QString *error)
 {
     QJsonObject obj;
@@ -207,8 +266,11 @@ bool readState(const QJsonObject &root, Scenario &scenario, QString *error)
         return true;
     const QString prefix = QStringLiteral("state.");
     if (!checkKeys(obj,
-                   {QStringLiteral("levelPct"), QStringLiteral("outPct"),
-                    QStringLiteral("spPct"), QStringLiteral("stemPct")},
+                   scenario.process == ProcessKind::Level
+                       ? QStringList{QStringLiteral("levelPct"), QStringLiteral("outPct"),
+                                     QStringLiteral("spPct"), QStringLiteral("stemPct")}
+                       : QStringList{QStringLiteral("outPct"), QStringLiteral("spPct"),
+                                     QStringLiteral("stemPct")},
                    prefix, error)) {
         return false;
     }
@@ -228,6 +290,7 @@ bool readState(const QJsonObject &root, Scenario &scenario, QString *error)
 QByteArray scenarioToJson(const Scenario &scenario)
 {
     const LoopParams &p = scenario.params;
+    const bool level = scenario.process == ProcessKind::Level;
     QJsonObject settings{
         {QStringLiteral("pumpSpeedPct"), p.pumpSpeedPct},
         {QStringLiteral("hvOpeningPct"), p.hvOpeningPct},
@@ -237,7 +300,11 @@ QByteArray scenarioToJson(const Scenario &scenario)
         {QStringLiteral("fcvStrokeS"), p.fcvStrokeS},
         {QStringLiteral("speedFactor"), scenario.speedFactor},
     };
-    if (p.outletMode == OutletMode::Pump) {
+    if (!level) {
+        settings = QJsonObject{{QStringLiteral("speedFactor"), scenario.speedFactor}};
+        for (const ParamSpec &spec : createProcess(scenario.process)->paramSpecs())
+            settings.insert(spec.key, scenario.processSettings.value(spec.key, spec.defaultValue));
+    } else if (p.outletMode == OutletMode::Pump) {
         settings.insert(QStringLiteral("outlet"),
                         QJsonObject{{QStringLiteral("mode"), QStringLiteral("pump")},
                                     {QStringLiteral("flowLpm"), p.outletPumpLpm}});
@@ -247,6 +314,8 @@ QByteArray scenarioToJson(const Scenario &scenario)
         {QStringLiteral("version"), static_cast<qint64>(kScenarioVersion)},
         {QStringLiteral("settings"), settings},
     };
+    if (!level)
+        root.insert(QStringLiteral("process"), processId(scenario.process));
     QJsonObject pid{
         {QStringLiteral("mode"), scenario.relayMode  ? QStringLiteral("relay")
                                  : scenario.autoMode ? QStringLiteral("auto")
@@ -263,12 +332,14 @@ QByteArray scenarioToJson(const Scenario &scenario)
     root.insert(QStringLiteral("pid"), pid);
     if (scenario.state) {
         const Scenario::State &s = *scenario.state;
-        root.insert(QStringLiteral("state"), QJsonObject{
-                                                 {QStringLiteral("levelPct"), s.levelPct},
-                                                 {QStringLiteral("outPct"), s.outPct},
-                                                 {QStringLiteral("spPct"), s.spPct},
-                                                 {QStringLiteral("stemPct"), s.stemPct},
-                                             });
+        QJsonObject state{
+            {QStringLiteral("outPct"), s.outPct},
+            {QStringLiteral("spPct"), s.spPct},
+            {QStringLiteral("stemPct"), s.stemPct},
+        };
+        if (level)
+            state.insert(QStringLiteral("levelPct"), s.levelPct);
+        root.insert(QStringLiteral("state"), state);
     }
     return QJsonDocument(root).toJson(QJsonDocument::Indented);
 }
@@ -309,14 +380,19 @@ std::optional<Scenario> scenarioFromJson(const QByteArray &json, QString *error)
     }
     if (!checkKeys(root,
                    {QStringLiteral("format"), QStringLiteral("version"),
-                    QStringLiteral("settings"), QStringLiteral("pid"), QStringLiteral("state")},
+                    QStringLiteral("settings"), QStringLiteral("pid"), QStringLiteral("state"),
+                    QStringLiteral("process"), QStringLiteral("strategy")},
                    QString(), error)) {
         return std::nullopt;
     }
 
     Scenario scenario;
-    if (!readSettings(root, scenario, error) || !readPid(root, scenario, error)
-        || !readState(root, scenario, error))
+    if (!readProcessAndStrategy(root, scenario, error))
+        return std::nullopt;
+    const bool settingsOk = scenario.process == ProcessKind::Level
+                                ? readSettings(root, scenario, error)
+                                : readProcessSettings(root, scenario, error);
+    if (!settingsOk || !readPid(root, scenario, error) || !readState(root, scenario, error))
         return std::nullopt;
     return scenario;
 }
@@ -384,6 +460,27 @@ void applyScenario(LoopModel &model, const Scenario &scenario)
     model.setRelayOn(scenario.relayMode && !scenario.autoMode); // bias = OUT as set above
 }
 
-void applyScenario(ControlLoop &, const Scenario &) {} // 1.4.2 contract stub
+void applyScenario(ControlLoop &loop, const Scenario &scenario)
+{
+    if (auto *level = dynamic_cast<LoopModel *>(&loop)) {
+        applyScenario(*level, scenario);
+        return;
+    }
+    ProcessModel &process = loop.process();
+    loop.setAuto(false);
+    for (const ParamSpec &spec : process.paramSpecs())
+        process.setParam(spec.key, scenario.processSettings.value(spec.key, spec.defaultValue));
+    loop.setPid(scenario.pid);
+    loop.setRelay(scenario.relay);
+    loop.reset(scenario.state ? std::clamp(scenario.state->outPct, 0.0, 100.0) : 50.0);
+    if (scenario.state) {
+        const Scenario::State &s = *scenario.state;
+        loop.setSp(s.spPct);
+        loop.setOut(s.outPct);
+        process.setStemPct(0, s.stemPct);
+    }
+    loop.setAuto(scenario.autoMode); // bumpless: OUT stays as set above
+    loop.setRelayOn(scenario.relayMode && !scenario.autoMode); // bias = OUT as set above
+}
 
 } // namespace mbloop

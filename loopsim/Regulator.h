@@ -86,6 +86,11 @@ private:
     double m_integral = 0.0;
     double m_pvFilt = 0.0;
     double m_dPv = 0.0;
+
+    double pidError(double pvPct) const;
+    double pidD() const;
+    void runPid(double pvPct, double dt);
+    void runRelay(double pvPct);
 };
 
 } // namespace mbloop
