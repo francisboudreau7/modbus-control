@@ -62,6 +62,7 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QtTest>
+#include <qt_windows.h>
 
 #include <cmath>
 #include <functional>
@@ -2226,6 +2227,7 @@ private slots:
         QVERIFY(win->close());
         QCOMPARE(d.questions.size(), 1);
         QVERIFY(d.questions.first().startsWith(QStringLiteral("Unsaved recording")));
+        QVERIFY(d.questions.first().contains(QStringLiteral("The project has unsaved changes too")));
         QVERIFY(QFileInfo::exists(P(QStringLiteral("close.mbsession"))));
         noUnexpected();
     }
@@ -2333,6 +2335,19 @@ private slots:
         QCOMPARE(fakeSim->calls, QStringList{QStringLiteral("start")});
         QCOMPARE(ctl->m_recorder.size(), qsizetype(0));
         QVERIFY(!dirty());
+        noUnexpected();
+    }
+
+    void loadSimulationStartsAnEmptyRecording()
+    {
+        // Saved, so there is nothing to ask, but the new loop must not continue these curves.
+        record(0, 45);
+        d.saveNames << P(QStringLiteral("before"));
+        win->actions().saveSession->trigger();
+        chooseSimulation();
+        win->actions().loadSimulation->trigger();
+        QCOMPARE(fakeSim->calls, QStringList{QStringLiteral("start")});
+        QCOMPARE(ctl->m_recorder.size(), qsizetype(0));
         noUnexpected();
     }
 
@@ -2444,17 +2459,17 @@ private slots:
         noUnexpected();
     }
 
-    void newestRecoveryFileIsOfferedAndTheOthersDeleted_data()
+    void recoveryFilesAreOfferedNewestFirst_data()
     {
         QTest::addColumn<int>("choice");
         QTest::addColumn<int>("left");
         QTest::addColumn<int>("rows");
-        QTest::newRow("restore") << int(RC::Restore) << 1 << 61;
+        QTest::newRow("restore") << int(RC::Restore) << 2 << 61; // adopted, and the other one
         QTest::newRow("discard") << int(RC::Discard) << 0 << 0;
         QTest::newRow("closed") << int(RC::Dismiss) << 2 << 0;
     }
 
-    void newestRecoveryFileIsOfferedAndTheOthersDeleted()
+    void recoveryFilesAreOfferedNewestFirst()
     {
         QFETCH(int, choice);
         QFETCH(int, left);
@@ -2476,9 +2491,13 @@ private slots:
 
         startApp();
         d.recoveryChoices << RC(choice);
+        if (RC(choice) == RC::Discard)
+            d.recoveryChoices << RC::Discard;
         ctl->offerRecovery();
-        QCOMPARE(d.recoveryTexts.size(), 1);
+        QVERIFY(d.recoveryChoices.isEmpty());
         QVERIFY(d.recoveryTexts.first().endsWith(QStringLiteral("(1 min)?")));
+        if (RC(choice) == RC::Discard)
+            QVERIFY(d.recoveryTexts.last().endsWith(QStringLiteral("(45 s)?")));
         QCOMPARE(recoveryFiles().size(), left);
         QCOMPARE(ctl->m_recorder.size(), qsizetype(rows));
         noUnexpected();
@@ -2506,6 +2525,24 @@ private slots:
         QVERIFY(!bad.exists());
         QCOMPARE(recoveryFiles().size(), 1);
         QVERIFY(messages.join(u'\n').contains(QStringLiteral("damaged recovery file was deleted")));
+        noUnexpected();
+    }
+
+    void recoveryFileInUseIsKept()
+    {
+        crashWithRecording(45);
+        startApp();
+        const QString path = QDir::toNativeSeparators(QDir(recoveryDir()).filePath(recoveryFiles().first()));
+        const HANDLE file = CreateFileW(reinterpret_cast<const wchar_t *>(path.utf16()), GENERIC_READ, 0,
+                                        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        QVERIFY(file != INVALID_HANDLE_VALUE);
+        ctl->offerRecovery();
+        CloseHandle(file);
+        QVERIFY(d.recoveryTexts.isEmpty());
+        QCOMPARE(recoveryFiles().size(), 1);
+        d.recoveryChoices << RC::Restore;
+        ctl->offerRecovery();
+        QCOMPARE(ctl->m_recorder.size(), qsizetype(46));
         noUnexpected();
     }
 

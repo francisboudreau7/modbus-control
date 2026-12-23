@@ -663,21 +663,20 @@ QString AppController::durationText(double seconds)
     return tr("%1 h %2 min").arg(s / 3600).arg((s % 3600) / 60, 2, 10, QLatin1Char('0'));
 }
 
-bool AppController::maybeSave(bool losesLiveRecording, bool *recordingDiscarded)
+bool AppController::maybeSave(bool losesLiveRecording)
 {
-    if (recordingDiscarded)
-        *recordingDiscarded = false;
     // New and Open project keep a live recording; a loaded one they clear.
     if (recordingDirty() && (losesLiveRecording || m_sessionLoaded)) {
         // One question only: a saved session also contains the project.
-        const auto answer = ask(tr("Unsaved recording"),
-            tr("The recording of the last %1 is not saved. Save it as a session?")
-                .arg(durationText(unsavedSeconds())),
+        QString text = tr("The recording of the last %1 is not saved. Save it as a session?")
+                           .arg(durationText(unsavedSeconds()));
+        if (m_modified)
+            text += QStringLiteral("\n\n")
+                    + tr("The project has unsaved changes too. The session includes them.");
+        const auto answer = ask(tr("Unsaved recording"), text,
             QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
         if (answer == QMessageBox::Save)
             return saveSessionDialog();
-        if (recordingDiscarded)
-            *recordingDiscarded = answer == QMessageBox::Discard;
         return answer == QMessageBox::Discard;
     }
     if (!m_modified)
@@ -855,8 +854,7 @@ void AppController::loadSimulationDialog()
         return;
     const SimulationEntry &entry = entries.at(index);
 
-    bool discardRecording = false;
-    if (!maybeSave(true, &discardRecording))
+    if (!maybeSave())
         return;
 
     const QString title = tr("Load simulation");
@@ -889,9 +887,8 @@ void AppController::loadSimulationDialog()
     m_connectPending = false;
     if (!loadAsExample(projectPath))
         return;
-    // Loading an example keeps a live recording; one the user gave up must not get the new
-    // simulation's samples appended to it.
-    if (discardRecording && m_recorder.size() > 0)
+    // Loading an example keeps a live recording, but another process must not continue its curves.
+    if (m_recorder.size() > 0)
         clearRecording();
     if (wasRunning)
         m_simulator->stop();
@@ -1217,6 +1214,8 @@ void AppController::offerRecovery()
     QList<RecoveryStore::Abandoned> found = m_recovery->findAbandoned();
     while (!found.isEmpty()) {
         const RecoveryStore::Abandoned newest = found.takeFirst();
+        if (!QFile(newest.path).open(QIODevice::ReadOnly))
+            continue; // in use by a virus scanner or a backup: offered at the next start
         Project project;
         Recorder recording;
         SessionCursors cursors;
@@ -1251,12 +1250,9 @@ void AppController::offerRecovery()
             m_unsavedFrom = m_recorder.timeAt(0);
             updateTitle();
             m_window->showStatusMessage(tr("Recording restored (offline)"));
-        } else {
-            m_recovery->removeAbandoned(newest.path);
+            return; // recordings of other copies are offered at the next start
         }
-        for (const RecoveryStore::Abandoned &older : std::as_const(found))
-            m_recovery->removeAbandoned(older.path);
-        return;
+        m_recovery->removeAbandoned(newest.path);
     }
 }
 

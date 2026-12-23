@@ -154,7 +154,8 @@ class WriteController;
 ///   new row). maybeSave() then asks, before anything that would lose it (close, Open session,
 ///   Load simulation, Start a new recording): title "Unsaved recording", "The recording of the
 ///   last 12 min is not saved. Save it as a session?" Save / Discard / Cancel. Save saves the
-///   session, which contains the project, so the project question is not asked too. New and Open project keep
+///   session, which contains the project, so the project question is not asked too (the text says so when
+///   the project has unsaved changes). Load simulation always starts an empty recording. New and Open project keep
 ///   a live recording and only ask about the project. A CSV export does not count as saved.
 /// - Crash recovery (v1.4.3): while the recording is unsaved and has new rows, a snapshot goes to
 ///   RecoveryStore every 60 s. The first failure of the session shows a status message, later ones
@@ -162,9 +163,10 @@ class WriteController;
 ///   and on a normal close. offerRecovery(), called by main() after the window is shown (not with --smoke): for the
 ///   newest abandoned file asks (title "Recover recording") "Modbus Control did not close
 ///   normally. Restore the recording of 14:03 (12 min)?" with Yes ("Restore") / No ("Discard").
-///   Restore opens it like a session, offline, untitled and unsaved, and adopts the file; the
-///   other abandoned files are deleted in both cases. Closing the box without an answer keeps them for the next
-///   start. A file that can't be read is deleted with a status message.
+///   Restore opens it like a session, offline, untitled and unsaved, and adopts the file; files
+///   of other copies wait for the next start. Discard deletes it and offers the next one. Closing the
+///   box without an answer keeps them all for the next start. A damaged file is deleted with a status
+///   message; one that can't be opened now is kept.
 /// - Recent files and hosts (v1.4.3, RecentList.h): a project or session that was opened or saved
 ///   goes to the top of File > Open recent (examples and recovery files do not). Choosing an entry runs the same
 ///   prompts as Open / Open session; a missing file is removed from the list with a warning. A
@@ -245,8 +247,7 @@ private:
     void updateTitle();
     /// Asks about what the next action would lose: an unsaved recording (a live one only when
     /// `losesLiveRecording`), else unsaved project changes. False = do not go on.
-    /// `recordingDiscarded` is set when the user chose to discard the recording.
-    bool maybeSave(bool losesLiveRecording = true, bool *recordingDiscarded = nullptr);
+    bool maybeSave(bool losesLiveRecording = true);
     bool save();
     bool saveAs();
     bool saveTo(const QString &path);
