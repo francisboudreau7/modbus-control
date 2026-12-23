@@ -151,7 +151,9 @@ signals:
     void writeLogged(const mb::WriteLogEntry &entry);
     /// v1.4.3: the reply of any write request, once per request: ok, or the reason it failed
     /// ("No reply (disconnected)" when the connection ended first). Emitted before any warning box.
-    void writeOutcome(quint64 requestId, bool ok, const QString &result);
+    /// notWritten: the failure proves that the device did not write (refused or never sent); after a
+    /// lost reply it may have.
+    void writeOutcome(quint64 requestId, bool ok, const QString &result, bool notWritten);
 
 private:
     friend class ::TstQuickWrite;

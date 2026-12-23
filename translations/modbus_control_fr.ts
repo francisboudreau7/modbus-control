@@ -1767,12 +1767,18 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
         <translation>Un fichier de récupération vide a été supprimé</translation>
     </message>
     <message>
-        <source>A damaged recovery file was deleted: %1</source>
-        <translation>Un fichier de récupération endommagé a été supprimé&#xa0;: %1</translation>
-    </message>
-    <message>
         <source>Recover recording</source>
         <translation>Récupérer l&apos;enregistrement</translation>
+    </message>
+    <message>
+        <source>A recovered recording could not be read:
+%1
+
+The file was kept as &quot;%2&quot;.</source>
+        <translation>Un enregistrement récupéré n&apos;a pas pu être lu&#xa0;:
+%1
+
+Le fichier a été conservé sous «&#xa0;%2&#xa0;».</translation>
     </message>
     <message>
         <source>Modbus Control did not close normally. Restore the recording of %1 (%2)?</source>
@@ -4248,12 +4254,28 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
         <translation>La sortie précédente n&apos;a pas été réécrite&#xa0;: %1</translation>
     </message>
     <message>
+        <source>No reply to the write (%1). Check the output on the controller.</source>
+        <translation>Aucune réponse à l&apos;écriture (%1). Vérifiez la sortie sur le régulateur.</translation>
+    </message>
+    <message>
         <source>The step test ended: the recording was cleared.</source>
         <translation>L&apos;essai à l&apos;échelon est terminé&#xa0;: l&apos;enregistrement a été effacé.</translation>
     </message>
     <message>
+        <source>The output may not be back at %1: check it on the controller.</source>
+        <translation>La sortie n&apos;est peut-être pas revenue à %1&#xa0;: vérifiez-la sur le régulateur.</translation>
+    </message>
+    <message>
+        <source>The output may be at %1: check it on the controller.</source>
+        <translation>La sortie est peut-être à %1&#xa0;: vérifiez-la sur le régulateur.</translation>
+    </message>
+    <message>
         <source>The output stays at %1.</source>
         <translation>La sortie reste à %1.</translation>
+    </message>
+    <message>
+        <source>No reply to the write, and the output did not change.</source>
+        <translation>Aucune réponse à l&apos;écriture, et la sortie n&apos;a pas changé.</translation>
     </message>
     <message>
         <source>The output did not change. Is the loop in manual?</source>
@@ -4294,6 +4316,10 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
     <message>
         <source>Writing the step...</source>
         <translation>Écriture de l&apos;échelon...</translation>
+    </message>
+    <message>
+        <source>No reply to the write. Checking whether the output changed.</source>
+        <translation>Aucune réponse à l&apos;écriture. Vérification du changement de la sortie...</translation>
     </message>
     <message>
         <source>Waiting for the output to change.</source>

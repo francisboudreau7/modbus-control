@@ -207,6 +207,8 @@ private slots:
     void enterWritesAndTabOrder();
     void refusedAndFailedWrites();
     void lostWrite();
+    void lostReply();
+    void outputMovesDuringTheConfirmation();
     void writeWithoutChange();
     void stepSeenBeforeTheOutcome();
     void watchingToReadyAndDone();
@@ -417,7 +419,7 @@ void TstStepAssistant::refusedAndFailedWrites()
     fx.write(55.0);
     fx.a->onWriteOutcome(fx.lastId + 7, false, QStringLiteral("someone else's"));
     QCOMPARE(fx.a->stage(), Stage::Writing);
-    fx.a->onWriteOutcome(fx.lastId, false, QStringLiteral("Illegal data address"));
+    fx.a->onWriteOutcome(fx.lastId, false, QStringLiteral("Illegal data address"), true);
     QCOMPARE(fx.a->stage(), Stage::Prepare);
     QCOMPARE(fx.head(), QStringLiteral("The step was not written: Illegal data address"));
     QVERIFY(fx.detail().contains(QStringLiteral("The PV is steady")));
@@ -445,8 +447,78 @@ void TstStepAssistant::lostWrite()
     fx.a->onWriteOutcome(fx.lastId, false, QStringLiteral("No reply (disconnected)"));
     fx.a->setConnected(false);
     QCOMPARE(fx.a->stage(), Stage::Idle);
-    QVERIFY(fx.messages.last().startsWith(
-        QStringLiteral("The step test ended: the connection was lost.")));
+    QCOMPARE(fx.messages.last(),
+             QStringLiteral("The step test ended: the connection was lost. The output may be at "
+                            "55 %: check it on the controller."));
+}
+
+void TstStepAssistant::lostReply()
+{
+    // The device applied the write; the reply was lost before a reading could show it.
+    Fx fx;
+    fx.run(15);
+    fx.a->start();
+    fx.write(55.0);
+    fx.a->onWriteOutcome(fx.lastId, false, QStringLiteral("Timeout"));
+    QCOMPARE(fx.a->stage(), Stage::Writing);
+    QCOMPARE(fx.detail(),
+             QStringLiteral("No reply to the write. Checking whether the output changed."));
+    fx.run(1);
+    QCOMPARE(fx.a->stage(), Stage::Watching);
+    QVERIFY(fx.shown("restoreButton") && fx.button("restoreButton")->isEnabled());
+    fx.a->stop();
+    QVERIFY(fx.messages.last().endsWith(QStringLiteral("The output stays at 55 %.")));
+
+    // It did not: only readings of the output can tell.
+    fx.co = 50.0;
+    fx.run(40);
+    fx.a->start();
+    fx.apply = false;
+    fx.write(55.0);
+    fx.a->onWriteOutcome(fx.lastId, false, QStringLiteral("Timeout"));
+    fx.co = kNan;
+    fx.lagging = false;
+    fx.run(20);
+    QCOMPARE(fx.a->stage(), Stage::Writing);
+    fx.co = 50.0;
+    fx.run(2);
+    QCOMPARE(fx.a->stage(), Stage::Prepare);
+    QCOMPARE(fx.head(), QStringLiteral("No reply to the write, and the output did not change."));
+}
+
+void TstStepAssistant::outputMovesDuringTheConfirmation()
+{
+    Fx fx;
+    fx.run(15);
+    fx.a->start();
+    fx.inWriter = [&fx] { // someone at the controller
+        fx.co = 53.0;
+        fx.run(3);
+    };
+    fx.write(55.0);
+    QCOMPARE(fx.a->stage(), Stage::Writing);
+    const double before = fx.t;
+    fx.run(1);
+    QCOMPARE(fx.a->stage(), Stage::Watching);
+    QCOMPARE(fx.cursor(1), before);
+    fx.inWriter = nullptr;
+    fx.click("restoreButton");
+    QCOMPARE(fx.writes.last(), (std::pair<TagId, double>{kCo, 53.0}));
+
+    // A change away from the new output is not the step.
+    Fx other;
+    other.run(15);
+    other.a->start();
+    other.apply = false;
+    other.write(55.0);
+    other.co = 40.0;
+    other.run(2);
+    QCOMPARE(other.a->stage(), Stage::Writing);
+    const double low = other.t;
+    other.co = 55.0;
+    other.run(1);
+    QCOMPARE(other.a->stage(), Stage::Watching);
+    QCOMPARE(other.cursor(1), low);
 }
 
 void TstStepAssistant::writeWithoutChange()
@@ -613,10 +685,22 @@ void TstStepAssistant::restoreRefusedAndFailed()
     fx.refuse = false;
     fx.apply = false;
     fx.click("restoreButton");
-    fx.a->onWriteOutcome(fx.lastId, false, QStringLiteral("Timeout"));
+    fx.a->onWriteOutcome(fx.lastId, false, QStringLiteral("Illegal data address"), true);
     QCOMPARE(fx.head(), head);
-    QCOMPARE(fx.detail(), QStringLiteral("The output was not written back: Timeout"));
+    QCOMPARE(fx.detail(), QStringLiteral("The output was not written back: Illegal data address"));
     QVERIFY(fx.shown("restoreButton") && fx.button("restoreButton")->isEnabled());
+
+    fx.click("restoreButton");
+    fx.a->onWriteOutcome(fx.lastId, false, QStringLiteral("Timeout"));
+    QCOMPARE(fx.detail(),
+             QStringLiteral("No reply to the write (Timeout). Check the output on the controller."));
+    QVERIFY(fx.button("restoreButton")->isEnabled());
+
+    fx.click("restoreButton");
+    fx.a->setConnected(false);
+    QCOMPARE(fx.messages.last(),
+             QStringLiteral("The step test ended: the connection was lost. The output may not be "
+                            "back at 50 %: check it on the controller."));
 }
 
 void TstStepAssistant::restoreInDoneAndNewTest()
@@ -777,11 +861,11 @@ void TstStepAssistant::insideTheWriter()
         fx.run(15);
         fx.a->start();
         fx.inWriter = [&fx] {
-            fx.co = 55.0;
             fx.run(3);
             QCOMPARE(fx.a->stage(), Stage::Writing);
         };
         fx.write(55.0);
+        fx.run(1);
         QCOMPARE(fx.a->stage(), Stage::Watching);
     }
     // Stop, a lost connection, new signals.

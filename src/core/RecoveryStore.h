@@ -46,6 +46,9 @@ public:
     QList<Abandoned> findAbandoned() const;
     /// Deletes an abandoned file and its lock file. False when another copy took it meanwhile.
     bool removeAbandoned(const QString &path);
+    /// Renames an abandoned file that can't be read to "<uuid>.damaged", which is never offered or
+    /// deleted, and returns its new path. Empty when another copy took it or the rename failed.
+    QString setAside(const QString &path);
     /// Takes over an abandoned file as this object's own (its lock is taken, this object's earlier
     /// file is discarded), so that later saves replace it and discard() deletes it. False when
     /// another copy took it meanwhile.
