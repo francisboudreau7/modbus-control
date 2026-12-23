@@ -3,6 +3,7 @@
 #include "ProcessModel.h"
 #include "Recorder.h"
 #include "SampleBatch.h"
+#include "StepAnalysis.h"
 #include "StepWatch.h"
 
 #include <QElapsedTimer>
@@ -161,6 +162,7 @@ private slots:
     void steadyCheck();
     void outputStep();
     void simulatorLoops();
+    void quickStartNumbers();
     void timePerCall();
 };
 
@@ -638,6 +640,47 @@ void TstStepWatch::simulatorLoops()
         }
         qInfo("%-24s %6.1f %9.1f %9.1f %9.0f", c.name, c.dt, o.response, t95, o.done);
     }
+}
+
+/// The table of docs/QUICK_START.md (and the French one): the level loop, OUT from 50 to 60 %, read
+/// every 100 ms, with C1 and C2 where the guided step test puts them.
+void TstStepWatch::quickStartNumbers()
+{
+    mbloop::ControlLoop loop(mbloop::createProcess(mbloop::ProcessKind::Level, 1));
+    loop.reset(50.0);
+    loop.advance(20.0);
+    Recorder recorder;
+    const double dt = 0.1;
+    for (int i = -int(kStepAt / dt); i <= int(400.0 / dt); ++i) {
+        if (i == 0)
+            loop.setOut(60.0);
+        add(recorder, kStepAt + i * dt, loop.pvPct(), loop.outPct());
+        loop.advance(dt);
+    }
+    const auto step = findOutputStep(recorder, kCo, kStepAt - 10.0, 5.0);
+    QVERIFY(step);
+    double c2 = kNan;
+    double settledAfter = kNan;
+    for (double t = kStepAt + 1.0; t < kStepAt + 400.0 && std::isnan(c2); t += 1.0) {
+        const StepProgress p = watchStep(recorder, kPv, kCo, *step, ProcessType::SelfRegulating, t);
+        if (p.phase == StepPhase::Settled) {
+            c2 = p.suggestedC2;
+            settledAfter = t - kStepAt;
+        }
+    }
+    QVERIFY(std::isfinite(c2));
+    AnalysisSettings settings;
+    settings.pvTagId = kPv;
+    settings.deltaCoTagId = kCo;
+    const StepResult r = analyzeStep(recorder, kPv, step->lastBefore, c2, settings);
+    QVERIFY(r.valid && r.gain && r.deadTime && r.timeConstant);
+    qInfo("settled after %.0f s, PV %.1f -> %.1f, K %.2f, L %.1f, T %.1f", settledAfter, r.y0,
+          r.y100, *r.gain, *r.deadTime, *r.timeConstant);
+    QVERIFY(settledAfter >= 110.0 && settledAfter <= 190.0); // "after 2 to 3 minutes"
+    QVERIFY(std::abs(r.y100 - 72.0) < 1.0);
+    QVERIFY(std::abs(*r.gain - 2.2) < 0.1);
+    QVERIFY(std::abs(*r.deadTime - 4.0) < 1.0);
+    QVERIFY(std::abs(*r.timeConstant - 32.0) < 3.0);
 }
 
 void TstStepWatch::timePerCall()

@@ -382,6 +382,8 @@ private:
     void updateCursorLabel();
     void updateHint();
     void updateFindButton();
+    void updateStepButton();
+    void syncStepAssistant();
     void rememberDataState();
     void userChangedSettings();
     void copyResults();
@@ -417,6 +419,7 @@ private:
     QDoubleSpinBox *m_coMaxSpin = nullptr;
     QLabel *m_cursorLabel = nullptr;
     QPushButton *m_findStepButton = nullptr;
+    QPushButton *m_stepTestButton = nullptr;
     StepAssistant *m_stepAssistant = nullptr;
     QLabel *m_hintLabel = nullptr;
     QComboBox *m_formCombo = nullptr;
