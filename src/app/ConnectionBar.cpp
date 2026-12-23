@@ -135,6 +135,8 @@ void ConnectionBar::setSettings(const ConnectionSettings &settings)
     updateButton();
 }
 
+void ConnectionBar::setRecentHosts(const QList<RecentHost> &) {}
+
 bool ConnectionBar::hasValidInput() const
 {
     QString text = m_host->text();
