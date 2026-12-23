@@ -85,6 +85,9 @@ to stop. While connecting or connected, the fields are read-only.
 
 The last values you connected with are remembered and used the next time the application starts.
 
+The arrow of the Host field lists the last 10 servers you connected to, with their port and unit. Choose
+one to fill in the three fields. `localhost` and `127.x.x.x` are not listed. **Clear list** empties the list.
+
 ### Status LED
 
 | Colour | State | Meaning |
@@ -1120,7 +1123,9 @@ The hint line below the buttons tells you what is still missing:
 - Otherwise, the reason why there is no result, if there is one (for example "No change between C1
   and C2").
 
-**Find step** places C1 and C2 for you. It needs a PV and a CO in step 1. When it is disabled, its
+**Step test...** guides you through a new test. See [Guided step test](#guided-step-test).
+
+**Find step** places C1 and C2 for you in a recording that already has a step. It needs a PV and a CO in step 1. When it is disabled, its
 tooltip says what is missing. It looks at the visible time range of the Trend (the whole recording if
 nothing is visible), so zoom or scroll to the step first. It then:
 
@@ -1138,6 +1143,27 @@ range." Find step is a starting point. Check the cursors on the Trend afterwards
 a jump of the controller output, so it suits the Open loop area. For a closed-loop test, place the
 cursors yourself (see [4. Performance](#4-performance)). In the Ultimate test area Find step is
 disabled and the hint line says "Place C1 and C2 around at least three full oscillations."
+
+#### Guided step test
+
+**Step test...** (Open loop area) opens a strip that follows the test with you. It needs a connection, a PV
+and a CO. It tells you what it sees, but you decide: it never writes without the usual confirmation, and
+it never places C2 by itself.
+
+1. **Prepare.** The strip says whether the PV is steady. If it is still moving, wait: the result will be
+   better. Type the **New output** and click **Write the step...** If the CO is not writable, change the
+   output on the controller instead; the strip sees the change.
+2. **Watch.** C1 is placed just before the step. The strip shows how long the PV has been responding.
+   After 60 s without any movement it suggests checking the loop and the size of the step.
+3. **Place C2.** When the PV looks settled, the strip says so. Check the curve, then click **Place C2 here**.
+   You may also click it earlier. For an [integrating process](#integrating-process) the PV never settles:
+   the strip says when the ramp is long enough.
+4. **Finish.** Read the results below. **Write the previous output back...** returns the output to its
+   value before the test, and **New step test** starts another one.
+
+**Stop** ends the test at any time and leaves the output where it is. The test also ends if the connection is
+lost, or if you change the PV or the CO. A PV that was already drifting before the step can keep the strip
+from ever saying that it looks settled. Use your own judgement then, and place C2 yourself.
 
 ### Controller
 
@@ -1859,6 +1885,7 @@ and `timeUnit` (`"s"` or `"min"`). The keys of the Closed loop area and of the C
 | File > Open... | Ctrl+O | Open a `.mbproj` file. |
 | File > Open example... | | Open one of the example projects (`demo.mbproj`, `cm50.mbproj`, `loop101.mbproj`) from the examples folder. |
 | Simulation > Load simulation... | | Load a simulation of the [Loop simulator](LOOP_SIMULATOR.md): its tags, then the simulator, then the connection. See [Loading a simulation](#loading-a-simulation). |
+| File > Open recent | | The last 8 projects and sessions you opened or saved. Examples are not listed. A file that no longer exists is removed from the list when you choose it. **Clear list** empties the list. |
 | File > Save | Ctrl+S | Save to the current file. Asks for a name when the project has none. |
 | File > Save As... | Ctrl+Shift+S | Save under a new name. `.mbproj` is added when missing. |
 | File > Quit | Ctrl+Q | Close the application. |
@@ -1961,12 +1988,32 @@ When you click **Connect** with a session loaded, a question asks what to do wit
   0. The session file on disk is not changed.
 - **Cancel**: nothing is connected.
 
-### Unsaved changes
+### Unsaved recordings
 
-Once a session is loaded, new samples recorded while connected make the recording "changed".
-New, Open, Open session and Quit then ask "The recording has changed. Save the session?" with
-**Save**, **Discard** and **Cancel**. Save opens the Save session dialog. Without a loaded session,
-the project prompt is used, as before.
+Modbus Control asks before it loses a recording that is not saved. The question appears when you quit,
+open a session, load a simulation, or start a new recording after opening a session:
+
+- It appears once the recording holds at least 30 s that are not saved. If you connected again to
+  continue an opened session, any new sample counts.
+- **Save** opens the Save session dialog, **Discard** gives the recording up, and **Cancel** goes back.
+- A session contains the project too. If the project also has unsaved changes, the question says so and
+  Save covers both.
+
+New and Open keep a live recording, so they ask only about the project. A CSV export does not count as
+saving: it does not keep the cursors or the project.
+
+### After a crash or a power failure
+
+While a recording is not saved, a copy is written once a minute. If Modbus Control did not close normally,
+the next start offers to restore the recording:
+
+- **Restore** opens it like a session: offline, with its cursors and its project, and not saved yet. Save it
+  with **File > Save session...**
+- **Discard** deletes the copy.
+- Closing the question without an answer keeps the copy for the next start.
+
+At most the last minute is lost. If several windows were open, the newest recording is offered first. After
+you restore one, the others are offered at the next start.
 
 ### File size
 

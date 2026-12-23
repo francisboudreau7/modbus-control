@@ -88,6 +88,10 @@ pour arrêter. Pendant la connexion et lorsque vous êtes connecté, les champs 
 
 Les dernières valeurs avec lesquelles vous vous êtes connecté sont mémorisées et réutilisées au prochain démarrage du logiciel.
 
+La flèche du champ Hôte (Host) donne la liste des 10 derniers serveurs auxquels vous vous êtes connecté, avec
+leur port et leur unité. Choisissez-en un pour remplir les trois champs. `localhost` et `127.x.x.x` n'y figurent
+pas. **Effacer la liste** vide la liste.
+
 ### Voyant d'état
 
 | Couleur | État | Signification |
@@ -1185,7 +1189,10 @@ La ligne d'aide sous les boutons vous indique ce qui manque encore :
 - Sinon, la raison pour laquelle il n'y a pas de résultat, s'il y en a une (par exemple « No change
   between C1 and C2 »).
 
-**Find step** place C1 et C2 à votre place. Il a besoin d'une PV et d'une CO à l'étape 1. Quand il est
+**Essai à l'échelon...** (Step test...) vous guide pendant un nouvel essai. Voir
+[Essai à l'échelon guidé](#essai-à-léchelon-guidé).
+
+**Find step** place C1 et C2 à votre place dans un enregistrement qui contient déjà un échelon. Il a besoin d'une PV et d'une CO à l'étape 1. Quand il est
 désactivé, son infobulle indique ce qui manque. Il examine la plage de temps visible de Trend (tout
 l'enregistrement si rien n'est visible) : agrandissez ou faites défiler l'affichage jusqu'à l'échelon
 d'abord. Il procède ensuite ainsi :
@@ -1207,6 +1214,29 @@ step cherche un saut de la sortie du régulateur : il convient donc à la zone O
 boucle fermée, placez les curseurs vous-même (voir [4. Performance](#4-performance)). Dans la zone
 Ultimate test, Find step est désactivé et la ligne d'aide affiche « Place C1 and C2 around at least
 three full oscillations. »
+
+#### Essai à l'échelon guidé
+
+**Essai à l'échelon...** (zone Boucle ouverte) ouvre une bande qui suit l'essai avec vous. Il faut une
+connexion, une PV et une CO. La bande dit ce qu'elle observe, mais c'est vous qui décidez : elle n'écrit
+jamais sans la confirmation habituelle et ne place jamais C2 d'elle-même.
+
+1. **Préparer.** La bande indique si la PV est stable. Si elle bouge encore, attendez : le résultat sera
+   meilleur. Tapez la **Nouvelle sortie** et cliquez sur **Écrire l'échelon...** Si la CO n'est pas
+   inscriptible, changez plutôt la sortie sur le régulateur : la bande voit le changement.
+2. **Observer.** C1 se place juste avant l'échelon. La bande affiche depuis combien de temps la PV réagit.
+   Après 60 s sans aucun mouvement, elle suggère de vérifier la boucle et l'amplitude de l'échelon.
+3. **Placer C2.** Quand la PV semble stabilisée, la bande l'indique. Vérifiez la courbe, puis cliquez sur
+   **Placer C2 ici**. Vous pouvez aussi cliquer plus tôt. Avec un
+   [procédé intégrateur](#procédé-intégrateur), la PV ne se stabilise jamais : la bande indique quand la
+   rampe est assez longue.
+4. **Terminer.** Lisez les résultats en dessous. **Réécrire la sortie précédente...** ramène la sortie à sa
+   valeur d'avant l'essai, et **Nouvel essai** en commence un autre.
+
+**Arrêter** termine l'essai à tout moment et laisse la sortie où elle est. L'essai se termine aussi si la
+connexion est perdue, ou si vous changez la PV ou la CO. Une PV qui dérivait déjà avant l'échelon peut
+empêcher la bande d'indiquer qu'elle semble stabilisée. Fiez-vous alors à votre jugement et placez C2
+vous-même.
 
 ### Régulateur
 
@@ -1980,6 +2010,7 @@ qui en est dépourvu se charge avec les valeurs par défaut (la vue compacte pou
 | File > Open... | Ctrl+O | Ouvre un fichier `.mbproj`. |
 | File > Open example... | | Ouvre un des projets d'exemple (`demo.mbproj`, `cm50.mbproj`, `loop101.mbproj`) du dossier des exemples. |
 | Simulation > Charger une simulation... | | Charge une simulation du [simulateur de boucle](SIMULATEUR_DE_BOUCLE.md). Elle charge les étiquettes, ouvre le simulateur et s'y connecte. Voir [Charger une simulation](#charger-une-simulation). |
+| Fichier > Ouvrir un fichier récent | | Les 8 derniers projets et sessions ouverts ou enregistrés. Les exemples n'y figurent pas. Un fichier qui n'existe plus est retiré de la liste quand vous le choisissez. **Effacer la liste** vide la liste. |
 | File > Save | Ctrl+S | Enregistre dans le fichier courant. Demande un nom quand le projet n'en a pas. |
 | File > Save As... | Ctrl+Shift+S | Enregistre sous un nouveau nom. `.mbproj` est ajouté s'il manque. |
 | File > Quit | Ctrl+Q | Ferme l'application. |
@@ -2088,13 +2119,34 @@ l'enregistrement :
   0. Le fichier de session sur le disque n'est pas modifié.
 - **Cancel** : rien n'est connecté.
 
-### Modifications non enregistrées
+### Enregistrements non sauvegardés
 
-Une fois qu'une session est chargée, les nouveaux échantillons enregistrés pendant la connexion font
-passer l'enregistrement à l'état « modifié ». New, Open, Open session et Quit demandent alors
-« The recording has changed. Save the session? » avec **Save**, **Discard** et **Cancel**. Save ouvre
-la boîte de dialogue Save session. Sans session chargée, l'invite du projet est utilisée, comme
-auparavant.
+Modbus Control pose une question avant de perdre un enregistrement qui n'est pas sauvegardé. Elle apparaît
+quand vous quittez, ouvrez une session, chargez une simulation, ou commencez un nouvel enregistrement après
+avoir ouvert une session :
+
+- Elle apparaît dès que l'enregistrement contient au moins 30 s non sauvegardées. Si vous vous êtes reconnecté
+  pour continuer une session ouverte, chaque nouvel échantillon compte.
+- **Enregistrer** ouvre la boîte de dialogue d'enregistrement de session, **Ne pas enregistrer** abandonne
+  l'enregistrement et **Annuler** revient en arrière.
+- Une session contient aussi le projet. Si le projet a également des modifications non enregistrées, la
+  question le précise, et Enregistrer couvre les deux.
+
+Nouveau et Ouvrir conservent un enregistrement en cours : ils ne posent la question que pour le projet. Une
+exportation CSV ne compte pas comme une sauvegarde, car elle ne conserve ni les curseurs ni le projet.
+
+### Après un plantage ou une panne de courant
+
+Tant qu'un enregistrement n'est pas sauvegardé, une copie est écrite une fois par minute. Si Modbus Control ne
+s'est pas fermé normalement, le démarrage suivant propose de restaurer l'enregistrement :
+
+- **Restaurer** l'ouvre comme une session : hors ligne, avec ses curseurs et son projet, et pas encore
+  sauvegardé. Sauvegardez-le avec **Fichier > Enregistrer la session...**
+- **Supprimer** efface la copie.
+- Fermer la question sans répondre garde la copie pour le prochain démarrage.
+
+Vous perdez au plus la dernière minute. Si plusieurs fenêtres étaient ouvertes, l'enregistrement le plus récent
+est proposé en premier. Après une restauration, les autres sont proposés au démarrage suivant.
 
 ### Taille des fichiers
 

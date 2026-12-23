@@ -73,6 +73,8 @@ Name: "{group}\Quick Start"; Filename: "{app}\docs\QUICK_START.md"
 Name: "{group}\User Guide"; Filename: "{app}\docs\USER_GUIDE.md"
 Name: "{group}\Guide de démarrage rapide"; Filename: "{app}\docs\fr\GUIDE_DEMARRAGE_RAPIDE.md"
 Name: "{group}\Guide de l'utilisateur"; Filename: "{app}\docs\fr\GUIDE_UTILISATEUR.md"
+Name: "{group}\ABB CM50 Guide"; Filename: "{app}\docs\CM50.md"
+Name: "{group}\Guide ABB CM50"; Filename: "{app}\docs\fr\CM50.md"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\bin\modbus_control.exe"; WorkingDir: "{app}\bin"; Tasks: desktopicon
 
