@@ -14,7 +14,9 @@ endfunction()
 set(MC_TEST_PATH
   "PATH=path_list_prepend:${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS}"
   "PATH=path_list_prepend:${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/$<$<CONFIG:Debug>:debug/>bin"
-  "PATH=path_list_prepend:${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+  "PATH=path_list_prepend:${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+  # Otherwise QtTest sends its report to the debugger on Windows, and a failure shows no reason.
+  "QT_FORCE_STDERR_LOGGING=set:1")
 
 mc_add_qtest(tst_smoke LIBS mbcore)
 # Qt6Test is not pulled in by the app's deployment, so deploy it for the test binaries.
