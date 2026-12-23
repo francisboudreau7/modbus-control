@@ -1,5 +1,6 @@
 ﻿#include "ProjectIO.h"
 #include "TagTableModel.h"
+#include "Language.h"
 #include "TagTableWidget.h"
 
 #include <QAbstractItemModelTester>
@@ -2992,6 +2993,19 @@ private slots:
         w.view()->selectionModel()->select(m.index(2, 0),
                                            QItemSelectionModel::Select | QItemSelectionModel::Rows);
         QVERIFY(!write->isEnabled());
+    }
+
+    void columnTitlesFitInBothLanguages()
+    {
+        for (const char *lang : {"fr", "en"}) {
+            QVERIFY(installTranslators(QLatin1String(lang)));
+            TagTableModel model;
+            TagTableWidget table(&model);
+            const auto *header = table.findChild<QTableView *>()->horizontalHeader();
+            for (int c = 0; c < TagTableModel::ColumnCount; ++c)
+                QVERIFY2(header->sectionSize(c) >= header->sectionSizeHint(c),
+                         qPrintable(model.headerData(c, Qt::Horizontal, Qt::DisplayRole).toString()));
+        }
     }
 };
 
