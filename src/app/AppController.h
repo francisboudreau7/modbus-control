@@ -3,6 +3,7 @@
 #include "PollWorker.h"
 #include "ProjectIO.h"
 #include "Recorder.h"
+#include "SessionIO.h"
 #include "TagTableModel.h"
 #include "WriteLog.h"
 
@@ -25,6 +26,7 @@ namespace mb {
 
 class EncodingMonitor;
 class MainWindow;
+class RecoveryStore;
 class SimulatorLauncher;
 class WriteController;
 
@@ -188,6 +190,9 @@ public:
 private:
     friend class ::TstAppController;
 
+    /// Answer of the recovery question; Dismiss = closed without an answer.
+    enum class RecoveryChoice { Restore, Discard, Dismiss };
+
     /// Dialog seams; the constructor installs the real dialogs.
     struct Prompts {
         std::function<QMessageBox::StandardButton(const QString &title, const QString &text,
@@ -207,6 +212,8 @@ private:
         std::function<bool(const QUrl &url)> openUrl;
         /// Rich-text information box with an OK button (Writable turned off).
         std::function<void(const QString &title, const QString &text)> information;
+        /// The recovery question (Restore / Discard / closed).
+        std::function<RecoveryChoice(const QString &title, const QString &text)> recovery;
     };
     Prompts m_prompts;
     QMessageBox::StandardButton ask(const QString &title, const QString &text,
@@ -236,7 +243,10 @@ private:
     void pushTags();
     void setModified(bool modified);
     void updateTitle();
-    bool maybeSave();
+    /// Asks about what the next action would lose: an unsaved recording (a live one only when
+    /// `losesLiveRecording`), else unsaved project changes. False = do not go on.
+    /// `recordingDiscarded` is set when the user chose to discard the recording.
+    bool maybeSave(bool losesLiveRecording = true, bool *recordingDiscarded = nullptr);
     bool save();
     bool saveAs();
     bool saveTo(const QString &path);
@@ -276,6 +286,11 @@ private:
     bool saveSessionDialog();
     void openSessionDialog();
     bool loadSessionFile(const QString &path);
+    /// Replaces the project, the recording and the cursors with a loaded session's (offline,
+    /// saved). `path` is empty for a restored recording.
+    void showSession(const Project &project, Recorder &&recording, const SessionCursors &cursors,
+                     const QString &path);
+    SessionCursors currentCursors() const;
     /// Asks what to do on Connect with a loaded recording; true = go on connecting.
     bool prepareConnect();
     void onTimeBaseReset(const QDateTime &wall);
@@ -295,6 +310,19 @@ private:
     QHash<quint64, std::function<void(const ModbusResult &, const QList<quint16> &)>> m_addTagReads;
     bool recordingDirty() const;
     std::optional<double> lastRowTime() const;
+    /// Seconds from the first unsaved row to the last row (0 without unsaved rows).
+    double unsavedSeconds() const;
+    /// "45 s", "12 min", "1 h 05 min".
+    static QString durationText(double seconds);
+    /// Empties the recorder (live or loaded) and restarts the worker's time base.
+    void clearRecording();
+    /// The recorder's content was cleared or replaced: nothing is unsaved, no recovery file.
+    void onRecordingReplaced();
+    /// Replaces the recovery store (tests: a temporary folder).
+    void setRecoveryFolder(const QString &folder);
+    void autosaveRecovery();
+    static constexpr double kUnsavedSeconds = 30.0; ///< shorter live recordings are not asked about
+    static constexpr int kAutosaveIntervalMs = 60000;
 
     /// Owned by this object; its destructor closes a simulator we opened. Tests replace it.
     SimulatorLauncher *m_simulator = nullptr;
@@ -322,7 +350,13 @@ private:
 
     QString m_sessionPath;           ///< file of the opened/saved session (title when no project path)
     bool m_sessionLoaded = false;    ///< a session was opened (or its recording is still the loaded one)
-    bool m_sessionDirty = false;     ///< rows were appended after loading / saving
+    /// Time of the first row added since the recording was started, opened or saved.
+    std::optional<double> m_unsavedFrom;
+    bool m_titleRecordingDirty = false; ///< what updateTitle() showed last
+    RecoveryStore *m_recovery = nullptr;
+    QTimer *m_recoveryTimer = nullptr;
+    bool m_recoveryStale = false;       ///< rows were added since the last snapshot
+    bool m_recoveryErrorShown = false;  ///< the status message was shown this session
     bool m_dropSamples = false;      ///< a session load is waiting for the worker to disconnect
     bool m_continuePending = false;  ///< the next timeBaseReset continues the loaded recording
     double m_timeOffset = 0.0;       ///< added to incoming batch times while continuing
