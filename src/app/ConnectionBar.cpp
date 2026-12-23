@@ -68,7 +68,7 @@ ConnectionBar::ConnectionBar(QWidget *parent) : QWidget(parent)
     // Typed text is never added to the list, and no completion pops up over the field.
     m_host->setInsertPolicy(QComboBox::NoInsert);
     m_host->setCompleter(nullptr);
-    m_host->setFixedWidth(120);
+    m_host->setFixedWidth(140); // the longest address and the arrow
     QLineEdit *hostEdit = m_host->lineEdit();
     hostEdit->setPlaceholderText(QStringLiteral("127.0.0.1"));
     hostEdit->setToolTip(tr("IPv4 address or localhost"));
@@ -177,6 +177,11 @@ void ConnectionBar::setRecentHosts(const QList<RecentHost> &hosts)
         }
         m_host->setCurrentIndex(-1);
     }
+    // The field is only as wide as an address; the list also shows the port and the unit.
+    int width = 0;
+    for (int i = 0; i < m_host->count(); ++i)
+        width = std::max(width, m_host->fontMetrics().horizontalAdvance(m_host->itemText(i)));
+    m_host->view()->setMinimumWidth(hosts.isEmpty() ? 0 : width + 32);
     if (edit->text() != text) {
         QSignalBlocker blocker(edit);
         edit->setText(text);
