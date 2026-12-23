@@ -9,6 +9,10 @@
 #include <functional>
 #include <optional>
 
+class QDoubleSpinBox;
+class QLabel;
+class QPushButton;
+class QTimer;
 class TstStepAssistant;
 
 namespace mb {
@@ -95,11 +99,88 @@ signals:
 
 private:
     friend class ::TstStepAssistant;
+    friend class AnalysisPanel; // gives the CO range and follows availability
 
-    // Implementation-defined; the task may change the private section freely.
+    void showEvent(QShowEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
+    void buildUi();
+    void enterPrepare(const QString &notice);
+    void resetTest();
+    void end(const QString &message);
+    QString outputStays() const;
+    void setStage(Stage stage);
+    void availabilityChanged();
+    void updateSpin();
+    void render();
+    void tickPrepare(double now);
+    void tickWriting(double now);
+    void tickWatching(double now);
+    bool watchForStep(double since, double minChange, bool mustHold);
+    void stepSeen(const OutputStep &step);
+    void onWriteClicked();
+    void onPlaceC2Clicked();
+    void onRestoreClicked();
+
+    const Tag *tagById(TagId id) const;
+    bool coWritable() const;
+    /// Time of the newest row, NaN without one.
+    double newestTime() const;
+    /// Newest reading of the tag within the last few seconds, else NaN.
+    double latest(TagId id) const;
+    double manualMinChange(double since) const;
+
     Stage m_stage = Stage::Idle;
     Writer m_writer;
     const Recorder *m_recorder = nullptr;
+
+    QList<Tag> m_tags;
+    TagId m_pv = 0;
+    TagId m_co = 0;
+    ProcessType m_type = ProcessType::SelfRegulating;
+    std::optional<double> m_coSpan; ///< CO range of the analysis settings, from the panel
+    bool m_connected = false;
+    std::function<void()> m_onAvailability;
+    std::function<qint64()> m_clockMs; ///< wall clock, replaced by the tests
+
+    /// Changes whenever a test begins or ends: tells a writer call that returns late.
+    quint64 m_generation = 0;
+    bool m_inWriter = false;
+    bool m_updatingSpin = false;
+    bool m_typed = false; ///< the student chose a value: never overwrite it
+
+    QString m_notice;
+    double m_prepareStart = 0.0;
+    double m_since = 0.0;        ///< the output step is looked for after this time
+    double m_lastTickTime = 0.0; ///< newest row time at the previous tick of Prepare
+    double m_seenTime = 0.0;
+    qint64 m_seenMs = 0;
+    bool m_stalled = false;
+    SteadyCheck m_steady;
+    quint64 m_writeId = 0;
+    double m_target = 0.0;
+    double m_minChange = 0.0;
+    double m_ackTime = 0.0; ///< newest row time when the write was acknowledged, else NaN
+    bool m_written = false; ///< a step was sent by this test
+    OutputStep m_step;
+    StepProgress m_progress;
+    bool m_responded = false;
+    quint64 m_restoreId = 0;
+    bool m_restorePending = false;
+    bool m_restored = false;
+
+    QLabel *m_stageLabel = nullptr;
+    QLabel *m_detailLabel = nullptr;
+    QWidget *m_entry = nullptr;
+    QDoubleSpinBox *m_newValueSpin = nullptr;
+    QLabel *m_changeLabel = nullptr;
+    QPushButton *m_writeButton = nullptr;
+    QPushButton *m_placeC2Button = nullptr;
+    QPushButton *m_restoreButton = nullptr;
+    QPushButton *m_newTestButton = nullptr;
+    QPushButton *m_stopButton = nullptr;
+    QTimer *m_timer = nullptr;
 };
 
 } // namespace mb

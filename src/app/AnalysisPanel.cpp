@@ -149,6 +149,7 @@ AnalysisPanel::AnalysisPanel(QWidget *parent)
 
 AnalysisPanel::~AnalysisPanel()
 {
+    m_stepAssistant->m_onAvailability = nullptr; // it outlives the context
     // A spin with typed text commits it when it loses focus while the panel is destroyed, after the
     // context is gone: the pages' controls must not call back any more.
     for (QWidget *page : {static_cast<QWidget *>(m_openLoopPage), static_cast<QWidget *>(m_closedLoopPage),
@@ -262,11 +263,16 @@ void AnalysisPanel::buildUi()
     m_cursorLabel->setObjectName(QStringLiteral("cursorLabel"));
     m_findStepButton = new QPushButton(tr("Find step"), cursorsGroup);
     m_findStepButton->setObjectName(QStringLiteral("findStepButton"));
+    m_stepTestButton = new QPushButton(tr("Step test..."), cursorsGroup);
+    m_stepTestButton->setObjectName(QStringLiteral("stepTestButton"));
     m_hintLabel = new QLabel(cursorsGroup);
     m_hintLabel->setObjectName(QStringLiteral("hintLabel"));
     m_hintLabel->setWordWrap(true);
     cg->addWidget(m_cursorLabel);
-    cg->addWidget(m_findStepButton);
+    auto *stepButtons = new QHBoxLayout;
+    stepButtons->addWidget(m_findStepButton);
+    stepButtons->addWidget(m_stepTestButton);
+    cg->addLayout(stepButtons);
     cg->addWidget(m_hintLabel);
     m_stepAssistant = new StepAssistant(cursorsGroup);
     m_stepAssistant->setObjectName(QStringLiteral("stepAssistant"));
@@ -274,6 +280,13 @@ void AnalysisPanel::buildUi()
     cg->addWidget(m_stepAssistant);
     col->addWidget(cursorsGroup);
     connect(m_findStepButton, &QPushButton::clicked, this, [this] { onFindStep(); });
+    connect(m_stepTestButton, &QPushButton::clicked, m_stepAssistant, &StepAssistant::start);
+    m_stepAssistant->m_onAvailability = [this] { updateStepButton(); };
+    // Setting a cursor this way is not a click on the plot: the trend keeps running.
+    connect(m_stepAssistant, &StepAssistant::cursorRequested, this, [this](int number, double t) {
+        if (m_ctx->plot)
+            m_ctx->plot->cursors()->setCursor(number, t);
+    });
 
     // Controller: how the PID settings are shown (both modes)
     auto *controllerGroup = new QGroupBox(tr("Controller"), body);
@@ -471,6 +484,7 @@ void AnalysisPanel::buildUi()
 void AnalysisPanel::setRecorder(const Recorder *recorder)
 {
     m_ctx->recorder = recorder;
+    m_stepAssistant->setRecorder(recorder);
     recompute();
 }
 
@@ -688,6 +702,9 @@ void AnalysisPanel::updateModeSwitch()
     m_closedLoopPage->setOverlaysShown(closed);
     m_ultimatePage->setOverlaysShown(ultimate);
     updateResultButtons();
+    if (!open)
+        m_stepAssistant->stop();
+    updateStepButton();
     if (changed && m_ctx->plot)
         m_ctx->plot->plot()->replot();
 }
@@ -950,6 +967,7 @@ void AnalysisPanel::rememberDataState()
 
 void AnalysisPanel::recompute()
 {
+    syncStepAssistant();
     m_hintOverride.clear();
     m_ctx->results.clear();
     m_ctx->integrating.reset();
@@ -1072,6 +1090,32 @@ void AnalysisPanel::updateFindButton()
             ? tr("Looks for the largest step of the controller output in the visible time range "
                  "(the whole recording if there is none) and places C1 and C2 around it.")
             : why);
+}
+
+void AnalysisPanel::syncStepAssistant()
+{
+    m_stepAssistant->m_coSpan = m_ctx->coSpan();
+    m_stepAssistant->setSignals(m_ctx->tags, m_ctx->settings.pvTagId, m_ctx->settings.deltaCoTagId,
+                                m_ctx->settings.processType);
+    updateStepButton();
+}
+
+void AnalysisPanel::updateStepButton()
+{
+    QString why;
+    if (m_ctx->settings.mode != AnalysisMode::OpenLoop) {
+        why = tr("The step test is for open-loop tests: choose Open loop.");
+    } else {
+        why = m_stepAssistant->missing();
+        const StepAssistant::Stage stage = m_stepAssistant->stage();
+        if (why.isEmpty() && stage != StepAssistant::Stage::Idle && stage != StepAssistant::Stage::Done)
+            why = tr("A step test is running below.");
+    }
+    m_stepTestButton->setEnabled(why.isEmpty());
+    m_stepTestButton->setToolTip(
+        why.isEmpty() ? tr("Guides you through a step test: check that the PV is steady, change "
+                           "the output, wait, then place C1 and C2.")
+                      : why);
 }
 
 void AnalysisPanel::rebuildSetpointTable()
@@ -1302,6 +1346,7 @@ void AnalysisPanel::refresh()
 
 void AnalysisPanel::resetData()
 {
+    m_stepAssistant->onDataReset();
     recompute();
 }
 
