@@ -117,6 +117,11 @@ class WriteController : public QObject
 public:
     WriteController(TagTableModel *model, QWidget *dialogParent, QObject *parent = nullptr);
 
+    /// v1.4.3: requestWrite() that returns the request id of the write it sent, or 0 when nothing
+    /// was sent (not connected, a refused check, a cancelled prompt). The reply is reported by
+    /// writeOutcome() with that id, always after this function has returned.
+    quint64 startWrite(mb::TagId id, double scaledValue);
+
 public slots:
     void requestWrite(mb::TagId id, double scaledValue);
     void requestWriteSelection(const QList<int> &rows);
@@ -144,6 +149,9 @@ signals:
     void message(const QString &text);
     /// v1.3.3: a write was answered (or abandoned at disconnect); see "Write log" above.
     void writeLogged(const mb::WriteLogEntry &entry);
+    /// v1.4.3: the reply of any write request, once per request: ok, or the reason it failed
+    /// ("No reply (disconnected)" when the connection ended first). Emitted before any warning box.
+    void writeOutcome(quint64 requestId, bool ok, const QString &result);
 
 private:
     friend class ::TstQuickWrite;
@@ -154,10 +162,11 @@ private:
         bool confirmed = false;
         bool dontAskAgain = false;
     };
-    /// Shared by requestWrite (quick = false) and requestQuickWrite (quick = true).
-    void writeValue(TagId id, double scaledValue, bool quick);
+    /// Shared by startWrite (quick = false) and requestQuickWrite (quick = true); returns the
+    /// request id, 0 when nothing was sent.
+    quint64 writeValue(TagId id, double scaledValue, bool quick);
     /// v1.3.4: the coil branch of writeValue (tag is a writable coil).
-    void writeCoil(const Tag &tag, double scaledValue, bool quick, quint64 generation);
+    quint64 writeCoil(const Tag &tag, double scaledValue, bool quick, quint64 generation);
 
     // Prompts are replaceable (tests); defaults are the real dialogs.
     std::function<QuickAnswer(const QString &question)> m_quickConfirmPrompt;

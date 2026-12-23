@@ -8,6 +8,7 @@
 #include "NumberSpinBox.h"
 #include "NumberText.h"
 #include "Recorder.h"
+#include "StepAssistant.h"
 #include "TrendPlot.h"
 #include "UltimatePage.h"
 
@@ -267,6 +268,10 @@ void AnalysisPanel::buildUi()
     cg->addWidget(m_cursorLabel);
     cg->addWidget(m_findStepButton);
     cg->addWidget(m_hintLabel);
+    m_stepAssistant = new StepAssistant(cursorsGroup);
+    m_stepAssistant->setObjectName(QStringLiteral("stepAssistant"));
+    m_stepAssistant->hide();
+    cg->addWidget(m_stepAssistant);
     col->addWidget(cursorsGroup);
     connect(m_findStepButton, &QPushButton::clicked, this, [this] { onFindStep(); });
 
@@ -872,6 +877,8 @@ void AnalysisPanel::onSetpointItemChanged(QListWidgetItem *item)
 
 // ---------------------------------------------------------------------------------------------
 // Find step
+
+StepAssistant *AnalysisPanel::stepAssistant() const { return m_stepAssistant; }
 
 void AnalysisPanel::onFindStep()
 {

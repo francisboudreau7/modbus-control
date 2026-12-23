@@ -9,6 +9,7 @@
 class QAction;
 class QDockWidget;
 class QLabel;
+class QMenu;
 
 namespace mb {
 
@@ -51,6 +52,9 @@ public:
         /// v1.3.3 File menu after Open...: "Open e&xample..." (AppController opens the examples
         /// folder in the file dialog).
         QAction *openExample = nullptr;
+        /// v1.4.3 File menu after Open example...: submenu "Open &recent" (AppController fills it:
+        /// "&1 name.mbproj" ... with the full path as tooltip, a separator and "&Clear list").
+        QMenu *recentMenu = nullptr;
         QAction *saveProject = nullptr;
         QAction *saveProjectAs = nullptr;
         /// "Save &session...": project + recording + cursors (.mbsession).

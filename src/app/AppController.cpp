@@ -1098,6 +1098,8 @@ void AppController::runDialog(QDialog &dialog)
     m_prompts.exec(dialog);
 }
 
+void AppController::offerRecovery() {}
+
 bool AppController::openProject(const QString &path)
 {
     return loadFrom(path);

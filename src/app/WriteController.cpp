@@ -290,7 +290,12 @@ WriteController::WriteController(TagTableModel *model, QWidget *dialogParent, QO
 
 void WriteController::requestWrite(TagId id, double scaledValue)
 {
-    writeValue(id, scaledValue, false);
+    startWrite(id, scaledValue);
+}
+
+quint64 WriteController::startWrite(TagId id, double scaledValue)
+{
+    return writeValue(id, scaledValue, false);
 }
 
 bool WriteController::stillSame(const Tag &tag) const
@@ -308,24 +313,23 @@ bool WriteController::stillSame(const Tag &tag) const
     return current == tag;
 }
 
-void WriteController::writeValue(TagId id, double scaledValue, bool quick)
+quint64 WriteController::writeValue(TagId id, double scaledValue, bool quick)
 {
     if (!m_connected) {
         emit message(tr("Not connected — cannot write."));
-        return;
+        return 0;
     }
     const int row = m_model->rowOf(id);
     if (row < 0)
-        return;
+        return 0;
     const Tag tag = m_model->tagAt(row);
     const int base = m_model->addressBase();
     if (!tag.isWritable())
-        return;
+        return 0;
     const quint64 generation = m_connectionGeneration;
 
     if (tag.isBit()) {
-        writeCoil(tag, scaledValue, quick, generation);
-        return;
+        return writeCoil(tag, scaledValue, quick, generation);
     }
 
     // 2. write limits
@@ -334,7 +338,7 @@ void WriteController::writeValue(TagId id, double scaledValue, bool quick)
                                   .arg(valueText(scaledValue), unitSuffix(tag), tag.name))
                + rich::paragraph(tr("'%1' accepts %2%3. Nothing was written.")
                                      .arg(tag.name, limitsText(tag), unitSuffix(tag))));
-        return;
+        return 0;
     }
 
     // 3. 32-bit tags need a valid reading
@@ -345,7 +349,7 @@ void WriteController::writeValue(TagId id, double scaledValue, bool quick)
                + checkList({tr("the connection (the connection bar shows Connected)"),
                             tr("the register number (%1)").arg(registerRange(tag, base)),
                             tr("the type and byte order (%1)").arg(toString(encodingOf(tag)))}));
-        return;
+        return 0;
     }
 
     // 3a. made writable and not read since
@@ -355,7 +359,7 @@ void WriteController::writeValue(TagId id, double scaledValue, bool quick)
                + checkList({tr("the register number (%1)").arg(m_model->registerText(tag)),
                             tr("the area (holding or input register)"),
                             tr("the type and byte order (%1)").arg(toString(encodingOf(tag)))}));
-        return;
+        return 0;
     }
 
     // 3b. tag whose encoding is not confirmed yet (32-bit), or a 16-bit tag flagged as probably
@@ -393,9 +397,9 @@ void WriteController::writeValue(TagId id, double scaledValue, bool quick)
             break;
         case EncodingAnswer::Detect:
             emit detectEncodingRequested(id);
-            return;
+            return 0;
         case EncodingAnswer::Cancel:
-            return;
+            return 0;
         }
     }
 
@@ -405,7 +409,7 @@ void WriteController::writeValue(TagId id, double scaledValue, bool quick)
         m_warn(rich::headline(tr("%1 is out of range for '%2'.").arg(valueText(scaledValue), tag.name))
                + rich::paragraph(tr("Type %1, gain %2, offset %3. Nothing was written.")
                                      .arg(typeText(tag), valueText(tag.gain), valueText(tag.offset))));
-        return;
+        return 0;
     }
 
     // 5. implausible current float
@@ -418,7 +422,7 @@ void WriteController::writeValue(TagId id, double scaledValue, bool quick)
                                      "device."))
                 + checkList({tr("the byte order (now %1)").arg(toString(encodingOf(tag))),
                              tr("the register number (%1)").arg(registerRange(tag, base))})))
-            return;
+            return 0;
     }
 
     const QString unit = unitSuffix(tag);
@@ -439,24 +443,24 @@ void WriteController::writeValue(TagId id, double scaledValue, bool quick)
         if (m_quickConfirm) {
             const QuickAnswer answer = m_quickConfirmPrompt(question);
             if (!answer.confirmed)
-                return;
+                return 0;
             if (answer.dontAskAgain)
                 setQuickConfirm(false);
         }
     } else if (!m_confirm(question)) {
-        return;
+        return 0;
     }
 
     // The dialogs run an event loop: the connection, the tag or its reading may have changed.
     if (!m_connected || generation != m_connectionGeneration) {
         emit message(tr("Not connected — cannot write."));
-        return;
+        return 0;
     }
     if (!stillSame(tag) || (wide && !m_model->goodValue(id))) {
         m_warn(rich::headline(tr("'%1' changed or lost its reading while the confirmation was open.")
                                   .arg(tag.name))
                + rich::paragraph(tr("Nothing was written.")));
-        return;
+        return 0;
     }
     const quint64 reqId = m_nextRequest++;
     m_pending.insert(reqId, {id});
@@ -467,14 +471,15 @@ void WriteController::writeValue(TagId id, double scaledValue, bool quick)
                                              m_server)});
     emit message(tr("Writing %1 to %2 '%3' ...").arg(valueText(scaledValue), registerRange(tag, base), tag.name));
     emit writeRegisters(reqId, tag.address, *raw);
+    return reqId;
 }
 
-void WriteController::writeCoil(const Tag &tag, double scaledValue, bool quick, quint64 generation)
+quint64 WriteController::writeCoil(const Tag &tag, double scaledValue, bool quick, quint64 generation)
 {
     const int base = m_model->addressBase();
     if (scaledValue != 0.0 && scaledValue != 1.0) {
         m_warn(rich::headline(tr("'%1' is a coil: write ON or OFF.").arg(tag.name)));
-        return;
+        return 0;
     }
     const bool on = scaledValue != 0.0;
 
@@ -484,7 +489,7 @@ void WriteController::writeCoil(const Tag &tag, double scaledValue, bool quick, 
                + rich::paragraph(tr("Nothing was written."))
                + checkList({tr("the coil number (%1)").arg(registerRange(tag, base)),
                             tr("the area (coil)")}));
-        return;
+        return 0;
     }
 
     const std::optional<double> current = m_model->goodValue(tag.id);
@@ -497,24 +502,24 @@ void WriteController::writeCoil(const Tag &tag, double scaledValue, bool quick, 
         if (m_quickConfirm) {
             const QuickAnswer answer = m_quickConfirmPrompt(question);
             if (!answer.confirmed)
-                return;
+                return 0;
             if (answer.dontAskAgain)
                 setQuickConfirm(false);
         }
     } else if (!m_confirm(question)) {
-        return;
+        return 0;
     }
 
     // The dialogs run an event loop: the connection or the tag may have changed.
     if (!m_connected || generation != m_connectionGeneration) {
         emit message(tr("Not connected — cannot write."));
-        return;
+        return 0;
     }
     if (!stillSame(tag)) {
         m_warn(rich::headline(tr("'%1' changed or lost its reading while the confirmation was open.")
                                   .arg(tag.name))
                + rich::paragraph(tr("Nothing was written.")));
-        return;
+        return 0;
     }
     const QList<quint16> bits{quint16(on ? 1 : 0)};
     const quint64 reqId = m_nextRequest++;
@@ -526,6 +531,7 @@ void WriteController::writeCoil(const Tag &tag, double scaledValue, bool quick, 
                                              m_server)});
     emit message(tr("Writing %1 to %2 '%3' ...").arg(bitText(scaledValue), registerRange(tag, base), tag.name));
     emit writeCoils(reqId, tag.address, bits);
+    return reqId;
 }
 
 void WriteController::requestWriteSelection(const QList<int> &rows)
@@ -834,6 +840,7 @@ void WriteController::onWriteFinished(quint64 requestId, const ModbusResult &res
 
     for (const WriteLogEntry &e : std::as_const(log))
         emit writeLogged(e);
+    emit writeOutcome(requestId, result.ok(), result.ok() ? QStringLiteral("OK") : result.message);
 
     if (result.ok()) {
         for (TagId id : ids)
@@ -892,6 +899,7 @@ void WriteController::setConnected(bool connected)
                 e.result = QStringLiteral("No reply (disconnected)");
                 emit writeLogged(e);
             }
+            emit writeOutcome(requestId, false, QStringLiteral("No reply (disconnected)"));
         }
         m_pendingLog.clear();
     }

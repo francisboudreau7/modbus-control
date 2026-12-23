@@ -147,6 +147,28 @@ class WriteController;
 ///   The automatic connection is cancelled when the user presses Connect, or a project or
 ///   session is opened or created, before started(); started() then does nothing and failed()
 ///   only shows the reason in the status bar.
+/// - Unsaved recordings (v1.4.3): a recording is unsaved when rows were added since it was
+///   started, opened or saved as a session, and it holds at least 30 s (a continued session: any
+///   new row). maybeSave() then asks, before anything that would lose it (close, Open session,
+///   Load simulation, Start a new recording): title "Unsaved recording", "The recording of the
+///   last 12 min is not saved. Save it as a session?" Save / Discard / Cancel. Save saves the
+///   session, which contains the project, so the project question is not asked too. New and Open project keep
+///   a live recording and only ask about the project. A CSV export does not count as saved.
+/// - Crash recovery (v1.4.3): while the recording is unsaved and has new rows, a snapshot goes to
+///   RecoveryStore every 60 s. The first failure of the session shows a status message, later ones
+///   nothing. The file is discarded when the recording is saved, discarded, cleared or replaced,
+///   and on a normal close. offerRecovery(), called by main() after the window is shown (not with --smoke): for the
+///   newest abandoned file asks (title "Recover recording") "Modbus Control did not close
+///   normally. Restore the recording of 14:03 (12 min)?" with Yes ("Restore") / No ("Discard").
+///   Restore opens it like a session, offline, untitled and unsaved, and adopts the file; the
+///   other abandoned files are deleted in both cases. Closing the box without an answer keeps them for the next
+///   start. A file that can't be read is deleted with a status message.
+/// - Recent files and hosts (v1.4.3, RecentList.h): a project or session that was opened or saved
+///   goes to the top of File > Open recent (examples and recovery files do not). Choosing an entry runs the same
+///   prompts as Open / Open session; a missing file is removed from the list with a warning. A
+///   server goes to the Host list when the connection is made (state Connected).
+/// - Guided step test (v1.4.3): StepAssistant (in the Analysis panel) writes through
+///   WriteController::startWrite and gets writeOutcome and the connection state.
 /// Every dialog goes through private seams (m_prompts, m_continuePrompt) whose defaults show
 /// the real dialogs; tests (TstAppController) replace them. QSettings keys are written under
 /// the application's organization/application names (tests use their own).
@@ -160,6 +182,8 @@ public:
 
     /// Loads a project (used for a file given on the command line). Shows errors in a box.
     bool openProject(const QString &path);
+    /// v1.4.3: offers the recording of a copy that did not close normally (see the class comment).
+    void offerRecovery();
 
 private:
     friend class ::TstAppController;
