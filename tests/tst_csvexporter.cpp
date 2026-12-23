@@ -24,13 +24,15 @@ QDateTime fixedStart()
                      QTimeZone::fromSecondsAheadOfUtc(-4 * 3600));
 }
 
-// Builds the expected text by hand (local wall time plus "+hh:mm" offset), so it is correct in
+// Builds the expected text by hand (local wall time plus "+hh:mm" offset, "Z" in UTC), so it is correct in
 // any local zone without reusing the exporter's expression.
 QString expectedTimestamp(const QDateTime &start, double t)
 {
     const QDateTime local = start.addMSecs(qRound64(t * 1000.0)).toLocalTime();
     const int offset = local.offsetFromUtc();
     const int minutes = qAbs(offset) / 60;
+    if (offset == 0)
+        return local.toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss.zzz")) + u'Z';
     return local.toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss.zzz"))
            + QString::asprintf("%c%02d:%02d", offset < 0 ? '-' : '+', minutes / 60, minutes % 60);
 }
