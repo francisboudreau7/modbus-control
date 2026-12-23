@@ -470,6 +470,7 @@ the usual confirmation, and it never places C2 by itself.
 <!-- picture: step-settled.png -->
 
 **Stop** ends the test and leaves the output where it is. So does a lost connection or a change of PV or CO.
+If a write gets no reply, check the output on the controller: the device may have applied it.
 If the PV was already drifting, the strip may never say that it has settled. Judge it yourself.
 
 ### What K, L and T mean
@@ -719,7 +720,8 @@ connect. When you connect, choose **Continue this recording**, **Start a new rec
 ### Unsaved and recovered recordings
 
 The application asks **Save**, **Discard** or **Cancel** before it loses a recording of at least 30 s that
-is not saved. A CSV export does not count as saving.
+is not saved. A CSV export does not count as saving. **File > New** and **File > Open...** also start an
+empty recording, because the old one belongs to the tags of the previous project.
 
 While a recording is not saved, a copy is written every minute. After a crash or power failure, the next
 start offers **Restore** or **Discard**. Restored data is not saved yet: save it as a session.

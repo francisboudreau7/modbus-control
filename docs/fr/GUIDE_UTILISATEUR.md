@@ -517,7 +517,8 @@ n'écrit jamais sans la confirmation habituelle, et il ne place jamais C2 de lui
 <!-- picture: step-settled.png -->
 
 **Arrêter** termine l'essai et laisse la sortie où elle est. Il en va de même pour une connexion perdue ou
-un changement de PV ou de CO. Si la PV dérivait déjà, la bande peut ne jamais indiquer qu'elle s'est
+un changement de PV ou de CO. Si une écriture reste sans réponse, vérifiez la sortie sur le régulateur :
+l'appareil l'a peut-être appliquée. Si la PV dérivait déjà, la bande peut ne jamais indiquer qu'elle s'est
 stabilisée. Jugez-en vous-même.
 
 ### Ce que signifient K, L et T
@@ -790,7 +791,8 @@ enregistrement**, **Commencer un nouvel enregistrement** ou **Annuler**.
 
 Le logiciel demande **Enregistrer**, **Ne pas tenir compte** ou **Annuler** avant de perdre un
 enregistrement d'au moins 30 s qui n'est pas sauvegardé. Une exportation CSV ne compte pas comme une
-sauvegarde.
+sauvegarde. **Fichier > Nouveau** et **Fichier > Ouvrir...** commencent aussi un enregistrement vide, parce que
+l'ancien appartient aux étiquettes du projet précédent.
 
 Tant qu'un enregistrement n'est pas sauvegardé, une copie est écrite chaque minute. Après un plantage ou une
 panne de courant, le démarrage suivant offre **Restaurer** ou **Supprimer**. Les données restaurées ne sont
