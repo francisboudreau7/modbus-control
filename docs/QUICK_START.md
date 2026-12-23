@@ -66,6 +66,8 @@ A step test changes the controller output once and watches how the process answe
 6. After about 3 minutes the strip says that the level looks settled. Check the curve yourself: is it
    really flat? Then click **Place C2 here**.
 
+![The guided step test, when the PV looks settled](images/en/step-settled.png)
+
 You can also do all this by hand, with **Quick write** and **Place cursors**. See
 [Analysis](USER_GUIDE.md#analysis-step-response) in the User Guide.
 
@@ -73,6 +75,8 @@ You can also do all this by hand, with **Quick write** and **Place cursors**. Se
 
 The **3. Model** group now shows a simple model of the tank. Its curve is drawn over the
 measured level.
+
+![K, L and T in the Analysis panel](images/en/results.png)
 
 | Value | What it means | You should find about |
 |---|---|---|

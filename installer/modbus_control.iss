@@ -2,11 +2,11 @@
 ;
 ; Normally compiled by installer\build_installer.ps1, which passes the defines below.
 ; Manual compile (all paths absolute):
-;   ISCC.exe /DAppVersion=1.4.2 /DSourceDir=<repo>\out\install /DRepoDir=<repo> ^
+;   ISCC.exe /DAppVersion=1.4.3 /DSourceDir=<repo>\out\install /DRepoDir=<repo> ^
 ;            /O<repo>\out\installer installer\modbus_control.iss
 
 #ifndef AppVersion
-  #define AppVersion "1.4.2"
+  #define AppVersion "1.4.3"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\out\install"
@@ -63,6 +63,7 @@ Source: "{#RepoDir}\examples\*.mbproj"; DestDir: "{app}\examples"; Flags: ignore
 Source: "{#RepoDir}\examples\*.mbloop"; DestDir: "{app}\examples"; Flags: ignoreversion
 Source: "{#RepoDir}\docs\*.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "{#RepoDir}\docs\fr\*.md"; DestDir: "{app}\docs\fr"; Flags: ignoreversion
+Source: "{#RepoDir}\docs\images\*"; DestDir: "{app}\docs\images"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RepoDir}\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]

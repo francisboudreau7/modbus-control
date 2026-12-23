@@ -268,6 +268,10 @@ INLINE_CODE = re.compile(r"(`+)(?:(?!\1).)+?\1", re.S)
 LINK = re.compile(r"(?<!!)\[((?:[^\[\]]|\[[^\]]*\])*)\]\(([^)\s]+)((?:\s+\"[^\"]*\")?)\)")
 
 
+IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)\)")
+IMAGE_DIR = "docs/images/"
+
+
 def rewrite_links(doc: Doc, docs_by_rel: dict[str, Doc]) -> None:
     src_dir = PurePosixPath(doc.rel).parent
 
@@ -328,6 +332,17 @@ def rewrite_links(doc: Doc, docs_by_rel: dict[str, Doc]) -> None:
                     return m.group(0)
                 return f"[{m.group(1)}]({new}{m.group(3)})"
 
+            def image(m):
+                """docs/images/... is copied to site_src/images/... (see main())."""
+                repo_path = posixpath.normpath(str(src_dir / m.group(2)))
+                if not repo_path.startswith(IMAGE_DIR) or not (ROOT / repo_path).is_file():
+                    fail(f"{doc.rel}: picture not found in {IMAGE_DIR}: {m.group(2)}")
+                    return m.group(0)
+                there = PurePosixPath("images") / repo_path[len(IMAGE_DIR):]
+                here = (PurePosixPath(doc.lang) / page).parent
+                return f"![{m.group(1)}]({posixpath.relpath(str(there), str(here))})"
+
+            chunk = IMAGE.sub(image, chunk)
             chunk = LINK.sub(sub, chunk)
             chunk = re.sub(r"\x00(\d+)\x00", lambda m: masked[int(m.group(1))], chunk)
             out.append(chunk)
@@ -515,6 +530,8 @@ def main() -> int:
 
     if OUT.exists():
         shutil.rmtree(OUT)
+    if (ROOT / IMAGE_DIR).is_dir():
+        shutil.copytree(ROOT / IMAGE_DIR, OUT / "images")
 
     nav_order: dict[str, list[str]] = {}
     for d in docs.values():

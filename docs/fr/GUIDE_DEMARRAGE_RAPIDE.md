@@ -68,6 +68,8 @@ Un essai à l'échelon change une seule fois la sortie du régulateur, puis obse
 6. Après environ 3 minutes, la bande indique que le niveau semble stabilisé. Vérifiez la courbe vous-même :
    est-elle vraiment plate? Cliquez ensuite sur **Placer C2 ici**.
 
+![L'essai à l'échelon guidé, quand la PV semble stabilisée](../images/fr/step-settled.png)
+
 Vous pouvez aussi tout faire à la main, avec **Écriture rapide** et **Placer les curseurs**. Voir
 [Analyse](GUIDE_UTILISATEUR.md#analyse-réponse-à-léchelon) dans le Guide de l'utilisateur.
 
@@ -75,6 +77,8 @@ Vous pouvez aussi tout faire à la main, avec **Écriture rapide** et **Placer l
 
 Le groupe **3. Modèle** affiche maintenant un modèle simple du réservoir. Sa courbe est tracée par-dessus
 le niveau mesuré.
+
+![K, L et T dans le panneau Analyse](../images/fr/results.png)
 
 | Valeur | Signification | Vous devriez trouver environ |
 |---|---|---|

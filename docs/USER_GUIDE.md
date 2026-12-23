@@ -27,7 +27,7 @@ the [test server](TEST_SERVER.md) or the [Loop simulator](LOOP_SIMULATOR.md).
 The menus are File, Export, View, Simulation, Options and Help. To reopen a closed panel, use the
 **View** menu. The window size and layout are remembered.
 
-<!-- picture: main-window.png -->
+![The main window after a step test: trend, Analysis panel and tag table](images/en/main-window.png)
 
 **Help > Quick Start** and **Help > User Guide** open the guides online, or the installed copy when the
 browser cannot be opened.
@@ -95,14 +95,14 @@ connects.
 2. Pick a level, flow or temperature loop. Each entry has a short description.
 3. Click **Load**. Answer the save question if the project has unsaved changes.
 
-<!-- picture: load-simulation.png -->
+![The Load simulation window](images/en/load-simulation.png)
 
 The application waits up to 10 s for the simulator to listen, then connects by itself. If a simulator it
 opened is still running, it asks whether to restart it. If another program already uses the simulator's
 port, close that program and try again. Closing Modbus Control closes the simulator that it opened, never
 one you started yourself.
 
-<!-- picture: simulator.png -->
+![The Loop Simulator: the tank and the faceplate of the controller](images/en/simulator.png)
 
 ## Tags
 
@@ -465,9 +465,9 @@ the usual confirmation, and it never places C2 by itself.
 5. When the curve looks settled, check it and click **Place C2 here**.
 6. Read the results, then click **Write the previous output back...**.
 
-<!-- picture: step-prepare.png -->
+![The guided step test, before the step is written](images/en/step-prepare.png)
 
-<!-- picture: step-settled.png -->
+![The guided step test, when the PV looks settled](images/en/step-settled.png)
 
 **Stop** ends the test and leaves the output where it is. So does a lost connection or a change of PV or CO.
 If a write gets no reply, check the output on the controller: the device may have applied it.
@@ -487,7 +487,7 @@ them from the curve.
 A large K means a sensitive process. A large L compared with T makes the loop hard to control: the panel
 shows **L/T**. Below 0.3 is easy. Above 1, the delay dominates.
 
-<!-- picture: results.png -->
+![K, L and T in the Analysis panel](images/en/results.png)
 
 ### The model (group 3. Model)
 

@@ -28,7 +28,7 @@ exercer sans matériel, utilisez le [serveur de test](../TEST_SERVER.md) (en ang
 Les menus sont Fichier, Exporter, Affichage, Simulation, Options et Aide. Pour rouvrir un panneau fermé,
 utilisez le menu **Affichage**. La taille et la disposition de la fenêtre sont mémorisées.
 
-<!-- picture: main-window.png -->
+![La fenêtre principale après un essai à l'échelon : tendance, panneau Analyse et tableau des étiquettes](../images/fr/main-window.png)
 
 **Aide > Démarrage rapide** et **Aide > Guide de l'utilisateur** ouvrent les guides en ligne, ou la copie
 installée quand le navigateur ne peut pas être ouvert.
@@ -101,14 +101,14 @@ simulateur de boucle et se connecte.
 3. Cliquez sur **Charger**. Répondez à la question d'enregistrement si le projet a des modifications non
    enregistrées.
 
-<!-- picture: load-simulation.png -->
+![La fenêtre Charger une simulation](../images/fr/load-simulation.png)
 
 Le logiciel attend jusqu'à 10 s que le simulateur soit à l'écoute, puis se connecte tout seul. Si un
 simulateur qu'il a ouvert fonctionne encore, il demande s'il faut le redémarrer. Si un autre programme
 utilise déjà le port du simulateur, fermez ce programme et réessayez. La fermeture de Modbus Control ferme
 le simulateur qu'il a ouvert, jamais celui que vous avez démarré vous-même.
 
-<!-- picture: simulator.png -->
+![Le simulateur de boucle : le réservoir et la face avant du régulateur](../images/fr/simulator.png)
 
 ## Étiquettes
 
@@ -512,9 +512,9 @@ n'écrit jamais sans la confirmation habituelle, et il ne place jamais C2 de lui
 5. Quand la courbe semble stabilisée, vérifiez-la et cliquez sur **Placer C2 ici**.
 6. Lisez les résultats, puis cliquez sur **Réécrire la sortie précédente...**.
 
-<!-- picture: step-prepare.png -->
+![L'essai à l'échelon guidé, avant l'écriture de l'échelon](../images/fr/step-prepare.png)
 
-<!-- picture: step-settled.png -->
+![L'essai à l'échelon guidé, quand la PV semble stabilisée](../images/fr/step-settled.png)
 
 **Arrêter** termine l'essai et laisse la sortie où elle est. Il en va de même pour une connexion perdue ou
 un changement de PV ou de CO. Si une écriture reste sans réponse, vérifiez la sortie sur le régulateur :
@@ -535,7 +535,7 @@ Vous pouvez les lire sur la courbe.
 Un grand K signifie un procédé sensible. Un grand L par rapport à T rend la boucle difficile à commander :
 le panneau montre **L/T**. Sous 0.3, c'est facile. Au-dessus de 1, le retard domine.
 
-<!-- picture: results.png -->
+![K, L et T dans le panneau Analyse](../images/fr/results.png)
 
 ### Le modèle (groupe 3. Modèle)
 
