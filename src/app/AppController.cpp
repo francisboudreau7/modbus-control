@@ -23,6 +23,7 @@
 #include "RecoveryStore.h"
 #include "RichText.h"
 #include "SessionIO.h"
+#include "StepAssistant.h"
 #include "TagTableModel.h"
 #include "TagTableWidget.h"
 #include "TrendPlot.h"
@@ -298,6 +299,8 @@ void AppController::wireConnection()
         updateRegisterLocks();
         m_window->connectionBar()->setState(state, detail);
         m_window->setConnectionStatus(state, detail);
+        // Before the writes: they are given up on a disconnect, and the step test must end first.
+        m_window->analysisPanel()->stepAssistant()->setConnected(state == ConnectionState::Connected);
         m_writes->setConnected(state == ConnectionState::Connected);
         if (QuickWritePanel *panel = m_window->quickWritePanel())
             panel->setConnected(state == ConnectionState::Connected);
@@ -418,6 +421,13 @@ void AppController::wireWrites()
             Qt::QueuedConnection);
     connect(m_worker, &PollWorker::writeFinished, m_writes, &WriteController::onWriteFinished);
     connect(m_writes, &WriteController::message, this,
+            [this](const QString &text) { m_window->showStatusMessage(text); });
+    StepAssistant *assistant = m_window->analysisPanel()->stepAssistant();
+    assistant->setWriter([writes = QPointer<WriteController>(m_writes)](TagId id, double value) {
+        return writes ? writes->startWrite(id, value) : quint64(0);
+    });
+    connect(m_writes, &WriteController::writeOutcome, assistant, &StepAssistant::onWriteOutcome);
+    connect(assistant, &StepAssistant::message, this,
             [this](const QString &text) { m_window->showStatusMessage(text); });
     connect(m_window->tagTable(), &TagTableWidget::detectEncodingRequested, m_encoding,
             &EncodingMonitor::detectNow);

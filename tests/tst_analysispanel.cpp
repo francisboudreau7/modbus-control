@@ -6,6 +6,7 @@
 #include "Recorder.h"
 #include "SampleBatch.h"
 #include "StepAnalysis.h"
+#include "StepAssistant.h"
 #include "Tag.h"
 #include "Tuning.h"
 #include "TrendPlot.h"
@@ -300,6 +301,10 @@ private slots:
     void integratingContext();
     void integratingModeButtonsAndHint();
     void reportApiOpenLoop();
+    void stepTestButton();
+    void stepTestSetsCursorsAndResults();
+    void stepTestStopsOnModeChangeAndReset();
+    void stepTestUsesTheCoRange();
 };
 
 void TstAnalysisPanel::constructs()
@@ -2723,6 +2728,187 @@ void TstAnalysisPanel::reportApiOpenLoop()
     QCOMPARE(fx.panel.areaName(), QStringLiteral("Ultimate test"));
     QCOMPARE(fx.panel.availableReportKinds(),
              (QList<Kind>{Kind::Settings, Kind::Results, Kind::Checks, Kind::Tuning}));
+}
+
+namespace {
+
+/// A step test through the panel: rows are appended by hand, the assistant ticked once a second.
+struct StepFx {
+    Recorder rec;
+    TrendPlot plot;
+    AnalysisPanel panel;
+    double t = 0.0;
+    double co = 20.0;
+    double pv = 50.0;
+
+    explicit StepFx(bool writableCo = true)
+    {
+        QList<Tag> tags = standardTags();
+        tags[0].writable = writableCo;
+        plot.setRecorder(&rec);
+        plot.setTags(tags);
+        panel.setRecorder(&rec);
+        panel.setPlot(&plot);
+        panel.setTags(tags);
+        AnalysisSettings s;
+        s.pvTagId = kPv;
+        s.setpointTagIds = {kPv};
+        s.deltaCoTagId = kCo;
+        panel.setSettings(s);
+        panel.stepAssistant()->setWriter([this](TagId, double value) -> quint64 {
+            co = value;
+            return 1;
+        });
+    }
+    void run(double seconds)
+    {
+        const int rows = int(std::lround(seconds * 10));
+        for (int i = 1; i <= rows; ++i) {
+            t += 0.1;
+            pv += (50.0 + (co - 20.0) - pv) * (1.0 - std::exp(-0.1 / 4.0));
+            SampleBatch b;
+            b.t = t;
+            b.samples = {good(kCo, co), good(kPv, pv), good(kOther, 1.0)};
+            rec.append(b);
+            if (i % 10 == 0 || i == rows) {
+                panel.refresh();
+                panel.stepAssistant()->tick();
+            }
+        }
+    }
+};
+
+} // namespace
+
+void TstAnalysisPanel::stepTestButton()
+{
+    Fx fx(false);
+    auto *button = child<QPushButton>(fx.panel, "stepTestButton");
+    StepAssistant *assistant = fx.panel.stepAssistant();
+    QVERIFY(button && assistant);
+    QCOMPARE(button->text(), QStringLiteral("Step test..."));
+    QVERIFY(!assistant->isVisibleTo(&fx.panel));
+    QVERIFY(!button->isEnabled());
+    QCOMPARE(button->toolTip(), assistant->missing());
+    QVERIFY(button->toolTip().startsWith(QStringLiteral("Choose the PV")));
+    fx.apply([](AnalysisSettings &a) {
+        a.pvTagId = kPv;
+        a.deltaCoTagId = kCo;
+    });
+    QCOMPARE(button->toolTip(), QStringLiteral("Connect first."));
+    assistant->setConnected(true);
+    QVERIFY(button->isEnabled());
+    QVERIFY(button->toolTip().startsWith(QStringLiteral("Guides you")));
+
+    button->click();
+    QCOMPARE(assistant->stage(), StepAssistant::Stage::Prepare);
+    QVERIFY(assistant->isVisibleTo(&fx.panel));
+    QVERIFY(!button->isEnabled());
+    QCOMPARE(button->toolTip(), QStringLiteral("A step test is running below."));
+    assistant->stop();
+    QVERIFY(button->isEnabled());
+    QVERIFY(!assistant->isVisibleTo(&fx.panel));
+
+    // Open loop only.
+    child<QToolButton>(fx.panel, "closedLoopButton")->click();
+    QVERIFY(!button->isEnabled());
+    QVERIFY(button->toolTip().contains(QStringLiteral("Open loop")));
+    child<QToolButton>(fx.panel, "openLoopButton")->click();
+    QVERIFY(button->isEnabled());
+
+    // Removing the CO tag ends a test through the panel.
+    button->click();
+    QSignalSpy messages(assistant, &StepAssistant::message);
+    QList<Tag> tags = standardTags();
+    tags.removeFirst();
+    fx.panel.setTags(tags);
+    QCOMPARE(assistant->stage(), StepAssistant::Stage::Idle);
+    QCOMPARE(messages.count(), 1);
+    QVERIFY(!button->isEnabled());
+}
+
+void TstAnalysisPanel::stepTestSetsCursorsAndResults()
+{
+    StepFx fx;
+    StepAssistant *assistant = fx.panel.stepAssistant();
+    assistant->setConnected(true);
+    fx.run(20);
+    QSignalSpy interacted(fx.plot.cursors(), &PlotCursors::interacted);
+    child<QPushButton>(fx.panel, "stepTestButton")->click();
+    child<QDoubleSpinBox>(*assistant, "newValueSpin")->setValue(30.0);
+    child<QPushButton>(*assistant, "writeButton")->click();
+    fx.run(2);
+    QCOMPARE(assistant->stage(), StepAssistant::Stage::Watching);
+    // The strip does not make the dock any wider.
+    QVERIFY(assistant->minimumSizeHint().width()
+            <= child<QGroupBox>(fx.panel, "signalsGroup")->minimumSizeHint().width());
+    QVERIFY(fx.plot.cursors()->hasC1() && !fx.plot.cursors()->hasC2());
+    QVERIFY(std::abs(fx.plot.cursors()->c1() - 20.0) < 0.05);
+    fx.run(60);
+    QCOMPARE(assistant->stage(), StepAssistant::Stage::Ready);
+    child<QPushButton>(*assistant, "placeC2Button")->click();
+    QCOMPARE(assistant->stage(), StepAssistant::Stage::Done);
+    QVERIFY(std::abs(fx.plot.cursors()->c2() - fx.t) < 0.05);
+    QCOMPARE(interacted.count(), 0); // the trend keeps running
+    QCOMPARE(fx.panel.results().size(), 1);
+    QVERIFY(fx.panel.results().at(0).valid);
+    QVERIFY(table(fx.panel, "resultsTable")->rowCount() > 0);
+    QVERIFY(child<QPushButton>(fx.panel, "stepTestButton")->isEnabled());
+
+    // Moving a cursor by hand is allowed and changes nothing in the strip.
+    fx.plot.cursors()->setC2(40.0);
+    QCOMPARE(assistant->stage(), StepAssistant::Stage::Done);
+}
+
+void TstAnalysisPanel::stepTestStopsOnModeChangeAndReset()
+{
+    StepFx fx;
+    StepAssistant *assistant = fx.panel.stepAssistant();
+    assistant->setConnected(true);
+    fx.run(20);
+    assistant->start();
+    child<QToolButton>(fx.panel, "ultimateButton")->click();
+    QCOMPARE(assistant->stage(), StepAssistant::Stage::Idle);
+    child<QToolButton>(fx.panel, "openLoopButton")->click();
+
+    // A mode set by loading a project stops it too.
+    assistant->start();
+    AnalysisSettings s = fx.panel.settings();
+    s.mode = AnalysisMode::ClosedLoop;
+    fx.panel.setSettings(s);
+    QCOMPARE(assistant->stage(), StepAssistant::Stage::Idle);
+    s.mode = AnalysisMode::OpenLoop;
+    fx.panel.setSettings(s);
+
+    assistant->start();
+    QSignalSpy messages(assistant, &StepAssistant::message);
+    fx.rec.clear();
+    fx.panel.resetData();
+    QCOMPARE(assistant->stage(), StepAssistant::Stage::Idle);
+    QCOMPARE(messages.count(), 1);
+
+    assistant->start();
+    child<QComboBox>(fx.panel, "processTypeCombo")->setCurrentIndex(1);
+    QCOMPARE(assistant->stage(), StepAssistant::Stage::Idle);
+}
+
+void TstAnalysisPanel::stepTestUsesTheCoRange()
+{
+    StepFx fx(false);
+    fx.panel.stepAssistant()->setConnected(true);
+    AnalysisSettings s = fx.panel.settings();
+    s.coRangeMin = 0.0;
+    s.coRangeMax = 1000.0; // 1 % is 10
+    fx.panel.setSettings(s);
+    fx.run(20);
+    fx.panel.stepAssistant()->start();
+    fx.run(3);
+    fx.co = 25.0;
+    fx.run(6);
+    QCOMPARE(fx.panel.stepAssistant()->stage(), StepAssistant::Stage::Prepare);
+    fx.co = 45.0;
+    fx.run(4);
+    QCOMPARE(fx.panel.stepAssistant()->stage(), StepAssistant::Stage::Watching);
 }
 
 QTEST_MAIN(TstAnalysisPanel)

@@ -22,6 +22,7 @@
 #include "SimulatorLauncher.h"
 #include "TagTableModel.h"
 #include "TagTableWidget.h"
+#include "StepAssistant.h"
 #include "TrendPlot.h"
 #include "WriteController.h"
 #include "WriteLogPanel.h"
@@ -3493,6 +3494,80 @@ private slots:
         QTest::qWait(200);
         QVERIFY(ctl->m_state == ConnectionState::Disconnected);
         d.warnings.clear();
+        noUnexpected();
+    }
+
+    void guidedStepTestOnTheFlowSimulator()
+    {
+        QProcess sim;
+        sim.start(QStringLiteral(MC_LOOP_SIM_PATH),
+                  {QStringLiteral("--headless"), QStringLiteral("--port"), QStringLiteral("0"),
+                   QStringLiteral("--scenario"),
+                   QStringLiteral(MC_EXAMPLES_DIR "/flow201-step.mbloop")});
+        const auto stopSim = qScopeGuard([&sim] {
+            sim.kill();
+            sim.waitForFinished(5000);
+        });
+        QVERIFY(sim.waitForStarted(10000));
+        static const QRegularExpression re(QStringLiteral("Listening on [^:]+:(\\d+)"));
+        QString output;
+        QTRY_VERIFY_WITH_TIMEOUT((output += QString::fromLocal8Bit(sim.readAll())).contains(re), 10000);
+
+        QVERIFY(ctl->loadFrom(QStringLiteral(MC_EXAMPLES_DIR "/flow201.mbproj")));
+        ConnectionSettings s = win->connectionBar()->settings();
+        s.port = static_cast<quint16>(re.match(output).captured(1).toUInt());
+        win->connectionBar()->setSettings(s);
+        StepAssistant *assistant = win->analysisPanel()->stepAssistant();
+        QCOMPARE(assistant->missing(), QStringLiteral("Connect first."));
+        connectButton()->click();
+        waitState(ConnectionState::Connected);
+        QVERIFY(assistant->missing().isEmpty());
+        assistant->start();
+        const auto button = [assistant](const char *name) {
+            return assistant->findChild<QPushButton *>(QLatin1String(name));
+        };
+        const auto headline = [assistant] {
+            assistant->tick(); // the panel may be behind another tab, where its timer is stopped
+            return assistant->findChild<QLabel *>(QStringLiteral("stageLabel"))->text();
+        };
+        QTRY_VERIFY2_WITH_TIMEOUT(headline().startsWith(QStringLiteral("The PV is steady")),
+                                  qPrintable(headline()), 30000);
+
+        assistant->findChild<QDoubleSpinBox *>(QStringLiteral("newValueSpin"))->setValue(60.0);
+        QVERIFY(button("writeButton")->isEnabled());
+        // Refused in the confirmation: nothing is written and the test is still being prepared.
+        d.confirms << false;
+        button("writeButton")->click();
+        QVERIFY(assistant->stage() == StepAssistant::Stage::Prepare);
+        d.confirms << true;
+        button("writeButton")->click();
+        QTRY_VERIFY2_WITH_TIMEOUT(headline().contains(QStringLiteral("looks settled")),
+                                  qPrintable(headline()), 40000);
+        PlotCursors *cursors = win->trendPlot()->cursors();
+        QVERIFY(std::isfinite(cursors->c1()));
+        button("placeC2Button")->click();
+        QVERIFY(cursors->c2() > cursors->c1());
+        const QList<StepResult> results = win->analysisPanel()->results();
+        QCOMPARE(results.size(), 1);
+        QVERIFY(results.first().valid);
+        QVERIFY(std::abs(results.first().deltaCo.value_or(0.0) - 10.0) < 0.01);
+        QVERIFY(results.first().gain.value_or(0.0) > 0.0);
+
+        d.confirms << true;
+        button("restoreButton")->click();
+        QTRY_COMPARE_WITH_TIMEOUT(ctl->m_recorder.valueAt(ctl->m_recorder.size() - 1, 3), 50.0, 5000);
+
+        // The connection is lost while a new test has written its step.
+        button("newTestButton")->click();
+        assistant->findChild<QDoubleSpinBox *>(QStringLiteral("newValueSpin"))->setValue(55.0);
+        d.confirms << true;
+        button("writeButton")->click();
+        QTRY_VERIFY_WITH_TIMEOUT((assistant->tick(), assistant->stage() == StepAssistant::Stage::Watching), 10000);
+        QSignalSpy messages(assistant, &StepAssistant::message);
+        disconnectLive();
+        QVERIFY(assistant->stage() == StepAssistant::Stage::Idle);
+        QCOMPARE(messages.size(), 1);
+        QVERIFY(messages.first().first().toString().contains(QStringLiteral("The output stays at 55 %")));
         noUnexpected();
     }
 
