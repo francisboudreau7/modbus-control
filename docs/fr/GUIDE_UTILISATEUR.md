@@ -253,7 +253,7 @@ Le logiciel vérifie les étiquettes 16 bits quand vous les ajoutez ou les dépl
 connexion. Une étiquette suspecte affiche l'icône d'avertissement, et un message offre :
 
 - **Passer à float32 CDAB à HR 110** (avec l'ordre et le registre de votre étiquette) : l'étiquette devient
-  le nombre à virgule flottante. Son gain, son décalage et ses valeurs rapides sont remis à zéro. Ses limites
+  le nombre à virgule flottante. Son gain, son décalage et ses valeurs rapides sont réinitialisés. Ses limites
   sont conservées.
 - **Conserver int16** : l'étiquette est vraiment sur 16 bits. La réponse est enregistrée dans le projet.
 - **Décider plus tard** : l'étiquette reste signalée.

@@ -47,7 +47,7 @@ The trend draws the level and the output as they are read, ten times per second.
 50 %: the tank receives as much water as it loses.
 
 - The mouse wheel zooms in time. Dragging with the right button moves the view.
-- **Window**, above the trend, sets how much time you see. Choose **5 min**: the test lasts about
+- The list above the trend sets how much time you see. Choose **5 min**: the test lasts about
   3 minutes.
 
 ## 3. Do the step test

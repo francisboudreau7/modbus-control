@@ -376,7 +376,7 @@ The application did not write it: check the Write log. See [the CM50 notes](CM50
 
 Each plotted tag is one curve. The X axis is time in seconds since the first connection.
 
-- **Window**: 60 s, 5 min, 30 min or All.
+- The list above the trend sets how much time you see: **60 s**, **5 min**, **30 min** or **All**.
 - **Pause** freezes the view. Recording continues. **Run** returns to the newest data.
 - **Fit Y** fits both Y axes to the visible data and sets them to Auto.
 - **Clear data** asks, then discards the recording and the cursors. Time restarts at 0.
@@ -544,9 +544,9 @@ one. If steps up and down differ, check the valve. Kept results are saved in the
 
 ### Tune from the step test
 
-1. In **Controller**, choose what your controller's faceplate shows: **Form** (**Ideal (ISA)**, **Series
-   (interacting)** or **Parallel**), **Gain** (**Kp** or **PB (%)**) and **Integral** (**Time** or
-   **Repeats/min**). The panel converts for you, so you can type the values straight into the controller.
+1. In **Controller**, choose what your controller's faceplate shows, in the three lists: the form (**Ideal
+   (ISA)**, **Series (interacting)** or **Parallel**), the gain (**Kp** or **PB (%)**) and the integral
+   (**Time** or **Repeats/min**). The panel converts for you, so you can type the values straight into the controller.
 2. In **4. Tuning**, choose a **Rule**.
 3. For IMC / lambda or SIMC, set **λ**. **Auto (= L)** uses λ = L. A larger λ gives a gentler controller.
 4. Read the row for P, PI or PID. Tick **Ti, Td in minutes** if your controller uses minutes.

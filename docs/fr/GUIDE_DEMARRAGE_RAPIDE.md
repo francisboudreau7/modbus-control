@@ -48,7 +48,7 @@ La tendance trace le niveau et la sortie à mesure qu'ils sont lus, dix fois par
 sont plates, à environ 50 % : le réservoir reçoit autant d'eau qu'il en perd.
 
 - La molette de la souris zoome dans le temps. Un glisser avec le bouton droit déplace la vue.
-- **Fenêtre**, au-dessus de la tendance, règle la durée affichée. Choisissez **5 min** : l'essai dure
+- La liste au-dessus de la tendance règle la durée affichée. Choisissez **5 min** : l'essai dure
   environ 3 minutes.
 
 ## 3. Faire l'essai à l'échelon
