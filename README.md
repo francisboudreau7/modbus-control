@@ -66,7 +66,7 @@ They are also online: **https://francisboudreau7.github.io/modbus-control/**
 - Test server with simulated signals and faults ([guide](docs/TEST_SERVER.md))
 
 **For safety**
-- Every write is confirmed, checked against limits and logged (only quick writes can be set not to ask)
+- Every write is confirmed, checked against limits and logged (only 16-bit quick writes can be set not to ask)
 - Register settings are locked while connected; a teacher can lock the whole tag configuration
 
 ## Build from source

@@ -24,7 +24,7 @@ Facts to look up. To learn how to do something, see the [User Guide](USER_GUIDE.
 | View | - | Show or hide each panel. |
 | Simulation > Load simulation... | - | Load a simulation. |
 | Options > Use 1-based register numbers | - | Numbering of registers. |
-| Options > Confirm quick writes | - | Ask before 16-bit and coil quick writes. |
+| Options > Confirm quick writes | - | Ask before 16-bit quick writes. Coils and 32-bit tags always ask. |
 | Options > Lock tag configuration | - | Teacher lock. |
 | Options > Language | - | System, English or French. |
 | Help | - | Quick Start, User Guide, About. |

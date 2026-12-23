@@ -25,7 +25,7 @@ voyez le [Guide de l'utilisateur](GUIDE_UTILISATEUR.md).
 | Affichage | - | Afficher ou masquer chaque panneau. |
 | Simulation > Charger une simulation... | - | Charger une simulation. |
 | Options > Numéroter les registres à partir de 1 | - | Numérotation des registres. |
-| Options > Confirmer les écritures rapides | - | Demander avant les écritures rapides 16 bits et de bobines. |
+| Options > Confirmer les écritures rapides | - | Demander avant les écritures rapides 16 bits. Les bobines et les étiquettes 32 bits demandent toujours. |
 | Options > Verrouiller la configuration des étiquettes | - | Verrou de l'enseignant. |
 | Options > Langue | - | Système, anglais ou français. |
 | Aide | - | Démarrage rapide, Guide de l'utilisateur, À propos. |

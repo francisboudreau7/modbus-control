@@ -304,11 +304,11 @@ Quick writes send a preset value with one click, for example a setpoint you chan
 2. Open the **Quick write** panel. It shows the buttons for each tag, such as **A: 50**.
 3. Click a button and confirm. The buttons are disabled while not connected.
 
-For 16-bit tags and coils, the question has a box **Don't ask again this session**. After you tick it, all
-quick writes to 16-bit tags and coils are sent without asking until you restart. Unticking
+For 16-bit tags, the question has a box **Don't ask again this session**. After you tick it, all quick
+writes to 16-bit tags are sent without asking until you restart. Unticking
 **Options > Confirm quick writes** does the same. To ask again, tick that option. It is ticked at start.
 
-Quick writes to 32-bit tags always ask. So do writes from the **Value** column and **Write selected...**.
+Quick writes to coils and 32-bit tags always ask. So do writes from the **Value** column and **Write selected...**.
 
 ### Write safety
 

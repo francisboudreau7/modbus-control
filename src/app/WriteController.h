@@ -77,7 +77,7 @@ class TagTableModel;
 /// requestQuickWrite: same checks as requestWrite. 16-bit tags: while quickConfirm() is on the
 /// confirmation has a check box "Don't ask again this session"; when it is ticked and the
 /// write confirmed, quick confirmation turns off (quickConfirmChanged); while it is off the
-/// write is sent without asking. 32-bit tags are always confirmed with the normal
+/// write is sent without asking. 32-bit tags and coils are always confirmed with the normal
 /// confirmation (no check box), whatever quickConfirm() says.
 ///
 /// onWriteFinished: success -> message "Write OK: ..."; failure -> message "Write failed: ..." (no dialog) and
@@ -102,8 +102,8 @@ class TagTableModel;
 /// (anything else -> warning "'X' is a coil: write ON or OFF."). Checks 1, 3a and the
 /// confirmation apply (limits, the 32-bit and encoding checks and the implausible check do not).
 /// The confirmation reads "Switch 'Pump' ON?" (or OFF), rows "Current state: OFF" (or
-/// "unknown") / "New state: ON", note "CO 12 · FC05". Quick writes of coils follow the 16-bit
-/// quickConfirm rule (the check box is offered). Then writeCoils is emitted (one coil: FC05).
+/// "unknown") / "New state: ON", note "CO 12 · FC05". Quick writes of coils
+/// always ask, whatever quickConfirm() says (v1.4.3). Then writeCoils is emitted (one coil: FC05).
 /// requestWriteSelection: either all rows are writable holding registers (as above) or all are
 /// writable coils, contiguous by address (at most 1968); a mix is refused ("Select either
 /// registers or coils, not both."). The values dialog offers ON/OFF per coil; one writeCoils with

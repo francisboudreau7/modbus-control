@@ -330,14 +330,13 @@ souvent.
 2. Ouvrez le panneau **Écriture rapide**. Il montre les boutons de chaque étiquette, comme **A: 50**.
 3. Cliquez sur un bouton et confirmez. Les boutons sont désactivés hors connexion.
 
-Pour les étiquettes 16 bits et les bobines, la question a une case **Ne plus demander durant cette
-session**. Après que vous l'avez cochée, toutes les écritures rapides vers des étiquettes 16 bits et des
-bobines sont envoyées sans confirmation jusqu'au redémarrage. Décocher **Options > Confirmer les écritures
+Pour les étiquettes 16 bits, la question a une case **Ne plus demander durant cette session**. Après que
+vous l'avez cochée, toutes les écritures rapides vers des étiquettes 16 bits sont envoyées sans confirmation jusqu'au redémarrage. Décocher **Options > Confirmer les écritures
 rapides** fait la même chose. Pour que la question revienne, cochez cette option. Elle est cochée au
 démarrage.
 
-Les écritures rapides vers des étiquettes 32 bits demandent toujours. Il en va de même pour les écritures
-depuis la colonne **Valeur** et **Écrire la sélection...**.
+Les écritures rapides vers des bobines et des étiquettes 32 bits demandent toujours. Il en va de même pour
+les écritures depuis la colonne **Valeur** et **Écrire la sélection...**.
 
 ### Sécurité des écritures
 
