@@ -6,12 +6,13 @@ Run from anywhere:  python tools/build_site.py   then   mkdocs build
 Sources (kept untouched, the installer ships them as they are):
     docs/QUICK_START.md, docs/USER_GUIDE.md, docs/LOOP_SIMULATOR.md,
     docs/fr/GUIDE_DEMARRAGE_RAPIDE.md, docs/fr/GUIDE_UTILISATEUR.md,
-    docs/fr/SIMULATEUR_DE_BOUCLE.md, docs/CM50.md, docs/fr/CM50.md
+    docs/fr/SIMULATEUR_DE_BOUCLE.md, docs/CM50.md, docs/fr/CM50.md, docs/REFERENCE.md
 
 Generated (site_src/ is wiped first and is git-ignored):
     en/index.md, fr/index.md                  Quick Start
     en/guide/*.md, fr/guide/*.md              the user guide, one page per "## " chapter
     en/loop-simulator.md, fr/simulateur-de-boucle.md   the loop simulator page
+    en/reference.md                           formulas, tables and file formats (English)
     en/cm50.md, fr/cm50.md                    using an ABB CM50 controller
     en/download.md, fr/telechargement.md      download page
     en/changelog.md, fr/changelog.md          release notes from the GitHub releases API
@@ -50,6 +51,7 @@ SOURCES = {
     "docs/USER_GUIDE.md": ("en", "guide"),
     "docs/fr/GUIDE_DEMARRAGE_RAPIDE.md": ("fr", "quick"),
     "docs/fr/GUIDE_UTILISATEUR.md": ("fr", "guide"),
+    "docs/REFERENCE.md": ("en", "page"),
     "docs/LOOP_SIMULATOR.md": ("en", "page"),
     "docs/fr/SIMULATEUR_DE_BOUCLE.md": ("fr", "page"),
     "docs/CM50.md": ("en", "page"),
@@ -58,6 +60,7 @@ SOURCES = {
 
 # kind "page": a single page after the guide: output file name and navigation title.
 PAGES = {
+    "docs/REFERENCE.md": ("reference.md", "Reference"),
     "docs/LOOP_SIMULATOR.md": ("loop-simulator.md", "Loop simulator"),
     "docs/fr/SIMULATEUR_DE_BOUCLE.md": ("simulateur-de-boucle.md", "Simulateur de boucle"),
     "docs/CM50.md": ("cm50.md", "ABB CM50"),
@@ -71,6 +74,7 @@ SWITCH_PATTERNS = {
                             r"^Read online: \[[^\]]*\]\([^)]*\)[ \t]*\n\n"],
     "docs/USER_GUIDE.md": [r"[ \t]*En français :\s*\[[^\]]*\]\([^)]*\)",
                            r"^Read online: \[[^\]]*\]\([^)]*\)[ \t]*\n\n"],
+    "docs/REFERENCE.md": [r"^Read online: \[[^\]]*\]\([^)]*\)[ \t]*\n\n"],
     "docs/fr/GUIDE_DEMARRAGE_RAPIDE.md": [r"English version: \[[^\]]*\]\([^)]*\)\s*·\s*",
                                           r"^Lire en ligne : \[[^\]]*\]\([^)]*\)[ \t]*\n\n"],
     "docs/fr/GUIDE_UTILISATEUR.md": [r"English version: \[[^\]]*\]\([^)]*\)\s*·\s*",
