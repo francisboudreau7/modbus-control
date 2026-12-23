@@ -28,6 +28,16 @@ std::unique_ptr<QLockFile> makeLock(const QString &path)
     return lock;
 }
 
+/// Takes the lock of a dead owner too. QLockFile alone never does when the file names another
+/// computer (a portable copy moved to another PC) or a process id that is in use again. Windows
+/// refuses to delete the lock file while its owner runs, on this computer or over the network.
+bool tryTake(QLockFile &lock)
+{
+    if (lock.tryLock(0))
+        return true;
+    return lock.error() == QLockFile::LockFailedError && lock.removeStaleLockFile() && lock.tryLock(0);
+}
+
 QString lockPathFor(const QString &sessionPath)
 {
     const QFileInfo info(sessionPath);
@@ -116,7 +126,7 @@ QList<RecoveryStore::Abandoned> RecoveryStore::findAbandoned() const
         if (base == d->name || dir.exists(base + QLatin1String(kSuffix)))
             continue;
         const auto lock = makeLock(dir.filePath(lockName));
-        if (lock->tryLock(0)) {
+        if (tryTake(*lock)) {
             removeTemporaries(dir, base);
             lock->unlock(); // deletes the lock file
         }
@@ -129,7 +139,7 @@ QList<RecoveryStore::Abandoned> RecoveryStore::findAbandoned() const
         if (base == d->name)
             continue;
         const auto lock = makeLock(lockPathFor(path));
-        if (!lock->tryLock(0))
+        if (!tryTake(*lock))
             continue; // a running copy
         removeTemporaries(dir, base);
         if (QFileInfo::exists(path))
@@ -145,9 +155,21 @@ bool RecoveryStore::removeAbandoned(const QString &path)
     if (!d->isInFolder(path) || d->isOwn(path))
         return false;
     const auto lock = makeLock(lockPathFor(path));
-    if (!lock->tryLock(0))
+    if (!tryTake(*lock))
         return false;
     return QFile::remove(path); // false when already gone
+}
+
+QString RecoveryStore::setAside(const QString &path)
+{
+    if (!d->isInFolder(path) || d->isOwn(path))
+        return {};
+    const auto lock = makeLock(lockPathFor(path));
+    if (!tryTake(*lock))
+        return {};
+    const QFileInfo info(path);
+    const QString kept = info.dir().filePath(info.completeBaseName() + QStringLiteral(".damaged"));
+    return QFile::rename(path, kept) ? kept : QString();
 }
 
 bool RecoveryStore::adopt(const QString &path)
@@ -157,7 +179,7 @@ bool RecoveryStore::adopt(const QString &path)
     if (!d->isInFolder(path))
         return false;
     auto lock = makeLock(lockPathFor(path));
-    if (!lock->tryLock(0) || !QFileInfo::exists(path))
+    if (!tryTake(*lock) || !QFileInfo::exists(path))
         return false;
     discard();
     d->lock = std::move(lock);

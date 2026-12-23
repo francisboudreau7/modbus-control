@@ -32,7 +32,9 @@ class Recorder;
 ///    or without a CO reading). A CO that is not writable: "Change the output on the controller
 ///    now." and no field; the test goes on when findOutputStep() sees the change.
 /// 2. Writing: after writeButton the writer is called. 0 (refused or cancelled) -> back to
-///    Prepare. A failed write -> Prepare with "The step was not written: <reason>". A successful write whose
+///    Prepare. A refused write -> Prepare with "The step was not written: <reason>". A lost reply proves
+///    nothing: the test keeps watching the readings and says so. Only a change towards the new output,
+///    after the confirmation, is the step. A successful write whose
 ///    change does not show in the CO readings within 10 s -> Prepare with "The output did not
 ///    change. Is the loop in manual?".
 /// 3. Watching: the step was seen: cursorRequested(1, OutputStep::lastBefore); then watchStep()
@@ -85,7 +87,8 @@ public slots:
     void stop();
     /// Answer of a write started through the writer (WriteController::writeOutcome); ids of
     /// other writes are ignored.
-    void onWriteOutcome(quint64 requestId, bool ok, const QString &result);
+    /// notWritten: a failure that proves the device did not write; else it may have.
+    void onWriteOutcome(quint64 requestId, bool ok, const QString &result, bool notWritten = false);
     /// The recording was cleared or replaced.
     void onDataReset();
     void tick();
@@ -163,12 +166,14 @@ private:
     double m_minChange = 0.0;
     double m_ackTime = 0.0; ///< newest row time when the write was acknowledged, else NaN
     bool m_written = false; ///< a step was sent by this test
+    bool m_replyLost = false; ///< the step's write failed without proof that nothing was written
     OutputStep m_step;
     StepProgress m_progress;
     bool m_responded = false;
     quint64 m_restoreId = 0;
     bool m_restorePending = false;
     bool m_restored = false;
+    bool m_restoreUnsure = false; ///< the write-back failed the same way
 
     QLabel *m_stageLabel = nullptr;
     QLabel *m_detailLabel = nullptr;

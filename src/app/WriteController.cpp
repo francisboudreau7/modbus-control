@@ -815,6 +815,28 @@ void WriteController::requestWriteSelection(const QList<int> &rows)
     emit writeRegisters(reqId, first, raws);
 }
 
+/// True when the failure proves that the device did not write.
+static bool provesNothingWritten(const ModbusResult &result)
+{
+    switch (result.error) {
+    case ModbusError::NotConnected:
+    case ModbusError::ConnectFailed:
+    case ModbusError::InvalidArgument:
+        return true;
+    case ModbusError::Exception:
+        // Illegal function, address or value, busy, no gateway path. Not 4 (failure while
+        // writing), 5 (accepted, still working) or 11 (no answer behind the gateway).
+        return result.exceptionCode == 1 || result.exceptionCode == 2 || result.exceptionCode == 3
+               || result.exceptionCode == 6 || result.exceptionCode == 10;
+    case ModbusError::None:
+    case ModbusError::Timeout:
+    case ModbusError::ConnectionLost:
+    case ModbusError::Other:
+        break;
+    }
+    return false;
+}
+
 void WriteController::onWriteFinished(quint64 requestId, const ModbusResult &result)
 {
     const auto it = m_pending.find(requestId);
@@ -840,7 +862,8 @@ void WriteController::onWriteFinished(quint64 requestId, const ModbusResult &res
 
     for (const WriteLogEntry &e : std::as_const(log))
         emit writeLogged(e);
-    emit writeOutcome(requestId, result.ok(), result.ok() ? QStringLiteral("OK") : result.message);
+    emit writeOutcome(requestId, result.ok(), result.ok() ? QStringLiteral("OK") : result.message,
+                      provesNothingWritten(result));
 
     if (result.ok()) {
         for (TagId id : ids)
@@ -899,7 +922,7 @@ void WriteController::setConnected(bool connected)
                 e.result = QStringLiteral("No reply (disconnected)");
                 emit writeLogged(e);
             }
-            emit writeOutcome(requestId, false, QStringLiteral("No reply (disconnected)"));
+            emit writeOutcome(requestId, false, QStringLiteral("No reply (disconnected)"), false);
         }
         m_pendingLog.clear();
     }

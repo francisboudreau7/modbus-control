@@ -298,7 +298,8 @@ void StepAssistant::stop()
     end(stays.isEmpty() ? QString() : tr("The step test is stopped.") + stays);
 }
 
-void StepAssistant::onWriteOutcome(quint64 requestId, bool ok, const QString &result)
+void StepAssistant::onWriteOutcome(quint64 requestId, bool ok, const QString &result,
+                                   bool notWritten)
 {
     if (requestId == 0)
         return;
@@ -313,15 +314,24 @@ void StepAssistant::onWriteOutcome(quint64 requestId, bool ok, const QString &re
         // The readings win over the reply: a device may apply a write and fail to say so.
         if (watchForStep(m_since, m_minChange, false))
             return;
+        if (!notWritten) { // the next readings decide
+            m_replyLost = true;
+            m_ackTime = newestTime();
+            render();
+            return;
+        }
         m_written = false;
         enterPrepare(tr("The step was not written: %1").arg(result));
     } else if (requestId == m_restoreId) {
         m_restoreId = 0;
         m_restorePending = false;
+        m_restoreUnsure = !ok && !notWritten;
         if (ok)
             m_restored = true;
-        else
+        else if (notWritten)
             m_notice = tr("The output was not written back: %1").arg(result);
+        else
+            m_notice = tr("No reply to the write (%1). Check the output on the controller.").arg(result);
         render();
     }
 }
@@ -374,6 +384,7 @@ void StepAssistant::resetTest()
     m_target = m_minChange = 0.0;
     m_ackTime = kNan;
     m_written = m_responded = m_restorePending = m_restored = false;
+    m_replyLost = m_restoreUnsure = false;
     m_step = {};
     m_progress = {};
 }
@@ -406,8 +417,16 @@ void StepAssistant::end(const QString &text)
 QString StepAssistant::outputStays() const
 {
     // Only for an output this test wrote and has not written back.
-    if (!m_written || m_restored || m_restorePending)
+    if (!m_written || m_restored)
         return {};
+    if (m_restorePending || m_restoreUnsure)
+        return QLatin1Char(' ')
+               + tr("The output may not be back at %1: check it on the controller.")
+                     .arg(withUnit(number(m_step.before, 6), tagById(m_co)));
+    if (m_stage == Stage::Writing && (m_writeId != 0 || m_replyLost))
+        return QLatin1Char(' ')
+               + tr("The output may be at %1: check it on the controller.")
+                     .arg(withUnit(number(m_target, 6), tagById(m_co)));
     return QLatin1Char(' ')
            + tr("The output stays at %1.").arg(withUnit(number(m_target, 6), tagById(m_co)));
 }
@@ -456,9 +475,13 @@ void StepAssistant::tickWriting(double now)
 {
     if (watchForStep(m_since, m_minChange, false))
         return;
-    if (!m_stalled && std::isfinite(m_ackTime) && now - m_ackTime >= kNoChangeS) {
+    // Without readings of the output nothing can be said about it.
+    if (!m_stalled && std::isfinite(m_ackTime) && now - m_ackTime >= kNoChangeS
+        && std::isfinite(latest(m_co))) {
+        const bool lost = m_replyLost;
         m_written = false;
-        enterPrepare(tr("The output did not change. Is the loop in manual?"));
+        enterPrepare(lost ? tr("No reply to the write, and the output did not change.")
+                          : tr("The output did not change. Is the loop in manual?"));
     }
 }
 
@@ -466,7 +489,16 @@ bool StepAssistant::watchForStep(double since, double minChange, bool mustHold)
 {
     if (!m_recorder || !(minChange > 0.0) || !std::isfinite(since))
         return false;
-    const std::optional<OutputStep> step = findOutputStep(*m_recorder, m_co, since, minChange);
+    std::optional<OutputStep> step = findOutputStep(*m_recorder, m_co, since, minChange);
+    if (m_stage == Stage::Writing) {
+        // A change away from the new output is not the step that was written.
+        while (step && (step->after - step->before) * (m_target - step->before) <= 0.0) {
+            if (!(step->time > since))
+                return false;
+            since = step->time;
+            step = findOutputStep(*m_recorder, m_co, since, minChange);
+        }
+    }
     if (!step)
         return false;
     if (mustHold) {
@@ -556,6 +588,10 @@ void StepAssistant::onWriteClicked()
     } else {
         m_writeId = id;
         m_written = true;
+        // The output may have moved while the confirmation was open: that is not the step.
+        m_since = newestTime();
+        if (const double asked = latest(m_co); std::isfinite(asked))
+            m_minChange = std::abs(target - asked) / 2.0;
     }
     if (self)
         tick();
@@ -740,7 +776,8 @@ void StepAssistant::render()
         }
     } else if (m_stage == Stage::Writing) {
         head = tr("Writing the step...");
-        detail = tr("Waiting for the output to change.");
+        detail = m_replyLost ? tr("No reply to the write. Checking whether the output changed.")
+                             : tr("Waiting for the output to change.");
     } else if (watching) {
         const bool changed = m_progress.phase == StepPhase::OutputChanged;
         if (m_restorePending) {
