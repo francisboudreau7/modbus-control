@@ -1,5 +1,6 @@
 #include "LabReport.h"
 #include "Language.h"
+#include "support/TestSettings.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -67,8 +68,7 @@ class TstLabReport : public QObject
 private slots:
     void initTestCase()
     {
-        QCoreApplication::setOrganizationName(QStringLiteral("ModbusControlTests"));
-        QCoreApplication::setApplicationName(QStringLiteral("tst_labreport"));
+        QVERIFY(mbtest::usePrivateSettings(QStringLiteral("tst_labreport")));
         QSettings().clear();
         installTranslators(QStringLiteral("en"));
     }

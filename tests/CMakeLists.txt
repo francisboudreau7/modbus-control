@@ -96,6 +96,17 @@ set_property(TEST tst_appcontroller APPEND PROPERTY ENVIRONMENT_MODIFICATION
 target_compile_definitions(tst_appcontroller PRIVATE
   MC_TEST_SERVER_PATH="$<TARGET_FILE:modbus_test_server>"
   MC_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples")
+# About 100 s in a debug build: ctest runs it as three parts that can overlap.
+set(appcontroller_parts tst_appcontroller)
+foreach(part 2 3)
+  add_test(NAME tst_appcontroller_part${part} COMMAND tst_appcontroller)
+  get_test_property(tst_appcontroller ENVIRONMENT_MODIFICATION environment)
+  set_tests_properties(tst_appcontroller_part${part} PROPERTIES
+    ENVIRONMENT_MODIFICATION "${environment};MC_TEST_SHARD=set:${part}/3")
+  list(APPEND appcontroller_parts tst_appcontroller_part${part})
+endforeach()
+set_property(TEST tst_appcontroller APPEND PROPERTY ENVIRONMENT_MODIFICATION "MC_TEST_SHARD=set:1/3")
+set_tests_properties(${appcontroller_parts} PROPERTIES TIMEOUT 300)
 add_dependencies(tst_appcontroller modbus_test_server modbus_loop_sim)
 
 # SimulatorLauncher: starts the real Loop Simulator (headless, --port 0).

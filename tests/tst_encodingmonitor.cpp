@@ -4,6 +4,7 @@
 #include "MetaTypes.h"
 #include "TagCodec.h"
 #include "TagTableModel.h"
+#include "support/TestSettings.h"
 
 #include <QApplication>
 #include <QLabel>
@@ -166,8 +167,7 @@ class TstEncodingMonitor : public QObject
 private slots:
     void initTestCase()
     {
-        QCoreApplication::setOrganizationName(QStringLiteral("ModbusControlTests"));
-        QCoreApplication::setApplicationName(QStringLiteral("tst_encodingmonitor"));
+        QVERIFY(mbtest::usePrivateSettings(QStringLiteral("tst_encodingmonitor")));
         registerMetaTypes();
         mb::installTranslators(QStringLiteral("en"));
     }
