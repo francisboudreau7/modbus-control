@@ -2499,22 +2499,54 @@ private slots:
         noUnexpected();
     }
 
-    void newAndOpenProjectKeepALiveRecording()
+    void newAndOpenProjectAskAboutALiveRecording()
     {
+        // The recording belongs to the tags that are replaced: it is saved with them, or cleared.
         record(0, 45);
+        autosaveNow();
+        d.answers << QMessageBox::Cancel;
         win->actions().newProject->trigger();
-        QVERIFY(d.questions.isEmpty());
+        QCOMPARE(ctl->m_recorder.size(), qsizetype(46));
+        QCOMPARE(recoveryFiles().size(), 1);
+
+        d.answers << QMessageBox::Discard;
+        d.openNames << QString(); // the file dialog is cancelled: nothing is lost
+        win->actions().openProject->trigger();
         QCOMPARE(ctl->m_recorder.size(), qsizetype(46));
         QVERIFY(dirty());
-        QVERIFY(win->isWindowModified());
 
-        // Only the project question.
-        model()->addTag();
-        d.answers << QMessageBox::Discard;
-        d.openNames << QString();
-        win->actions().openProject->trigger();
-        QCOMPARE(d.questions.size(), 1);
-        QVERIFY(d.questions.first().contains(QStringLiteral("project")));
+        d.answers << QMessageBox::Save;
+        d.saveNames << P(QStringLiteral("before-new"));
+        win->actions().newProject->trigger();
+        QCOMPARE(d.questions.size(), 3);
+        QVERIFY(d.questions.last().startsWith(QStringLiteral("Unsaved recording")));
+        QVERIFY(QFileInfo::exists(P(QStringLiteral("before-new.mbsession"))));
+        QCOMPARE(ctl->m_recorder.size(), qsizetype(0));
+        QVERIFY(!dirty());
+        QVERIFY(recoveryFiles().isEmpty());
+        noUnexpected();
+    }
+
+    void rowsWithoutReadingsAreNotARecording()
+    {
+        const auto silent = [this](int from, int to) {
+            for (int t = from; t <= to; ++t) {
+                SampleBatch b;
+                b.t = t;
+                TagSample s;
+                s.tagId = 1;
+                s.quality = Quality::Disconnected;
+                b.samples << s;
+                emit ctl->m_worker->samplesReady(b);
+            }
+        };
+        silent(0, 90);
+        QVERIFY(!dirty());
+        QVERIFY(!win->isWindowModified());
+        record(91, 111); // 20 s of readings, then the server is switched off
+        silent(112, 300);
+        QVERIFY(!dirty());
+        record(301, 301);
         QVERIFY(dirty());
         noUnexpected();
     }
@@ -2752,7 +2784,7 @@ private slots:
         noUnexpected();
     }
 
-    void damagedRecoveryFileIsDeleted()
+    void damagedRecoveryFileIsSetAside()
     {
         crashWithRecording(45);
         QFile bad(QDir(recoveryDir()).filePath(QStringLiteral("zz-bad.mbsession")));
@@ -2765,15 +2797,15 @@ private slots:
         bad.close();
 
         startApp();
-        QStringList messages;
-        connect(win->statusBar(), &QStatusBar::messageChanged, win.get(),
-                [&](const QString &text) { messages << text; });
         d.recoveryChoices << RC::Dismiss;
         ctl->offerRecovery(); // the older, readable file is offered
         QCOMPARE(d.recoveryTexts.size(), 1);
         QVERIFY(!bad.exists());
         QCOMPARE(recoveryFiles().size(), 1);
-        QVERIFY(messages.join(u'\n').contains(QStringLiteral("damaged recovery file was deleted")));
+        QVERIFY(QFileInfo::exists(QDir(recoveryDir()).filePath(QStringLiteral("zz-bad.damaged"))));
+        QCOMPARE(d.warnings.size(), 1);
+        QVERIFY(d.warnings.first().contains(QStringLiteral("zz-bad.damaged")));
+        d.warnings.clear();
         noUnexpected();
     }
 

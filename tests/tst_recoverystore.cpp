@@ -302,6 +302,35 @@ private slots:
         QVERIFY(filesIn(tmp.path()).isEmpty());
     }
 
+    void lockOfAnotherComputerIsTaken()
+    {
+        // A portable copy crashed on one PC and is started on another.
+        QTemporaryDir tmp;
+        const QString path = leaveFile(tmp.path(), 6);
+        const QFileInfo info(path);
+        QFile lock(info.dir().filePath(info.completeBaseName() + QStringLiteral(".lock")));
+        QVERIFY(lock.open(QIODevice::WriteOnly));
+        lock.write("4242\nmodbus_control\nOTHER-PC\n11111111-2222-3333-4444-555555555555\n\n");
+        lock.close();
+        RecoveryStore store(tmp.path());
+        QCOMPARE(store.findAbandoned().size(), 1);
+        QVERIFY(store.adopt(path));
+        RecoveryStore other(tmp.path());
+        QVERIFY(other.findAbandoned().isEmpty()); // a live owner keeps it
+    }
+
+    void setAsideKeepsTheFile()
+    {
+        QTemporaryDir tmp;
+        const QString path = leaveFile(tmp.path(), 6);
+        RecoveryStore store(tmp.path());
+        const QString kept = store.setAside(path);
+        QVERIFY(kept.endsWith(QStringLiteral(".damaged")));
+        QCOMPARE(rowsIn(kept), qsizetype(6));
+        QVERIFY(store.findAbandoned().isEmpty());
+        QCOMPARE(filesIn(tmp.path()), QStringList{QFileInfo(kept).fileName()});
+    }
+
     void newestFirstAndHeldLocksKept()
     {
         QTemporaryDir tmp;

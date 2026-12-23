@@ -149,14 +149,14 @@ class WriteController;
 ///   The automatic connection is cancelled when the user presses Connect, or a project or
 ///   session is opened or created, before started(); started() then does nothing and failed()
 ///   only shows the reason in the status bar.
-/// - Unsaved recordings (v1.4.3): a recording is unsaved when rows were added since it was
+/// - Unsaved recordings (v1.4.3): a recording is unsaved when rows with a reading were added since it was
 ///   started, opened or saved as a session, and it holds at least 30 s (a continued session: any
 ///   new row). maybeSave() then asks, before anything that would lose it (close, Open session,
-///   Load simulation, Start a new recording): title "Unsaved recording", "The recording of the
+///   New and Open project, Load simulation, Start a new recording): title "Unsaved recording", "The recording of the
 ///   last 12 min is not saved. Save it as a session?" Save / Discard / Cancel. Save saves the
 ///   session, which contains the project, so the project question is not asked too (the text says so when
-///   the project has unsaved changes). Load simulation always starts an empty recording. New and Open project keep
-///   a live recording and only ask about the project. A CSV export does not count as saved.
+///   the project has unsaved changes). New project, Open project and Load simulation
+///   always start an empty recording, because the old one belongs to the replaced tags. A CSV export does not count as saved.
 /// - Crash recovery (v1.4.3): while the recording is unsaved and has new rows, a snapshot goes to
 ///   RecoveryStore every 60 s. The first failure of the session shows a status message, later ones
 ///   nothing. The file is discarded when the recording is saved, discarded, cleared or replaced,
@@ -165,8 +165,9 @@ class WriteController;
 ///   normally. Restore the recording of 14:03 (12 min)?" with Yes ("Restore") / No ("Discard").
 ///   Restore opens it like a session, offline, untitled and unsaved, and adopts the file; files
 ///   of other copies wait for the next start. Discard deletes it and offers the next one. Closing the
-///   box without an answer keeps them all for the next start. A damaged file is deleted with a status
-///   message; one that can't be opened now is kept.
+///   box without an answer keeps them all for the next start. A file that can't be read is
+///   renamed (RecoveryStore::setAside) with a warning that names it; an empty one is deleted; one
+///   that can't be opened now is kept.
 /// - Recent files and hosts (v1.4.3, RecentList.h): a project or session that was opened or saved
 ///   goes to the top of File > Open recent (examples and recovery files do not). Choosing an entry runs the same
 ///   prompts as Open / Open session; a missing file is removed from the list with a warning. A
@@ -255,7 +256,7 @@ private:
     void updateTitle();
     /// Asks about what the next action would lose: an unsaved recording (a live one only when
     /// `losesLiveRecording`), else unsaved project changes. False = do not go on.
-    bool maybeSave(bool losesLiveRecording = true);
+    bool maybeSave();
     bool save();
     bool saveAs();
     bool saveTo(const QString &path);
@@ -306,7 +307,7 @@ private:
     void clearSessionState();
     /// If a session's recording is loaded: clears it (default capacity), resets the plots
     /// and the worker's time base. Always clears the session state.
-    void discardLoadedRecording();
+    void discardRecording();
     static constexpr qsizetype kDefaultRecorderRows = 72000; ///< 2 h at 100 ms
     /// First request id used for the Add tag dialog's reads.
     static constexpr quint64 kAddTagRequestBase = quint64(1) << 62;
@@ -365,12 +366,13 @@ private:
     bool m_sessionLoaded = false;    ///< a session was opened (or its recording is still the loaded one)
     /// Time of the first row added since the recording was started, opened or saved.
     std::optional<double> m_unsavedFrom;
+    double m_unsavedTo = 0.0;           ///< newest unsaved row with a reading
     bool m_titleRecordingDirty = false; ///< what updateTitle() showed last
     RecoveryStore *m_recovery = nullptr;
     QTimer *m_recoveryTimer = nullptr;
     bool m_recoveryStale = false;       ///< rows were added since the last snapshot
     bool m_recoveryErrorShown = false;  ///< the status message was shown this session
-    bool m_dropSamples = false;      ///< a session load is waiting for the worker to disconnect
+    bool m_dropSamples = false;      ///< the tags were replaced: until the worker has disconnected
     bool m_continuePending = false;  ///< the next timeBaseReset continues the loaded recording
     double m_timeOffset = 0.0;       ///< added to incoming batch times while continuing
     quint64 m_tagsGeneration = 0;    ///< bumped by every pushTags()
