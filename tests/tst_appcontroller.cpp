@@ -23,6 +23,7 @@
 #include "TrendPlot.h"
 #include "WriteController.h"
 #include "WriteLogPanel.h"
+#include "support/TestSettings.h"
 
 #include <qwt_plot.h>
 #include <qwt_plot_curve.h>
@@ -495,8 +496,7 @@ class TstAppController : public QObject
 private slots:
     void initTestCase()
     {
-        QCoreApplication::setOrganizationName(QStringLiteral("ModbusControlTests"));
-        QCoreApplication::setApplicationName(QStringLiteral("tst_appcontroller"));
+        QVERIFY(mbtest::usePrivateSettings(QStringLiteral("tst_appcontroller")));
         clearSettings();
         registerMetaTypes();
         mb::installTranslators(QStringLiteral("en"));
@@ -2776,5 +2776,32 @@ private slots:
     }
 };
 
-QTEST_MAIN(TstAppController)
+// MC_TEST_SHARD="k/n" runs only every n-th test function, starting with the k-th: ctest runs the
+// parts at the same time. Without it (or with other values) everything runs.
+int main(int argc, char *argv[])
+{
+    QApplication app(argc, argv);
+    TstAppController test;
+    QTEST_SET_MAIN_SOURCE_PATH
+    QStringList arguments = QCoreApplication::arguments();
+    const QStringList shard = qEnvironmentVariable("MC_TEST_SHARD").split(u'/');
+    const int count = shard.size() == 2 ? shard.at(1).toInt() : 0;
+    const int part = shard.at(0).toInt();
+    if (count > 1 && part >= 1 && part <= count) {
+        const QMetaObject *meta = test.metaObject();
+        int index = 0;
+        for (int i = meta->methodOffset(); i < meta->methodCount(); ++i) {
+            const QMetaMethod method = meta->method(i);
+            const QByteArray name = method.name();
+            if (method.methodType() != QMetaMethod::Slot || method.access() != QMetaMethod::Private
+                || method.returnType() != QMetaType::Void || method.parameterCount() != 0
+                || name.endsWith("_data") || name == "initTestCase"
+                || name == "cleanupTestCase" || name == "init" || name == "cleanup")
+                continue;
+            if (index++ % count == part - 1)
+                arguments.append(QString::fromLatin1(name));
+        }
+    }
+    return QTest::qExec(&test, arguments);
+}
 #include "tst_appcontroller.moc"
