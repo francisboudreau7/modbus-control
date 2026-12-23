@@ -744,9 +744,8 @@ void Faceplate::applyRelay(QLineEdit *edit, double RelaySettings::*member, doubl
     bool ok = false;
     const double v = parseFieldNumber(edit->text(), &ok);
     if (ok) {
-        RelaySettings relay = m_controller->loop().relay();
-        relay.*member = std::clamp(v, 0.0, max);
-        m_controller->setRelay(relay); // the model clamps too; emits stateChanged()
+        // The model clamps too; emits stateChanged().
+        m_controller->setRelaySetting(member, std::clamp(v, 0.0, max));
     }
     edit->setText(tuningText(m_controller->loop().relay().*member));
     refresh();
@@ -844,7 +843,7 @@ void Faceplate::applyEdit(bool isOut)
     emit m_controller->stateChanged();
 }
 
-void Faceplate::refresh()
+void Faceplate::refresh(bool refillFocused)
 {
     if (!m_controller) {
         return;
@@ -873,10 +872,10 @@ void Faceplate::refresh()
     m_outLabel->setText(QStringLiteral("OUT %1 %").arg(pct1(out)));
     m_outMaLabel->setText(QStringLiteral("%1 mA").arg(ma2(out)));
     static_cast<PvBar *>(m_bar)->setValues(pv, sp);
-    if (!m_outEdit->hasFocus()) {
+    if (refillFocused || !m_outEdit->hasFocus()) {
         m_outEdit->setText(pct1(out));
     }
-    if (!m_spEdit->hasFocus()) {
+    if (refillFocused || !m_spEdit->hasFocus()) {
         m_spEdit->setText(eng ? engText(sp, m) : pct1(sp));
     }
 
@@ -890,20 +889,20 @@ void Faceplate::refresh()
         m_relayButton->setChecked(isRelay);
     }
     const RelaySettings &relay = loop.relay();
-    if (!m_relayDEdit->hasFocus()) {
+    if (refillFocused || !m_relayDEdit->hasFocus()) {
         m_relayDEdit->setText(tuningText(relay.dPct));
     }
-    if (!m_relayHEdit->hasFocus()) {
+    if (refillFocused || !m_relayHEdit->hasFocus()) {
         m_relayHEdit->setText(tuningText(relay.hPct));
     }
     const PidSettings &pid = loop.pid();
-    if (!m_kpEdit->hasFocus()) {
+    if (refillFocused || !m_kpEdit->hasFocus()) {
         m_kpEdit->setText(tuningText(pid.kp));
     }
-    if (!m_tiEdit->hasFocus()) {
+    if (refillFocused || !m_tiEdit->hasFocus()) {
         m_tiEdit->setText(tuningText(pid.tiS));
     }
-    if (!m_tdEdit->hasFocus()) {
+    if (refillFocused || !m_tdEdit->hasFocus()) {
         m_tdEdit->setText(tuningText(pid.tdS));
     }
     {
@@ -1118,7 +1117,10 @@ LoopWindow::LoopWindow(LoopController *controller, QWidget *parent)
     });
     // Controller -> window.
     connect(controller, &LoopController::stateChanged, this, [this] { refresh(); });
-    connect(controller, &LoopController::processChanged, this, [this] { onProcessChanged(); });
+    connect(controller, &LoopController::processChanged, this, [this] {
+        m_faceplate->refresh(true); // a focused field too: its text is the old loop's
+        onProcessChanged();
+    });
     connect(controller, &LoopController::pausedChanged, this, [this] { syncControls(); });
     connect(controller, &LoopController::speedFactorChanged, this, [this] { syncControls(); });
 
@@ -1617,6 +1619,7 @@ void LoopWindow::openScenario()
         }
     }
     m_controller->loadScenario(*scenario);
+    m_faceplate->refresh(true); // a focused field too: its text is from before the scenario
     refresh();
 }
 

@@ -105,10 +105,10 @@ void LoopController::setProcess(ProcessKind kind)
         m_loop = std::make_unique<ControlLoop>(createProcess(kind, m_seed));
         m_loop->reset(50.0);
     }
-    configureDisturbances();
     m_server.takeWrites();
+    publish(); // before the new slots open: a client must not read the old loop's values in them
+    configureDisturbances();
     updateOutWritable();
-    publish();
     emit processChanged();
     emit stateChanged();
 }
@@ -379,6 +379,14 @@ void LoopController::setRelay(const RelaySettings &relay)
     m_loop->setRelay(relay);
     publish();
     emit stateChanged();
+}
+
+void LoopController::setRelaySetting(double RelaySettings::*member, double value)
+{
+    applyClientWrites(); // before the copy: it must hold a value a client just wrote
+    RelaySettings relay = m_loop->relay();
+    relay.*member = value;
+    setRelay(relay);
 }
 
 void LoopController::setOutlet(OutletMode mode, double pumpLpm)

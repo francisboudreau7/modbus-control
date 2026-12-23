@@ -73,6 +73,9 @@ public:
     /// of coil 1 calls setRelayOn() on the next tick, d / h writes call setRelay().
     void setRelayOn(bool on);
     void setRelay(const RelaySettings &relay);
+    /// Changes one relay setting (d or h); the other keeps its value, also one that a client wrote
+    /// since the last tick.
+    void setRelaySetting(double RelaySettings::*member, double value);
     /// Outlet device: Valve (HV-102) or Pump (P-102), and the pump flow in L/min.
     void setOutlet(OutletMode mode, double pumpLpm);
 

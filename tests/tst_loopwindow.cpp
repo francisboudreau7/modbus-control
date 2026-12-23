@@ -373,6 +373,61 @@ private slots:
         QCOMPARE(kp->text(), QString("7"));
     }
 
+    void processChangeRefillsFocusedField()
+    {
+        LoopController c;
+        LoopWindow w(&c);
+        w.show();
+        w.activateWindow();
+        (void)QTest::qWaitForWindowActive(&w);
+        auto *sp = w.faceplate()->findChild<QLineEdit *>("spEdit");
+        sp->setFocus();
+        if (!sp->hasFocus()) {
+            QSKIP("no keyboard focus on this platform");
+        }
+        QCOMPARE(sp->text(), QString("50.0"));
+        c.setProcess(ProcessKind::Flow);
+        QVERIFY(sp->hasFocus());
+        const double before = c.loop().spPct();
+        QCOMPARE(sp->text(), QString::number(2.0 * before, 'f', 1)); // L/min, not the level loop's %
+        QTest::keyClick(sp, Qt::Key_Return);
+        QCOMPARE(c.loop().spPct(), before);
+
+        // Opening a scenario refills it too.
+        QTemporaryDir dir;
+        const QString path = dir.filePath("s.mbloop");
+        Scenario s = c.currentScenario();
+        s.state->spPct = 60.0;
+        QVERIFY(saveScenario(path, s));
+        w.m_openFileName = [&](const QString &) { return path; };
+        w.findChild<QAction *>("openAction")->trigger();
+        QVERIFY(sp->hasFocus());
+        QCOMPARE(sp->text(), QString("120.0"));
+    }
+
+    void relayEditKeepsPendingClientWrite()
+    {
+        LoopController c;
+        QString error;
+        QVERIFY2(c.startServer("127.0.0.1", 0, &error), qPrintable(error));
+        LoopWindow w(&c);
+        modbus_t *ctx = modbus_new_tcp("127.0.0.1", c.server().port());
+        QVERIFY(ctx);
+        QCOMPARE(modbus_connect(ctx), 0);
+        uint16_t h[2];
+        modbus_set_float_abcd(2.0f, h);
+        const int written = modbus_write_registers(ctx, 6, 2, h);
+        modbus_close(ctx);
+        modbus_free(ctx);
+        QCOMPARE(written, 2);
+        // No event loop since the write: it is still pending when d is edited.
+        auto *d = w.faceplate()->findChild<QLineEdit *>("relayDEdit");
+        d->setText("15");
+        QTest::keyClick(d, Qt::Key_Return);
+        QCOMPARE(c.loop().relay().dPct, 15.0);
+        QCOMPARE(c.loop().relay().hPct, 2.0);
+    }
+
     void refreshKeepsTypedText()
     {
         LoopController c;
