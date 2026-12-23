@@ -18,6 +18,7 @@
 #include "ModbusConnection.h"
 #include "PlotCursors.h"
 #include "PollWorker.h"
+#include "RecentList.h"
 #include "QuickWritePanel.h"
 #include "RecoveryStore.h"
 #include "RichText.h"
@@ -44,6 +45,7 @@
 #include <QFileInfo>
 #include <QLocale>
 #include <QMessageBox>
+#include <QMenu>
 #include <QMetaObject>
 #include <QPointer>
 #include <QDialog>
@@ -199,11 +201,13 @@ AppController::AppController(MainWindow *window, QObject *parent) : QObject(pare
 
     // Every start: an empty Untitled project (unmodified) with the last connection settings.
     m_window->connectionBar()->setSettings(lastConnection());
+    m_window->connectionBar()->setRecentHosts(recentHosts(QSettings()));
     m_window->tagModel()->setTags({}, 1);
     m_encoding->onTagsReplaced();
     pushTags();
     m_window->analysisPanel()->setSettings(AnalysisSettings{});
     m_window->tagTable()->setHiddenColumns(compactHiddenColumns());
+    updateRecentMenu();
     m_refreshTimer->start();
     m_recoveryTimer->start();
     updateTitle();
@@ -234,6 +238,8 @@ void AppController::connectWith(const ConnectionSettings &s)
     if (!prepareConnect())
         return;
     storeLastConnection(s);
+    m_connectingWith = s;
+    m_rememberHost = true;
     m_writes->setServer(QStringLiteral("%1:%2 unit %3").arg(s.host).arg(s.port).arg(s.unitId));
     QMetaObject::invokeMethod(m_worker, [w = m_worker, s] { w->connectTo(s); }, Qt::QueuedConnection);
 }
@@ -281,6 +287,11 @@ void AppController::wireConnection()
         QMetaObject::invokeMethod(m_worker, &PollWorker::disconnectFrom, Qt::QueuedConnection);
     });
     connect(bar, &ConnectionBar::settingsEdited, this, [this] { setModified(true); });
+    connect(bar, &ConnectionBar::recentHostsCleared, this, [this] {
+        QSettings settings;
+        clearRecentHosts(settings);
+        m_window->connectionBar()->setRecentHosts({});
+    });
 
     connect(m_worker, &PollWorker::stateChanged, this, [this](ConnectionState state, const QString &detail) {
         const bool wasConnected = m_state == ConnectionState::Connected;
@@ -295,7 +306,15 @@ void AppController::wireConnection()
             panel->setConnected(state == ConnectionState::Connected);
         if (state == ConnectionState::Disconnected) {
             m_dropSamples = false;
+            m_rememberHost = false; // a failed attempt is not a server the app connected to
             m_window->tagModel()->clearLiveValues();
+        }
+        if (state == ConnectionState::Connected && m_rememberHost) {
+            m_rememberHost = false;
+            QSettings settings;
+            addRecentHost(settings, RecentHost{m_connectingWith.host, m_connectingWith.port,
+                                               m_connectingWith.unitId});
+            m_window->connectionBar()->setRecentHosts(recentHosts(settings));
         }
         if (state == ConnectionState::Connected)
             m_encoding->onConnected();
@@ -762,6 +781,7 @@ bool AppController::saveTo(const QString &path)
     m_sessionPath.clear();
     QSettings().setValue(QStringLiteral("project/dir"), QFileInfo(path).absolutePath());
     setModified(false);
+    rememberRecentFile(path);
     m_window->showStatusMessage(tr("Saved %1").arg(QFileInfo(path).fileName()));
     return true;
 }
@@ -813,8 +833,88 @@ void AppController::openDialog()
     const QString dir = QSettings().value(QStringLiteral("project/dir")).toString();
     const QString path = openFileName(tr("Open project"), dir,
                                                       tr("Modbus Control project (*.mbproj)"));
-    if (!path.isEmpty())
-        loadFrom(path);
+    if (!path.isEmpty() && loadFrom(path))
+        rememberRecentFile(path);
+}
+
+void AppController::rememberRecentFile(const QString &path)
+{
+    QSettings settings;
+    addRecentFile(settings, path);
+    updateRecentMenu();
+}
+
+void AppController::updateRecentMenu()
+{
+    QMenu *menu = m_window->actions().recentMenu;
+    if (!menu)
+        return;
+    // Old entries go with deleteLater(): one of them may be the action that is emitting now.
+    for (QAction *old : menu->actions()) {
+        menu->removeAction(old);
+        old->deleteLater();
+    }
+
+    const QStringList files = recentFiles(QSettings());
+    menu->setEnabled(!files.isEmpty());
+    if (files.isEmpty())
+        return;
+
+    // Two files with the same name are told apart by their folder.
+    auto sameName = [&files](const QString &path) {
+        const QString name = QFileInfo(path).fileName();
+        return std::count_if(files.cbegin(), files.cend(), [&name](const QString &other) {
+            return QFileInfo(other).fileName().compare(name, Qt::CaseInsensitive) == 0;
+        });
+    };
+
+    for (int i = 0; i < files.size(); ++i) {
+        const QString &path = files.at(i);
+        const QFileInfo info(path);
+        QString label = info.fileName();
+        if (sameName(path) > 1) {
+            const QString folder = info.dir().dirName();
+            label += QStringLiteral(" (%1)").arg(folder.isEmpty() ? info.absolutePath() : folder);
+        }
+        // An '&' in a file name is a literal character in a menu: doubled.
+        label.replace(QLatin1Char('&'), QStringLiteral("&&"));
+        const QString native = QDir::toNativeSeparators(path);
+        QAction *action = menu->addAction(QStringLiteral("&%1 %2").arg(i + 1).arg(label));
+        action->setToolTip(native);
+        action->setStatusTip(native);
+        connect(action, &QAction::triggered, this, [this, path] { openRecent(path); });
+    }
+
+    menu->addSeparator();
+    QAction *clear = menu->addAction(tr("&Clear list"));
+    connect(clear, &QAction::triggered, this, [this] {
+        QSettings settings;
+        clearRecentFiles(settings);
+        updateRecentMenu();
+    });
+}
+
+void AppController::openRecent(const QString &path)
+{
+    if (!QFileInfo::exists(path)) {
+        QSettings settings;
+        removeRecentFile(settings, path);
+        updateRecentMenu();
+        warn(tr("Open recent"),
+             tr("Could not find \"%1\". It was removed from the list.")
+                 .arg(QDir::toNativeSeparators(path)));
+        return;
+    }
+    if (QFileInfo(path).suffix().compare(QStringLiteral("mbsession"), Qt::CaseInsensitive) == 0) {
+        if (!maybeSave())
+            return;
+        loadSessionFile(path);
+        return;
+    }
+    if (!maybeSave(false))
+        return;
+    if (loadFrom(path))
+        rememberRecentFile(path);
 }
 
 QString AppController::examplesDir()
@@ -1016,6 +1116,7 @@ bool AppController::saveSessionDialog()
     }
     settings.setValue(QStringLiteral("session/dir"), QFileInfo(path).absolutePath());
     m_sessionPath = path; // title (when no project file) and next default name
+    rememberRecentFile(path);
     m_unsavedFrom.reset();
     m_recoveryStale = false;
     m_recovery->discard();
@@ -1067,6 +1168,7 @@ bool AppController::loadSessionFile(const QString &path)
     }
     QSettings().setValue(QStringLiteral("session/dir"), QFileInfo(path).absolutePath());
     showSession(project, std::move(recording), cursors, path);
+    rememberRecentFile(path);
     m_window->showStatusMessage(
         tr("Session loaded: %n row(s) (offline)", nullptr, static_cast<int>(m_recorder.size())));
     return true;
@@ -1268,7 +1370,10 @@ void AppController::offerRecovery()
 
 bool AppController::openProject(const QString &path)
 {
-    return loadFrom(path);
+    if (!loadFrom(path))
+        return false;
+    rememberRecentFile(path);
+    return true;
 }
 
 void AppController::exportImage()

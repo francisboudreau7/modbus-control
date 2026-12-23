@@ -12,6 +12,7 @@
 #include "ModbusConnection.h"
 #include "PlotCursors.h"
 #include "ProjectIO.h"
+#include "RecentList.h"
 #include "QuickWritePanel.h"
 #include "Recorder.h"
 #include "RecoveryStore.h"
@@ -461,6 +462,34 @@ class TstAppController : public QObject
         QVERIFY(connectButton()->isEnabled());
         connectButton()->click();
         waitState(ConnectionState::Connected);
+    }
+
+    // ---- Open recent (v1.4.3) -----------------------------------------------------------------
+
+    QMenu *recentMenu() const { return win->actions().recentMenu; }
+
+    /// The file entries of Open recent (the separator and "Clear list" excluded).
+    QList<QAction *> recentEntries() const
+    {
+        QList<QAction *> actions = recentMenu()->actions();
+        if (actions.size() >= 2) {
+            actions.removeLast(); // "Clear list"
+            actions.removeLast(); // separator
+        }
+        return actions;
+    }
+
+    QStringList entryTexts() const
+    {
+        QStringList texts;
+        for (const QAction *action : recentEntries())
+            texts << action->text();
+        return texts;
+    }
+
+    void saveProjectNamed(const QString &name)
+    {
+        QVERIFY(ctl->saveTo(P(name)));
     }
 
     void disconnectLive()
@@ -971,6 +1000,225 @@ private slots:
         QVERIFY(ctl->openProject(QStringLiteral(MC_EXAMPLES_DIR "/cm50.mbproj")));
         QVERIFY(model()->rowCount() > 0);
         QVERIFY(win->windowTitle().startsWith(QStringLiteral("cm50")));
+        noUnexpected();
+    }
+
+    // v1.4.3: File > Open recent and the Host list.
+
+    void recentMenuListsProjectsAndSessionsNewestFirst()
+    {
+        QVERIFY(!recentMenu()->isEnabled());
+        QVERIFY(recentEntries().isEmpty());
+
+        saveProjectNamed(QStringLiteral("first.mbproj"));
+        makeSessionFile(QStringLiteral("s1"));
+        saveProjectNamed(QStringLiteral("second.mbproj"));
+
+        QCOMPARE(entryTexts(), (QStringList{QStringLiteral("&1 second.mbproj"),
+                                            QStringLiteral("&2 s1.mbsession"),
+                                            QStringLiteral("&3 first.mbproj")}));
+        QVERIFY(recentMenu()->isEnabled());
+        QCOMPARE(recentEntries().first()->toolTip(), QDir::toNativeSeparators(P(QStringLiteral("second.mbproj"))));
+        QCOMPARE(recentEntries().first()->statusTip(), recentEntries().first()->toolTip());
+        QCOMPARE(recentMenu()->actions().last()->text(), QStringLiteral("&Clear list"));
+        noUnexpected();
+    }
+
+    void recentMenuEscapesNamesAndTellsSameNamesApart()
+    {
+        QVERIFY(QDir(m_tmp.path()).mkpath(QStringLiteral("x")));
+        QVERIFY(QDir(m_tmp.path()).mkpath(QStringLiteral("y")));
+        saveProjectNamed(QStringLiteral("R&D.mbproj"));
+        saveProjectNamed(QStringLiteral("x/plan.mbproj"));
+        saveProjectNamed(QStringLiteral("y/plan.mbproj"));
+
+        QCOMPARE(entryTexts(), (QStringList{QStringLiteral("&1 plan.mbproj (y)"),
+                                            QStringLiteral("&2 plan.mbproj (x)"),
+                                            QStringLiteral("&3 R&&D.mbproj")}));
+        noUnexpected();
+    }
+
+    void recentMenuKeepsEightEntries()
+    {
+        for (int i = 0; i < 9; ++i)
+            saveProjectNamed(QStringLiteral("p%1.mbproj").arg(i));
+        QCOMPARE(recentEntries().size(), kMaxRecentFiles);
+        QCOMPARE(recentEntries().first()->text(), QStringLiteral("&1 p8.mbproj"));
+        QCOMPARE(recentEntries().last()->text(), QStringLiteral("&8 p1.mbproj"));
+        noUnexpected();
+    }
+
+    void openRecentProjectAsksOnlyWhenChanged()
+    {
+        saveProjectNamed(QStringLiteral("a.mbproj"));
+        QVERIFY(ctl->openProject(QStringLiteral(MC_EXAMPLES_DIR "/demo.mbproj")));
+        QCOMPARE(entryTexts(), (QStringList{QStringLiteral("&1 demo.mbproj"),
+                                            QStringLiteral("&2 a.mbproj")}));
+
+        // Unchanged: opened without a question; it moves to the top.
+        recentEntries().at(1)->trigger();
+        QVERIFY(win->windowTitle().startsWith(QStringLiteral("a")));
+        QVERIFY(d.questions.isEmpty());
+        QCOMPARE(entryTexts().first(), QStringLiteral("&1 a.mbproj"));
+
+        // Changed: Cancel keeps the project, Discard opens the other one.
+        model()->setData(model()->index(0, TagTableModel::Name), QStringLiteral("Changed"));
+        QVERIFY(modified());
+        d.answers << QMessageBox::Cancel;
+        recentEntries().at(1)->trigger();
+        QVERIFY(win->windowTitle().startsWith(QStringLiteral("a")));
+        QCOMPARE(d.questions.size(), 1);
+
+        d.answers << QMessageBox::Discard;
+        recentEntries().at(1)->trigger();
+        QVERIFY(win->windowTitle().startsWith(QStringLiteral("demo")));
+        QCOMPARE(entryTexts().first(), QStringLiteral("&1 demo.mbproj"));
+        noUnexpected();
+    }
+
+    void openRecentSessionAfterRestart()
+    {
+        const QString file = makeSessionFile(QStringLiteral("s1"));
+        restart();
+        QCOMPARE(entryTexts(), QStringList{QStringLiteral("&1 s1.mbsession")});
+        QVERIFY(!ctl->m_sessionLoaded);
+
+        recentEntries().first()->trigger();
+        QVERIFY(QFileInfo::exists(file));
+        QVERIFY(ctl->m_sessionLoaded);
+        QCOMPARE(ctl->m_recorder.size(), qsizetype(301));
+        noUnexpected();
+    }
+
+    void openRecentSessionWithUnsavedChangesAsksFirst()
+    {
+        makeSessionFile(QStringLiteral("s1"));
+        restart();
+        model()->setData(model()->index(0, TagTableModel::Name), QStringLiteral("Changed"));
+        QVERIFY(modified());
+
+        d.answers << QMessageBox::Cancel;
+        recentEntries().first()->trigger();
+        QVERIFY(!ctl->m_sessionLoaded);
+        QCOMPARE(d.questions.size(), 1);
+
+        d.answers << QMessageBox::Discard;
+        recentEntries().first()->trigger();
+        QVERIFY(ctl->m_sessionLoaded);
+        noUnexpected();
+    }
+
+    void missingRecentFileWarnsAndIsRemoved()
+    {
+        saveProjectNamed(QStringLiteral("gone.mbproj"));
+        model()->setData(model()->index(0, TagTableModel::Name), QStringLiteral("Changed"));
+        QVERIFY(QFile::remove(P(QStringLiteral("gone.mbproj"))));
+
+        // The file is checked before the unsaved-changes question: no question is asked.
+        recentEntries().first()->trigger();
+        QCOMPARE(d.warnings.size(), 1);
+        QVERIFY(d.warnings.first().startsWith(QStringLiteral("Open recent: Could not find \"")));
+        QVERIFY(d.warnings.first().contains(QDir::toNativeSeparators(P(QStringLiteral("gone.mbproj")))));
+        QVERIFY(d.warnings.first().endsWith(QStringLiteral("It was removed from the list.")));
+        QVERIFY(entryTexts().isEmpty());
+        QVERIFY(!recentMenu()->isEnabled());
+        QVERIFY(d.questions.isEmpty());
+    }
+
+    void recentFileThatFailsToLoadStaysListed()
+    {
+        saveProjectNamed(QStringLiteral("good.mbproj"));
+        QVERIFY(ctl->openProject(QStringLiteral(MC_EXAMPLES_DIR "/demo.mbproj")));
+        {
+            QFile file(P(QStringLiteral("good.mbproj")));
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            file.write("this is not a project");
+        }
+        recentEntries().at(1)->trigger();
+        QCOMPARE(d.warnings.size(), 1); // "Could not open": the file stays in the list
+        QCOMPARE(entryTexts(), (QStringList{QStringLiteral("&1 demo.mbproj"),
+                                            QStringLiteral("&2 good.mbproj")}));
+        QVERIFY(d.unexpected.isEmpty());
+        d.warnings.clear();
+    }
+
+    void examplesAndSimulationsAreNotListed()
+    {
+        QVERIFY(ctl->loadAsExample(QStringLiteral(MC_EXAMPLES_DIR "/cm50.mbproj")));
+        QVERIFY(entryTexts().isEmpty());
+
+        chooseSimulation();
+        win->actions().loadSimulation->trigger();
+        QCOMPARE(fakeSim->calls, QStringList{QStringLiteral("start")});
+        QVERIFY(entryTexts().isEmpty());
+        noUnexpected();
+    }
+
+    void clearRecentListEmptiesTheMenu()
+    {
+        saveProjectNamed(QStringLiteral("x.mbproj"));
+        saveProjectNamed(QStringLiteral("y.mbproj"));
+        QCOMPARE(entryTexts().size(), 2);
+
+        recentMenu()->actions().last()->trigger(); // "Clear list"
+        QVERIFY(entryTexts().isEmpty());
+        QVERIFY(!recentMenu()->isEnabled());
+        QVERIFY(recentFiles(QSettings()).isEmpty());
+        noUnexpected();
+    }
+
+    void recentHostsAreListedAtStartAndCleared()
+    {
+        {
+            QSettings s;
+            addRecentHost(s, RecentHost{QStringLiteral("10.1.1.1"), 502, 1});
+            addRecentHost(s, RecentHost{QStringLiteral("10.1.1.2"), 1502, 3});
+        }
+        restart();
+        QComboBox *box = win->connectionBar()->findChild<QComboBox *>(QStringLiteral("hostCombo"));
+        QVERIFY(box);
+        QCOMPARE(box->count(), 4);
+        QCOMPARE(box->itemText(0), QStringLiteral("10.1.1.2:1502 unit 3"));
+
+        emit win->connectionBar()->recentHostsCleared();
+        QCOMPARE(box->count(), 0);
+        QVERIFY(recentHosts(QSettings()).isEmpty());
+        noUnexpected();
+    }
+
+    void connectedServerGoesToTheHostListOnce()
+    {
+        // A blank project: connecting reads no tags, so no encoding checks run.
+        stopApp();
+        startApp(false);
+        QComboBox *box = win->connectionBar()->findChild<QComboBox *>(QStringLiteral("hostCombo"));
+        QVERIFY(box);
+
+        // connectWith() stores the settings of the connection being made; the worker's state
+        // is emitted here (no network), as the test server at 127.0.0.1 is never remembered.
+        ConnectionSettings s = win->connectionBar()->settings();
+        s.host = QStringLiteral("10.20.30.40");
+        s.port = 502;
+        s.unitId = 7;
+        ctl->m_connectingWith = s;
+        ctl->m_rememberHost = true;
+        emit ctl->m_worker->stateChanged(ConnectionState::Connected, QString());
+        QCOMPARE(recentHosts(QSettings()).size(), 1);
+        QCOMPARE(box->itemText(0), QStringLiteral("10.20.30.40:502 unit 7"));
+
+        // A reconnect of the same connection does not write the list again.
+        emit ctl->m_worker->stateChanged(ConnectionState::Reconnecting, QString());
+        emit ctl->m_worker->stateChanged(ConnectionState::Connected, QString());
+        QVERIFY(!ctl->m_rememberHost);
+        QCOMPARE(recentHosts(QSettings()).size(), 1);
+
+        // The local test server is not remembered.
+        emit ctl->m_worker->stateChanged(ConnectionState::Disconnected, QString());
+        ctl->m_connectingWith.host = QStringLiteral("127.0.0.1");
+        ctl->m_rememberHost = true;
+        emit ctl->m_worker->stateChanged(ConnectionState::Connected, QString());
+        QCOMPARE(recentHosts(QSettings()).size(), 1);
+        emit ctl->m_worker->stateChanged(ConnectionState::Disconnected, QString());
         noUnexpected();
     }
 

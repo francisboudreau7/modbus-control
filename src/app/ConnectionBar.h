@@ -6,6 +6,7 @@
 
 #include <QWidget>
 
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -61,10 +62,18 @@ private:
     // Implementation-defined; the task may change the private section freely.
     void updateButton();
     static QString stateText(ConnectionState state);
+    /// Shows `text` in the Host line edit as the typed host (no textEdited signal).
+    void setHostText(const QString &text);
+    /// A row of the Host list was chosen: a server (fills the fields) or "Clear list".
+    void onRecentChosen(int index);
+    /// Ignores the mouse wheel and Up/Down over the closed Host list (they would change the text).
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
     ConnectionState m_state = ConnectionState::Disconnected;
+    /// The host as the user typed it (or set it): what "Clear list" puts back in the field.
+    QString m_typedHost;
     QLabel *m_led = nullptr;
-    QLineEdit *m_host = nullptr;
+    QComboBox *m_host = nullptr; ///< "hostCombo": the Host field and its recent list
     QSpinBox *m_port = nullptr;
     QSpinBox *m_unit = nullptr;
     QSpinBox *m_timeout = nullptr;
