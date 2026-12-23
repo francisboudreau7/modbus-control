@@ -50,5 +50,7 @@ int main(int argc, char *argv[])
         QApplication::processEvents();
         return 0;
     }
+    // After a project given on the command line: Restore replaces it.
+    controller.offerRecovery();
     return app.exec();
 }
