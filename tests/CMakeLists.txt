@@ -95,6 +95,7 @@ set_property(TEST tst_appcontroller APPEND PROPERTY ENVIRONMENT_MODIFICATION
   "QT_PLUGIN_PATH=set:${QT6_INSTALL_PREFIX}/${QT6_INSTALL_PLUGINS}")
 target_compile_definitions(tst_appcontroller PRIVATE
   MC_TEST_SERVER_PATH="$<TARGET_FILE:modbus_test_server>"
+  MC_LOOP_SIM_PATH="$<TARGET_FILE:modbus_loop_sim>"
   MC_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples")
 # About 100 s in a debug build: ctest runs it as three parts that can overlap.
 set(appcontroller_parts tst_appcontroller)
