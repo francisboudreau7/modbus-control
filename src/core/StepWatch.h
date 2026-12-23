@@ -73,7 +73,9 @@ struct StepProgress {
 ///  - for a first-order response before it has covered 95 % of its change (checked for time
 ///    constants from 0.5 s to 600 s, dead times 0 to 2 T, polling 100 ms to 1 s, noise up to 5 % of the change);
 ///  - at the turning point of an overshoot or an inverse response.
-///  It must be reported at the latest 8 T + dead time after the step for noise up to 2 %.
+///  It must be reported at the latest 8 T + dead time after the step for noise up to 2 %, when T is
+///  at least 10 polls; a faster process needs some 60 polls to tell a flat PV from noise.
+///  A quantised PV must have moved by 8 of its steps, or have changed only once and held.
 /// Integrating: RampLongEnough when the PV has ramped with a straight line for at least 10 s and at least
 ///  twice the time it took to respond, relative to the slope before the step.
 /// The answer may go back from Settled to Responding when the PV moves again.
