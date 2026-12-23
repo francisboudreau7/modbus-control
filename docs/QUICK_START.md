@@ -63,7 +63,7 @@ A step test changes the controller output once and watches how the process answe
    step.
 5. Watch the level rise. It starts a few seconds after the output, climbs quickly, then more and more
    slowly. Don't change anything in the meantime.
-6. After 2 to 3 minutes the strip says that the level looks settled. Check the curve yourself: is it
+6. After about 3 minutes the strip says that the level looks settled. Check the curve yourself: is it
    really flat? Then click **Place C2 here**.
 
 You can also do all this by hand, with **Quick write** and **Place cursors**. See

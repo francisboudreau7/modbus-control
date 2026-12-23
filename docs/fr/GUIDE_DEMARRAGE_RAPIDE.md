@@ -65,7 +65,7 @@ Un essai à l'échelon change une seule fois la sortie du régulateur, puis obse
    avant l'échelon.
 5. Regardez le niveau monter. Il part quelques secondes après la sortie, grimpe rapidement, puis de plus en
    plus lentement. Ne changez rien pendant ce temps.
-6. Après 2 à 3 minutes, la bande indique que le niveau semble stabilisé. Vérifiez la courbe vous-même :
+6. Après environ 3 minutes, la bande indique que le niveau semble stabilisé. Vérifiez la courbe vous-même :
    est-elle vraiment plate? Cliquez ensuite sur **Placer C2 ici**.
 
 Vous pouvez aussi tout faire à la main, avec **Écriture rapide** et **Placer les curseurs**. Voir
