@@ -6,12 +6,13 @@ Run from anywhere:  python tools/build_site.py   then   mkdocs build
 Sources (kept untouched, the installer ships them as they are):
     docs/QUICK_START.md, docs/USER_GUIDE.md, docs/LOOP_SIMULATOR.md,
     docs/fr/GUIDE_DEMARRAGE_RAPIDE.md, docs/fr/GUIDE_UTILISATEUR.md,
-    docs/fr/SIMULATEUR_DE_BOUCLE.md
+    docs/fr/SIMULATEUR_DE_BOUCLE.md, docs/CM50.md, docs/fr/CM50.md
 
 Generated (site_src/ is wiped first and is git-ignored):
     en/index.md, fr/index.md                  Quick Start
     en/guide/*.md, fr/guide/*.md              the user guide, one page per "## " chapter
     en/loop-simulator.md, fr/simulateur-de-boucle.md   the loop simulator page
+    en/cm50.md, fr/cm50.md                    using an ABB CM50 controller
     en/download.md, fr/telechargement.md      download page
     en/changelog.md, fr/changelog.md          release notes from the GitHub releases API
     .nav_order.json                           page order, read by tools/docs_hooks.py (the
@@ -51,12 +52,16 @@ SOURCES = {
     "docs/fr/GUIDE_UTILISATEUR.md": ("fr", "guide"),
     "docs/LOOP_SIMULATOR.md": ("en", "page"),
     "docs/fr/SIMULATEUR_DE_BOUCLE.md": ("fr", "page"),
+    "docs/CM50.md": ("en", "page"),
+    "docs/fr/CM50.md": ("fr", "page"),
 }
 
 # kind "page": a single page after the guide: output file name and navigation title.
 PAGES = {
     "docs/LOOP_SIMULATOR.md": ("loop-simulator.md", "Loop simulator"),
     "docs/fr/SIMULATEUR_DE_BOUCLE.md": ("simulateur-de-boucle.md", "Simulateur de boucle"),
+    "docs/CM50.md": ("cm50.md", "ABB CM50"),
+    "docs/fr/CM50.md": ("cm50.md", "ABB CM50"),
 }
 
 # Language-switch text that the theme's language selector replaces. Each pattern must
@@ -72,6 +77,10 @@ SWITCH_PATTERNS = {
                                      r"^Lire en ligne : \[[^\]]*\]\([^)]*\)[ \t]*\n\n"],
     "docs/LOOP_SIMULATOR.md": [r"^En français : \[[^\]]*\]\([^)]*\)\.?[ \t]*\n",
                                r"^Read online: \[[^\]]*\]\([^)]*\)[ \t]*\n\n"],
+    "docs/CM50.md": [r"^Version française : \[[^\]]*\]\([^)]*\)\.?[ \t]*\n",
+                     r"^Read online: \[[^\]]*\]\([^)]*\)[ \t]*\n\n"],
+    "docs/fr/CM50.md": [r"English version: \[[^\]]*\]\([^)]*\)\s*·\s*",
+                        r"^Lire en ligne : \[[^\]]*\]\([^)]*\)[ \t]*\n\n"],
     "docs/fr/SIMULATEUR_DE_BOUCLE.md": [r"^English version: \[[^\]]*\]\([^)]*\)[ \t]*\n",
                                         r"^Lire en ligne : \[[^\]]*\]\([^)]*\)[ \t]*\n\n"],
 }
@@ -333,12 +342,13 @@ Get the latest installer from the
 
 - Windows 10 or Windows 11, 64-bit.
 - A Modbus TCP device on your network, such as a controller (for example an ABB ControlMaster
-  CM50). To try the application without hardware, use the test server that is installed with it.
+  CM50). Not needed for the first lab: the loop simulator is installed with the application.
 
 ## What the installer contains
 
 - The Modbus Control application.
-- The Modbus test server (`modbus_test_server`), to try the application without a device.
+- The Loop Simulator: level, flow and temperature loops for step tests and tuning, without hardware.
+- The Modbus test server (`modbus_test_server`), to test communication and faults.
 - The Quick Start and the User Guide, in English and in Quebec French.
 - Example projects (`.mbproj` files) to open and try.
 
@@ -381,12 +391,14 @@ Téléchargez le dernier programme d'installation depuis la
 
 - Windows 10 ou Windows 11, 64 bits.
 - Un appareil Modbus TCP sur votre réseau, par exemple un régulateur (comme l'ABB ControlMaster
-  CM50). Pour essayer le logiciel sans matériel, utilisez le serveur de test installé avec lui.
+  CM50). Il n'en faut pas pour le premier laboratoire : le simulateur de boucle est installé avec le logiciel.
 
 ## Contenu du programme d'installation
 
 - Le logiciel Modbus Control.
-- Le serveur de test Modbus (`modbus_test_server`), pour essayer le logiciel sans appareil.
+- Le simulateur de boucle : boucles de niveau, de débit et de température pour les essais à l'échelon et le
+  réglage, sans matériel.
+- Le serveur de test Modbus (`modbus_test_server`), pour essayer la communication et les pannes.
 - Le Guide de démarrage rapide et le Guide de l'utilisateur, en anglais et en français québécois.
 - Des projets d'exemple (fichiers `.mbproj`) à ouvrir et à essayer.
 
