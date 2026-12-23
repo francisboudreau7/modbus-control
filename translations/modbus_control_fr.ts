@@ -378,6 +378,10 @@
         <translation>Règle</translation>
     </message>
     <message>
+        <source>Step test...</source>
+        <translation>Essai à l&apos;échelon...</translation>
+    </message>
+    <message>
         <source>Choose the form your controller uses; the app computes in the ideal form and converts.</source>
         <translation>Choisissez la forme qu&apos;utilise votre régulateur; l&apos;application calcule en forme idéale et convertit.</translation>
     </message>
@@ -556,6 +560,18 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
     <message>
         <source>Looks for the largest step of the controller output in the visible time range (the whole recording if there is none) and places C1 and C2 around it.</source>
         <translation>Cherche le plus grand échelon de la sortie du régulateur dans la plage de temps visible (tout l&apos;enregistrement s&apos;il n&apos;y en a pas) et place C1 et C2 autour.</translation>
+    </message>
+    <message>
+        <source>The step test is for open-loop tests: choose Open loop.</source>
+        <translation>L&apos;essai à l&apos;échelon se fait en boucle ouverte&#xa0;: choisissez Boucle ouverte.</translation>
+    </message>
+    <message>
+        <source>A step test is running below.</source>
+        <translation>Un essai à l&apos;échelon est en cours ci-dessous.</translation>
+    </message>
+    <message>
+        <source>Guides you through a step test: check that the PV is steady, change the output, wait, then place C1 and C2.</source>
+        <translation>Vous guide pendant un essai à l&apos;échelon&#xa0;: vérifier que la PV est stable, changer la sortie, attendre, puis placer C1 et C2.</translation>
     </message>
     <message>
         <source>Fit error</source>
@@ -1588,10 +1604,6 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
         <translation>Modifications non enregistrées</translation>
     </message>
     <message>
-        <source>The recording has changed. Save the session?</source>
-        <translation>L&apos;enregistrement a changé. Enregistrer la session&#xa0;?</translation>
-    </message>
-    <message>
         <source>The project has unsaved changes. Save them?</source>
         <translation>Le projet contient des modifications non enregistrées. Les enregistrer&#xa0;?</translation>
     </message>
@@ -1676,8 +1688,52 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
         <translation>Ouvrir une session</translation>
     </message>
     <message>
-        <source>Opening a session replaces the current recording. Save it as a session first?</source>
-        <translation>L&apos;ouverture d&apos;une session remplace l&apos;enregistrement en cours. L&apos;enregistrer d&apos;abord comme session&#xa0;?</translation>
+        <source>Restore</source>
+        <translation>Restaurer</translation>
+    </message>
+    <message>
+        <source>Discard</source>
+        <translation>Supprimer</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 s</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1 min</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <translation>%1 h %2 min</translation>
+    </message>
+    <message>
+        <source>The recording of the last %1 is not saved. Save it as a session?</source>
+        <translation>L&apos;enregistrement des dernières données (%1) n&apos;est pas sauvegardé. Le sauvegarder comme session&#xa0;?</translation>
+    </message>
+    <message>
+        <source>The project has unsaved changes too. The session includes them.</source>
+        <translation>Le projet a aussi des modifications non enregistrées. La session les inclut.</translation>
+    </message>
+    <message>
+        <source>Unsaved recording</source>
+        <translation>Enregistrement non sauvegardé</translation>
+    </message>
+    <message>
+        <source>&amp;Clear list</source>
+        <translation>&amp;Vider la liste</translation>
+    </message>
+    <message>
+        <source>Open recent</source>
+        <translation>Ouvrir un fichier récent</translation>
+    </message>
+    <message>
+        <source>Could not find &quot;%1&quot;. It was removed from the list.</source>
+        <translation>«&#xa0;%1&#xa0;» est introuvable. Il a été retiré de la liste.</translation>
+    </message>
+    <message>
+        <source>Recovery file not saved: %1</source>
+        <translation>Fichier de récupération non enregistré&#xa0;: %1</translation>
     </message>
     <message>
         <source>All files (*)</source>
@@ -1705,6 +1761,26 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
     <message>
         <source>Start a new recording</source>
         <translation>Commencer un nouvel enregistrement</translation>
+    </message>
+    <message>
+        <source>An empty recovery file was deleted</source>
+        <translation>Un fichier de récupération vide a été supprimé</translation>
+    </message>
+    <message>
+        <source>A damaged recovery file was deleted: %1</source>
+        <translation>Un fichier de récupération endommagé a été supprimé&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Recover recording</source>
+        <translation>Récupérer l&apos;enregistrement</translation>
+    </message>
+    <message>
+        <source>Modbus Control did not close normally. Restore the recording of %1 (%2)?</source>
+        <translation>Modbus Control ne s&apos;est pas fermé normalement. Restaurer l&apos;enregistrement (%1, durée %2)&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Recording restored (offline)</source>
+        <translation>Enregistrement restauré (hors ligne)</translation>
     </message>
     <message>
         <source>Lab report</source>
@@ -2446,6 +2522,14 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
         <translation>Période</translation>
     </message>
     <message>
+        <source>%1:%2 unit %3</source>
+        <translation>%1:%2 unité %3</translation>
+    </message>
+    <message>
+        <source>Clear list</source>
+        <translation>Vider la liste</translation>
+    </message>
+    <message>
         <source>Connect</source>
         <translation>Connecter</translation>
     </message>
@@ -3165,6 +3249,10 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
         <translation>Ouvrir un e&amp;xemple...</translation>
     </message>
     <message>
+        <source>Open &amp;recent</source>
+        <translation>Ouvrir un fichier &amp;récent</translation>
+    </message>
+    <message>
         <source>&amp;Save</source>
         <translation>En&amp;registrer</translation>
     </message>
@@ -3852,6 +3940,21 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
     </message>
 </context>
 <context>
+    <name>mb::RecoveryStore</name>
+    <message>
+        <source>Could not create the folder &quot;%1&quot;</source>
+        <translation>Impossible de créer le dossier «&#xa0;%1&#xa0;»</translation>
+    </message>
+    <message>
+        <source>Could not write in the folder &quot;%1&quot;</source>
+        <translation>Impossible d&apos;écrire dans le dossier «&#xa0;%1&#xa0;»</translation>
+    </message>
+    <message>
+        <source>Unknown error</source>
+        <translation>Erreur inconnue</translation>
+    </message>
+</context>
+<context>
     <name>mb::SessionIO</name>
     <message>
         <source>Data is not a string</source>
@@ -4072,6 +4175,193 @@ Le lissage avance le point 0 % d&apos;au plus S/2 (et sous-estime L)&#xa0;; quan
     <message>
         <source>The PV does not ramp after the step</source>
         <translation>La PV ne monte pas en rampe après l&apos;échelon</translation>
+    </message>
+</context>
+<context>
+    <name>mb::StepAssistant</name>
+    <message>
+        <source>New output</source>
+        <translation>Nouvelle sortie</translation>
+    </message>
+    <message>
+        <source>Write the step...</source>
+        <translation>Écrire l&apos;échelon...</translation>
+    </message>
+    <message>
+        <source>Place C2 here</source>
+        <translation>Placer C2 ici</translation>
+    </message>
+    <message>
+        <source>Write the previous output back...</source>
+        <translation>Réécrire la sortie précédente...</translation>
+    </message>
+    <message>
+        <source>New step test</source>
+        <translation>Nouvel essai</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Arrêter</translation>
+    </message>
+    <message>
+        <source>The step test ended: a tag of the test was removed.</source>
+        <translation>L&apos;essai à l&apos;échelon est terminé&#xa0;: une étiquette de l&apos;essai a été retirée.</translation>
+    </message>
+    <message>
+        <source>The step test ended: the PV or the controller output was changed.</source>
+        <translation>L&apos;essai à l&apos;échelon est terminé&#xa0;: la PV ou la sortie du régulateur choisie a changé.</translation>
+    </message>
+    <message>
+        <source>The step test ended: the process type was changed.</source>
+        <translation>L&apos;essai à l&apos;échelon est terminé&#xa0;: le type de procédé a changé.</translation>
+    </message>
+    <message>
+        <source>The step test ended: the settings of a tag were changed.</source>
+        <translation>L&apos;essai à l&apos;échelon est terminé&#xa0;: les réglages d&apos;une étiquette ont changé.</translation>
+    </message>
+    <message>
+        <source>The step test ended: the connection was lost.</source>
+        <translation>L&apos;essai à l&apos;échelon est terminé&#xa0;: la connexion a été perdue.</translation>
+    </message>
+    <message>
+        <source>Choose the PV and the controller output in step 1.</source>
+        <translation>Choisissez la PV et la sortie du régulateur à l&apos;étape 1.</translation>
+    </message>
+    <message>
+        <source>Connect first.</source>
+        <translation>Connectez-vous d&apos;abord.</translation>
+    </message>
+    <message>
+        <source>There is no recording yet.</source>
+        <translation>Il n&apos;y a pas encore d&apos;enregistrement.</translation>
+    </message>
+    <message>
+        <source>The step test is stopped.</source>
+        <translation>L&apos;essai à l&apos;échelon est arrêté.</translation>
+    </message>
+    <message>
+        <source>The step was not written: %1</source>
+        <translation>L&apos;échelon n&apos;a pas été écrit&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>The output was not written back: %1</source>
+        <translation>La sortie précédente n&apos;a pas été réécrite&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>The step test ended: the recording was cleared.</source>
+        <translation>L&apos;essai à l&apos;échelon est terminé&#xa0;: l&apos;enregistrement a été effacé.</translation>
+    </message>
+    <message>
+        <source>The output stays at %1.</source>
+        <translation>La sortie reste à %1.</translation>
+    </message>
+    <message>
+        <source>The output did not change. Is the loop in manual?</source>
+        <translation>La sortie n&apos;a pas changé. La boucle est-elle en manuel&#xa0;?</translation>
+    </message>
+    <message>
+        <source>The PV is steady at %1.</source>
+        <translation>La PV est stable à %1.</translation>
+    </message>
+    <message>
+        <source>The PV drifts by %1 in %2 s. That is fine: the slope before the step is subtracted.</source>
+        <translation>La PV dérive de %1 en %2 s. Ce n&apos;est pas un problème&#xa0;: la pente avant l&apos;échelon est soustraite.</translation>
+    </message>
+    <message>
+        <source>The PV is still moving (%1 in %2 s). Wait, or start anyway.</source>
+        <translation>La PV bouge encore (%1 en %2 s). Attendez, ou commencez quand même.</translation>
+    </message>
+    <message>
+        <source>Checking the PV... %1 s</source>
+        <translation>Vérification de la PV... %1 s</translation>
+    </message>
+    <message>
+        <source>The PV could not be checked: there are no readings of it.</source>
+        <translation>La PV n&apos;a pas pu être vérifiée&#xa0;: il n&apos;y en a aucune lecture.</translation>
+    </message>
+    <message>
+        <source>The PV could not be checked: the output keeps changing.</source>
+        <translation>La PV n&apos;a pas pu être vérifiée&#xa0;: la sortie change sans cesse.</translation>
+    </message>
+    <message>
+        <source>Type the new output, then write the step.</source>
+        <translation>Tapez la nouvelle sortie, puis écrivez l&apos;échelon.</translation>
+    </message>
+    <message>
+        <source>Change the output on the controller now.</source>
+        <translation>Changez maintenant la sortie sur le régulateur.</translation>
+    </message>
+    <message>
+        <source>Writing the step...</source>
+        <translation>Écriture de l&apos;échelon...</translation>
+    </message>
+    <message>
+        <source>Waiting for the output to change.</source>
+        <translation>En attente du changement de la sortie.</translation>
+    </message>
+    <message>
+        <source>Writing the previous output back...</source>
+        <translation>Réécriture de la sortie précédente...</translation>
+    </message>
+    <message>
+        <source>The output is back at %1.</source>
+        <translation>La sortie est revenue à %1.</translation>
+    </message>
+    <message>
+        <source>Waiting for the PV to move... %1 s</source>
+        <translation>En attente du mouvement de la PV... %1 s</translation>
+    </message>
+    <message>
+        <source>The PV has not moved for %1 s. Check the loop and the size of the step.</source>
+        <translation>La PV n&apos;a pas bougé depuis %1 s. Vérifiez la boucle et l&apos;amplitude de l&apos;échelon.</translation>
+    </message>
+    <message>
+        <source>The PV is responding... %1 s</source>
+        <translation>La PV réagit... %1 s</translation>
+    </message>
+    <message>
+        <source>The PV looks settled. Check the curve, then place C2.</source>
+        <translation>La PV semble stabilisée. Vérifiez la courbe, puis placez C2.</translation>
+    </message>
+    <message>
+        <source>The ramp is long enough. Place C2, then put the output back before the tank reaches a limit.</source>
+        <translation>La rampe est assez longue. Placez C2, puis ramenez la sortie avant que le réservoir atteigne une limite.</translation>
+    </message>
+    <message>
+        <source>The output changed again. Place C2 before that change, or start again.</source>
+        <translation>La sortie a encore changé. Placez C2 avant ce changement, ou recommencez.</translation>
+    </message>
+    <message>
+        <source>Place C2 to use the part of the curve before that change.</source>
+        <translation>Placez C2 pour utiliser la partie de la courbe avant ce changement.</translation>
+    </message>
+    <message>
+        <source>The PV had not moved yet. Stop, then start again.</source>
+        <translation>La PV n&apos;avait pas encore bougé. Arrêtez, puis recommencez.</translation>
+    </message>
+    <message>
+        <source>C1 is placed at the start of the step: the output went from %1 to %2.</source>
+        <translation>C1 est placé au début de l&apos;échelon&#xa0;: la sortie est passée de %1 à %2.</translation>
+    </message>
+    <message>
+        <source>C1 and C2 are placed. Read Kv and L below.</source>
+        <translation>C1 et C2 sont placés. Lisez Kv et L ci-dessous.</translation>
+    </message>
+    <message>
+        <source>C1 and C2 are placed. Read K, L and T below.</source>
+        <translation>C1 et C2 sont placés. Lisez K, L et T ci-dessous.</translation>
+    </message>
+    <message>
+        <source>Waiting for readings...</source>
+        <translation>En attente de lectures...</translation>
+    </message>
+    <message>
+        <source>Change: %1</source>
+        <translation>Variation&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>There is no reading of the output yet.</source>
+        <translation>Il n&apos;y a pas encore de lecture de la sortie.</translation>
     </message>
 </context>
 <context>
