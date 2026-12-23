@@ -1,6 +1,10 @@
 ﻿#include "ConnectionBar.h"
 
+#include <QAbstractItemView>
+#include <QComboBox>
+#include <QEvent>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -11,6 +15,9 @@
 #include <QValidator>
 
 #include <algorithm>
+
+// The recent servers are the items of the Host list; each item keeps its RecentHost.
+Q_DECLARE_METATYPE(mb::RecentHost)
 
 namespace mb {
 
@@ -55,11 +62,21 @@ ConnectionBar::ConnectionBar(QWidget *parent) : QWidget(parent)
     layout->addWidget(m_led);
 
     layout->addWidget(new QLabel(tr("Host"), this));
-    m_host = new QLineEdit(this);
-    m_host->setPlaceholderText(QStringLiteral("127.0.0.1"));
+    m_host = new QComboBox(this);
+    m_host->setObjectName(QStringLiteral("hostCombo"));
+    m_host->setEditable(true);
+    // Typed text is never added to the list, and no completion pops up over the field.
+    m_host->setInsertPolicy(QComboBox::NoInsert);
+    m_host->setCompleter(nullptr);
+    m_host->setFixedWidth(140); // the longest address and the arrow
+    QLineEdit *hostEdit = m_host->lineEdit();
+    hostEdit->setPlaceholderText(QStringLiteral("127.0.0.1"));
+    hostEdit->setToolTip(tr("IPv4 address or localhost"));
     m_host->setToolTip(tr("IPv4 address or localhost"));
-    m_host->setValidator(new QRegularExpressionValidator(QRegularExpression(kHostPattern), m_host));
-    m_host->setFixedWidth(120);
+    hostEdit->setValidator(
+        new QRegularExpressionValidator(QRegularExpression(kHostPattern), hostEdit));
+    hostEdit->installEventFilter(this);
+    m_host->installEventFilter(this);
     layout->addWidget(m_host);
 
     auto makeSpin = [this, layout](const QString &label, int min, int max, const QString &suffix,
@@ -85,17 +102,17 @@ ConnectionBar::ConnectionBar(QWidget *parent) : QWidget(parent)
     layout->addWidget(m_button);
     layout->addStretch(1);
 
-    connect(m_host, &QLineEdit::textChanged, this, [this] { updateButton(); });
-    connect(m_host, &QLineEdit::textEdited, this, [this] { emit settingsEdited(); });
+    connect(hostEdit, &QLineEdit::textChanged, this, [this] { updateButton(); });
+    connect(hostEdit, &QLineEdit::textEdited, this, [this](const QString &text) {
+        m_typedHost = text;
+        emit settingsEdited();
+    });
+    connect(m_host, &QComboBox::activated, this, [this](int index) { onRecentChosen(index); });
     connect(m_port, &QSpinBox::valueChanged, this, [this] { emit settingsEdited(); });
     connect(m_unit, &QSpinBox::valueChanged, this, [this] { emit settingsEdited(); });
     connect(m_timeout, &QSpinBox::valueChanged, this, [this] { emit settingsEdited(); });
     connect(m_period, &QSpinBox::valueChanged, this, [this] { emit settingsEdited(); });
 
-    connect(m_host, &QLineEdit::returnPressed, this, [this] {
-        if (m_state == ConnectionState::Disconnected && hasValidInput())
-            emit connectRequested(settings());
-    });
     connect(m_button, &QPushButton::clicked, this, [this] {
         if (m_state == ConnectionState::Disconnected)
             emit connectRequested(settings());
@@ -110,7 +127,7 @@ ConnectionBar::ConnectionBar(QWidget *parent) : QWidget(parent)
 ConnectionSettings ConnectionBar::settings() const
 {
     ConnectionSettings s;
-    s.host = m_host->text();
+    s.host = m_host->lineEdit()->text();
     s.port = static_cast<quint16>(m_port->value());
     s.unitId = m_unit->value();
     s.timeoutMs = m_timeout->value();
@@ -121,27 +138,110 @@ ConnectionSettings ConnectionBar::settings() const
 void ConnectionBar::setSettings(const ConnectionSettings &settings)
 {
     {
-        QSignalBlocker b1(m_host);
         QSignalBlocker b2(m_port);
         QSignalBlocker b3(m_unit);
         QSignalBlocker b4(m_timeout);
         QSignalBlocker b5(m_period);
-        m_host->setText(settings.host);
         m_port->setValue(settings.port);
         m_unit->setValue(settings.unitId);
         m_timeout->setValue(settings.timeoutMs);
         m_period->setValue(settings.pollPeriodMs);
     }
+    setHostText(settings.host);
     updateButton();
 }
 
-void ConnectionBar::setRecentHosts(const QList<RecentHost> &) {}
+void ConnectionBar::setHostText(const QString &text)
+{
+    m_typedHost = text;
+    QLineEdit *edit = m_host->lineEdit();
+    QSignalBlocker blocker(edit);
+    edit->setText(text);
+}
+
+void ConnectionBar::setRecentHosts(const QList<RecentHost> &hosts)
+{
+    // Rebuilding the items must not change the text in the field: keep it and put it back.
+    QLineEdit *edit = m_host->lineEdit();
+    const QString text = edit->text();
+    {
+        QSignalBlocker blocker(m_host);
+        m_host->clear();
+        for (const RecentHost &host : hosts) {
+            const QString label = tr("%1:%2 unit %3").arg(host.host).arg(host.port).arg(host.unitId);
+            m_host->addItem(label, QVariant::fromValue(host));
+        }
+        if (!hosts.isEmpty()) {
+            m_host->insertSeparator(m_host->count());
+            m_host->addItem(tr("Clear list")); // no data: this row clears the list
+        }
+        m_host->setCurrentIndex(-1);
+    }
+    // The field is only as wide as an address; the list also shows the port and the unit.
+    int width = 0;
+    for (int i = 0; i < m_host->count(); ++i)
+        width = std::max(width, m_host->fontMetrics().horizontalAdvance(m_host->itemText(i)));
+    m_host->view()->setMinimumWidth(hosts.isEmpty() ? 0 : width + 32);
+    if (edit->text() != text) {
+        QSignalBlocker blocker(edit);
+        edit->setText(text);
+    }
+    updateButton();
+}
+
+void ConnectionBar::onRecentChosen(int index)
+{
+    const QVariant item = m_host->itemData(index);
+    // The combo box has already written the item's text into the field: take it back first.
+    m_host->setCurrentIndex(-1);
+
+    if (!item.isValid()) {
+        setHostText(m_typedHost);
+        emit recentHostsCleared();
+        return;
+    }
+
+    const RecentHost chosen = item.value<RecentHost>();
+    const bool changed = chosen.host != m_typedHost || m_port->value() != chosen.port
+                         || m_unit->value() != chosen.unitId;
+    {
+        QSignalBlocker b1(m_port);
+        QSignalBlocker b2(m_unit);
+        m_port->setValue(chosen.port);
+        m_unit->setValue(chosen.unitId);
+    }
+    setHostText(chosen.host);
+    updateButton();
+    if (changed)
+        emit settingsEdited();
+}
+
+bool ConnectionBar::eventFilter(QObject *watched, QEvent *event)
+{
+    // The closed combo box would change the host on the wheel and on Up/Down: the host changes
+    // only by typing or by choosing a server. With the list open, the list gets the keys itself.
+    if (event->type() == QEvent::Wheel)
+        return true;
+    if (event->type() == QEvent::KeyPress && (watched == m_host || watched == m_host->lineEdit())) {
+        const int key = static_cast<QKeyEvent *>(event)->key();
+        if ((key == Qt::Key_Up || key == Qt::Key_Down) && !m_host->view()->isVisible())
+            return true;
+        // Enter is taken here, not by returnPressed: the line edit ignores it, so the combo box
+        // would pass it on and the connection would be requested twice.
+        if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+            if (m_state == ConnectionState::Disconnected && hasValidInput())
+                emit connectRequested(settings());
+            return true;
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}
 
 bool ConnectionBar::hasValidInput() const
 {
-    QString text = m_host->text();
+    QString text = m_host->lineEdit()->text();
     int pos = 0;
-    const QValidator *validator = m_host->validator();
+    const QValidator *validator = m_host->lineEdit()->validator();
     return validator && validator->validate(text, pos) == QValidator::Acceptable;
 }
 

@@ -237,6 +237,14 @@ private:
     void wireClassroomSafety();
     static QString lockedMessage();
 
+    /// File > Open recent: rebuilds the menu from the stored list (see the class comment).
+    void updateRecentMenu();
+    /// Opens an entry of Open recent: the prompts of Open / Open session. A missing file gets a
+    /// warning and is removed from the list.
+    void openRecent(const QString &path);
+    /// Puts a saved or opened project or session on top of the recent list and refreshes the menu.
+    void rememberRecentFile(const QString &path);
+
     void wireConnection();
     void wireData();
     void wireTags();
@@ -331,6 +339,10 @@ private:
     QString m_simulatorProgram;
     /// A simulator was started and the connection to it is made when it reports started().
     bool m_connectPending = false;
+    /// Settings of the connection being made; the server goes to the recent hosts when it is
+    /// Connected (once per connection: reconnects do not write the list again).
+    ConnectionSettings m_connectingWith;
+    bool m_rememberHost = false;
 
     MainWindow *m_window = nullptr;
     QThread *m_thread = nullptr;
