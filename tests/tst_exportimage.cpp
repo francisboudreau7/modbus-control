@@ -3,6 +3,7 @@
 #include "ExportImageDialog.h"
 #include "NumberSpinBox.h"
 #include "PlotCursors.h"
+#include "support/TestSettings.h"
 
 #include <qwt_legend.h>
 #include <qwt_plot.h>
@@ -123,8 +124,7 @@ private slots:
 
 void TstExportImage::initTestCase()
 {
-    QCoreApplication::setOrganizationName(QStringLiteral("ModbusControlTests"));
-    QCoreApplication::setApplicationName(QStringLiteral("tst_exportimage"));
+    QVERIFY(mbtest::usePrivateSettings(QStringLiteral("tst_exportimage")));
 }
 
 void TstExportImage::init()
