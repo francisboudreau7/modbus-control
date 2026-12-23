@@ -90,7 +90,7 @@ Les dernières valeurs avec lesquelles vous vous êtes connecté sont mémorisé
 
 La flèche du champ Hôte (Host) donne la liste des 10 derniers serveurs auxquels vous vous êtes connecté, avec
 leur port et leur unité. Choisissez-en un pour remplir les trois champs. `localhost` et `127.x.x.x` n'y figurent
-pas. **Effacer la liste** vide la liste.
+pas. **Vider la liste** efface son contenu.
 
 ### Voyant d'état
 
@@ -2010,7 +2010,7 @@ qui en est dépourvu se charge avec les valeurs par défaut (la vue compacte pou
 | File > Open... | Ctrl+O | Ouvre un fichier `.mbproj`. |
 | File > Open example... | | Ouvre un des projets d'exemple (`demo.mbproj`, `cm50.mbproj`, `loop101.mbproj`) du dossier des exemples. |
 | Simulation > Charger une simulation... | | Charge une simulation du [simulateur de boucle](SIMULATEUR_DE_BOUCLE.md). Elle charge les étiquettes, ouvre le simulateur et s'y connecte. Voir [Charger une simulation](#charger-une-simulation). |
-| Fichier > Ouvrir un fichier récent | | Les 8 derniers projets et sessions ouverts ou enregistrés. Les exemples n'y figurent pas. Un fichier qui n'existe plus est retiré de la liste quand vous le choisissez. **Effacer la liste** vide la liste. |
+| Fichier > Ouvrir un fichier récent | | Les 8 derniers projets et sessions ouverts ou enregistrés. Les exemples n'y figurent pas. Un fichier qui n'existe plus est retiré de la liste quand vous le choisissez. **Vider la liste** efface son contenu. |
 | File > Save | Ctrl+S | Enregistre dans le fichier courant. Demande un nom quand le projet n'en a pas. |
 | File > Save As... | Ctrl+Shift+S | Enregistre sous un nouveau nom. `.mbproj` est ajouté s'il manque. |
 | File > Quit | Ctrl+Q | Ferme l'application. |
