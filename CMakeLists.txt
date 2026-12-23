@@ -46,6 +46,12 @@ add_subdirectory(server)
 add_subdirectory(loopsim)
 add_subdirectory(tests)
 
+# Developer tool that renders the pictures of the documentation (tools/make_pictures.ps1).
+option(MC_BUILD_DOC_PICTURES "Build the tool that renders the documentation pictures" OFF)
+if(MC_BUILD_DOC_PICTURES)
+  add_subdirectory(tools/doc_pictures)
+endif()
+
 # Translations (v1.3.4): `cmake --build --preset <preset> --target update_translations` refreshes
 # the .ts files from every UI source (the test server stays English). The French catalog is
 # translated in Qt Linguist; the English one only holds plural forms (lupdate -pluralonly).

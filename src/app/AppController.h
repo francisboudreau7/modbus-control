@@ -21,6 +21,7 @@ class QThread;
 class QTimer;
 
 class TstAppController; // test access to the dialog seams
+struct DocPicturesAccess; // tools/doc_pictures: shows the application connected, offline
 
 namespace mb {
 
@@ -191,6 +192,7 @@ public:
 
 private:
     friend class ::TstAppController;
+    friend struct ::DocPicturesAccess;
 
     /// Answer of the recovery question; Dismiss = closed without an answer.
     enum class RecoveryChoice { Restore, Discard, Dismiss };
