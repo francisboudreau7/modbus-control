@@ -110,6 +110,10 @@ public:
                  QWidget *parent = nullptr);
     ~AddTagDialog() override;
 
+    /// Fills the fields from a tag the user already chose elsewhere (the register explorer): name,
+    /// area, address, type, byte order, unit and writable. Call before the dialog is shown.
+    /// Nothing is confirmed by this: detectionConfirmed() stays false.
+    void setInitial(const Tag &tag);
     /// The read function used by probes; without one the dialog behaves as disconnected.
     void setReadFunction(ReadFn read);
     /// Connection state changes while the dialog is open (enables Read/Detect, preview text). A

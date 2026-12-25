@@ -8,6 +8,7 @@
 #include "QuickWritePanel.h"
 #include "TagTableModel.h"
 #include "TagTableWidget.h"
+#include "TracePanel.h"
 #include "TrendPlot.h"
 #include "WriteLogPanel.h"
 
@@ -67,6 +68,15 @@ MainWindow::MainWindow(QWidget *parent)
     writeLogDock->setWidget(m_writeLogPanel);
     addDockWidget(Qt::BottomDockWidgetArea, writeLogDock);
     tabifyDockWidget(tagsDock, writeLogDock);
+
+    m_tracePanel = new TracePanel(this);
+    auto *traceDock = new QDockWidget(tr("Communication"), this);
+    traceDock->setObjectName(QStringLiteral("traceDock"));
+    traceDock->setFeatures(dockFeatures);
+    traceDock->setWidget(m_tracePanel);
+    addDockWidget(Qt::BottomDockWidgetArea, traceDock);
+    tabifyDockWidget(writeLogDock, traceDock);
+    traceDock->hide();
     tagsDock->raise();
 
     auto *cursorsDock = new QDockWidget(tr("Cursors"), this);
@@ -141,10 +151,15 @@ MainWindow::MainWindow(QWidget *parent)
     viewMenu->addAction(analysisDock->toggleViewAction());
     viewMenu->addAction(setpointsDock->toggleViewAction());
     viewMenu->addAction(writeLogDock->toggleViewAction());
+    viewMenu->addAction(traceDock->toggleViewAction());
 
     // Simulation menu
     auto *simulationMenu = menuBar()->addMenu(tr("&Simulation"));
     m_actions.loadSimulation = simulationMenu->addAction(tr("&Load simulation..."));
+
+    // Tools menu
+    auto *toolsMenu = menuBar()->addMenu(tr("&Tools"));
+    m_actions.exploreRegisters = toolsMenu->addAction(tr("&Explore registers..."));
 
     // Options menu
     auto *optionsMenu = menuBar()->addMenu(tr("&Options"));
@@ -237,6 +252,7 @@ const MainWindow::Actions &MainWindow::actions() const { return m_actions; }
 AnalysisPanel *MainWindow::analysisPanel() const { return m_analysisPanel; }
 QuickWritePanel *MainWindow::quickWritePanel() const { return m_quickWritePanel; }
 WriteLogPanel *MainWindow::writeLogPanel() const { return m_writeLogPanel; }
+TracePanel *MainWindow::tracePanel() const { return m_tracePanel; }
 
 void MainWindow::setTagsLocked(bool locked)
 {
