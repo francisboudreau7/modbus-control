@@ -34,6 +34,7 @@ namespace mb {
 
 class ClosedLoopPage;
 class OpenLoopPage;
+class StepAssistant;
 class UltimatePage;
 class Recorder;
 class TrendPlot;
@@ -294,6 +295,13 @@ struct Context;
 ///   model (Context::integrating: Kv != 0, L >= 0; modelIntegrating = true, modelK = Kv); the
 ///   model label and spins show "Kv" and hide T then; the prediction uses the integrating model.
 /// - reportSections() / availableReportKinds() / areaName(): see below (lab report, v1.4.1).
+/// v1.4.3, guided step test: "stepTestButton" "Step test..." beside "Find step" (same row) opens the
+/// StepAssistant strip ("stepAssistant") under the hint label. Open-loop mode only: disabled in the
+/// other modes with a tooltip, and switching mode while a test runs stops it. Disabled while
+/// StepAssistant::missing() is not empty (that text is the tooltip) or a test runs. The panel gives the
+/// assistant its recorder, signals (PV, ΔCO tag, process type) and resetData(), and sets the
+/// plot's cursor on cursorRequested(); a cursor set this way does not pause the trend. AppController
+/// connects the writer, writeOutcome, the connection state and message().
 class AnalysisPanel : public QWidget
 {
     Q_OBJECT
@@ -337,6 +345,9 @@ public:
     QList<LabReportSection::Kind> availableReportKinds() const;
     QString areaName() const;
 
+    /// v1.4.3: the guided step test (child of the panel, never null).
+    StepAssistant *stepAssistant() const;
+
 public slots:
     /// Recomputes when new data can still change the result (called at ~10 Hz).
     void refresh();
@@ -371,6 +382,8 @@ private:
     void updateCursorLabel();
     void updateHint();
     void updateFindButton();
+    void updateStepButton();
+    void syncStepAssistant();
     void rememberDataState();
     void userChangedSettings();
     void copyResults();
@@ -406,6 +419,8 @@ private:
     QDoubleSpinBox *m_coMaxSpin = nullptr;
     QLabel *m_cursorLabel = nullptr;
     QPushButton *m_findStepButton = nullptr;
+    QPushButton *m_stepTestButton = nullptr;
+    StepAssistant *m_stepAssistant = nullptr;
     QLabel *m_hintLabel = nullptr;
     QComboBox *m_formCombo = nullptr;
     QComboBox *m_gainUnitCombo = nullptr;

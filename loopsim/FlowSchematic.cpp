@@ -154,7 +154,7 @@ void FlowSchematic::build()
     baseItem->setData(0, QStringLiteral("TK-201"));
     baseItem->setZValue(1);
     text(QStringLiteral("TK-201"), 820, 590, 14, true);
-    text(tr("Base tank"), 50, 590, 11);
+    text(tr("Base tank"), 122, 590, 11); // right of the suction pipe
 
     // --- Process lines: tank -> P-201 -> FCV-201 -> FE-201 -> HV-202 -> back to the tank ------
     pipe({{110, 610}, {110, 492}}, pipePen);                          // suction

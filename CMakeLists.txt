@@ -9,7 +9,7 @@ if(NOT CMAKE_TOOLCHAIN_FILE)
   endif()
 endif()
 
-project(ModbusControl VERSION 1.4.2 LANGUAGES CXX)
+project(ModbusControl VERSION 1.4.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -45,6 +45,12 @@ add_subdirectory(src/app)
 add_subdirectory(server)
 add_subdirectory(loopsim)
 add_subdirectory(tests)
+
+# Developer tool that renders the pictures of the documentation (tools/make_pictures.ps1).
+option(MC_BUILD_DOC_PICTURES "Build the tool that renders the documentation pictures" OFF)
+if(MC_BUILD_DOC_PICTURES)
+  add_subdirectory(tools/doc_pictures)
+endif()
 
 # Translations (v1.3.4): `cmake --build --preset <preset> --target update_translations` refreshes
 # the .ts files from every UI source (the test server stays English). The French catalog is

@@ -1,6 +1,7 @@
 #include "ExportCsvDialog.h"
 
 #include "Recorder.h"
+#include "support/TestSettings.h"
 
 #include <QComboBox>
 #include <QCoreApplication>
@@ -132,8 +133,7 @@ private slots:
     void initTestCase()
     {
         // Keep the dialog's QSettings writes away from the user's real settings.
-        QCoreApplication::setOrganizationName(QStringLiteral("ModbusControlTests"));
-        QCoreApplication::setApplicationName(QStringLiteral("tst_exportcsvdialog"));
+        QVERIFY(mbtest::usePrivateSettings(QStringLiteral("tst_exportcsvdialog")));
         clearSettings();
     }
 

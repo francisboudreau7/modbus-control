@@ -3,6 +3,7 @@
 #include "PollWorker.h"
 #include "ProjectIO.h"
 #include "Recorder.h"
+#include "SessionIO.h"
 #include "TagTableModel.h"
 #include "WriteLog.h"
 
@@ -20,11 +21,13 @@ class QThread;
 class QTimer;
 
 class TstAppController; // test access to the dialog seams
+struct DocPicturesAccess; // tools/doc_pictures: shows the application connected, offline
 
 namespace mb {
 
 class EncodingMonitor;
 class MainWindow;
+class RecoveryStore;
 class SimulatorLauncher;
 class WriteController;
 
@@ -147,6 +150,31 @@ class WriteController;
 ///   The automatic connection is cancelled when the user presses Connect, or a project or
 ///   session is opened or created, before started(); started() then does nothing and failed()
 ///   only shows the reason in the status bar.
+/// - Unsaved recordings (v1.4.3): a recording is unsaved when rows with a reading were added since it was
+///   started, opened or saved as a session, and it holds at least 30 s (a continued session: any
+///   new row). maybeSave() then asks, before anything that would lose it (close, Open session,
+///   New and Open project, Load simulation, Start a new recording): title "Unsaved recording", "The recording of the
+///   last 12 min is not saved. Save it as a session?" Save / Discard / Cancel. Save saves the
+///   session, which contains the project, so the project question is not asked too (the text says so when
+///   the project has unsaved changes). New project, Open project and Load simulation
+///   always start an empty recording, because the old one belongs to the replaced tags. A CSV export does not count as saved.
+/// - Crash recovery (v1.4.3): while the recording is unsaved and has new rows, a snapshot goes to
+///   RecoveryStore every 60 s. The first failure of the session shows a status message, later ones
+///   nothing. The file is discarded when the recording is saved, discarded, cleared or replaced,
+///   and on a normal close. offerRecovery(), called by main() after the window is shown (not with --smoke): for the
+///   newest abandoned file asks (title "Recover recording") "Modbus Control did not close
+///   normally. Restore the recording of 14:03 (12 min)?" with Yes ("Restore") / No ("Discard").
+///   Restore opens it like a session, offline, untitled and unsaved, and adopts the file; files
+///   of other copies wait for the next start. Discard deletes it and offers the next one. Closing the
+///   box without an answer keeps them all for the next start. A file that can't be read is
+///   renamed (RecoveryStore::setAside) with a warning that names it; an empty one is deleted; one
+///   that can't be opened now is kept.
+/// - Recent files and hosts (v1.4.3, RecentList.h): a project or session that was opened or saved
+///   goes to the top of File > Open recent (examples and recovery files do not). Choosing an entry runs the same
+///   prompts as Open / Open session; a missing file is removed from the list with a warning. A
+///   server goes to the Host list when the connection is made (state Connected).
+/// - Guided step test (v1.4.3): StepAssistant (in the Analysis panel) writes through
+///   WriteController::startWrite and gets writeOutcome and the connection state.
 /// Every dialog goes through private seams (m_prompts, m_continuePrompt) whose defaults show
 /// the real dialogs; tests (TstAppController) replace them. QSettings keys are written under
 /// the application's organization/application names (tests use their own).
@@ -160,9 +188,15 @@ public:
 
     /// Loads a project (used for a file given on the command line). Shows errors in a box.
     bool openProject(const QString &path);
+    /// v1.4.3: offers the recording of a copy that did not close normally (see the class comment).
+    void offerRecovery();
 
 private:
     friend class ::TstAppController;
+    friend struct ::DocPicturesAccess;
+
+    /// Answer of the recovery question; Dismiss = closed without an answer.
+    enum class RecoveryChoice { Restore, Discard, Dismiss };
 
     /// Dialog seams; the constructor installs the real dialogs.
     struct Prompts {
@@ -183,6 +217,8 @@ private:
         std::function<bool(const QUrl &url)> openUrl;
         /// Rich-text information box with an OK button (Writable turned off).
         std::function<void(const QString &title, const QString &text)> information;
+        /// The recovery question (Restore / Discard / closed).
+        std::function<RecoveryChoice(const QString &title, const QString &text)> recovery;
     };
     Prompts m_prompts;
     QMessageBox::StandardButton ask(const QString &title, const QString &text,
@@ -204,6 +240,14 @@ private:
     void wireClassroomSafety();
     static QString lockedMessage();
 
+    /// File > Open recent: rebuilds the menu from the stored list (see the class comment).
+    void updateRecentMenu();
+    /// Opens an entry of Open recent: the prompts of Open / Open session. A missing file gets a
+    /// warning and is removed from the list.
+    void openRecent(const QString &path);
+    /// Puts a saved or opened project or session on top of the recent list and refreshes the menu.
+    void rememberRecentFile(const QString &path);
+
     void wireConnection();
     void wireData();
     void wireTags();
@@ -212,6 +256,8 @@ private:
     void pushTags();
     void setModified(bool modified);
     void updateTitle();
+    /// Asks about what the next action would lose: an unsaved recording (a live one only when
+    /// `losesLiveRecording`), else unsaved project changes. False = do not go on.
     bool maybeSave();
     bool save();
     bool saveAs();
@@ -252,13 +298,18 @@ private:
     bool saveSessionDialog();
     void openSessionDialog();
     bool loadSessionFile(const QString &path);
+    /// Replaces the project, the recording and the cursors with a loaded session's (offline,
+    /// saved). `path` is empty for a restored recording.
+    void showSession(const Project &project, Recorder &&recording, const SessionCursors &cursors,
+                     const QString &path);
+    SessionCursors currentCursors() const;
     /// Asks what to do on Connect with a loaded recording; true = go on connecting.
     bool prepareConnect();
     void onTimeBaseReset(const QDateTime &wall);
     void clearSessionState();
     /// If a session's recording is loaded: clears it (default capacity), resets the plots
     /// and the worker's time base. Always clears the session state.
-    void discardLoadedRecording();
+    void discardRecording();
     static constexpr qsizetype kDefaultRecorderRows = 72000; ///< 2 h at 100 ms
     /// First request id used for the Add tag dialog's reads.
     static constexpr quint64 kAddTagRequestBase = quint64(1) << 62;
@@ -271,6 +322,19 @@ private:
     QHash<quint64, std::function<void(const ModbusResult &, const QList<quint16> &)>> m_addTagReads;
     bool recordingDirty() const;
     std::optional<double> lastRowTime() const;
+    /// Seconds from the first unsaved row to the last row (0 without unsaved rows).
+    double unsavedSeconds() const;
+    /// "45 s", "12 min", "1 h 05 min".
+    static QString durationText(double seconds);
+    /// Empties the recorder (live or loaded) and restarts the worker's time base.
+    void clearRecording();
+    /// The recorder's content was cleared or replaced: nothing is unsaved, no recovery file.
+    void onRecordingReplaced();
+    /// Replaces the recovery store (tests: a temporary folder).
+    void setRecoveryFolder(const QString &folder);
+    void autosaveRecovery();
+    static constexpr double kUnsavedSeconds = 30.0; ///< shorter live recordings are not asked about
+    static constexpr int kAutosaveIntervalMs = 60000;
 
     /// Owned by this object; its destructor closes a simulator we opened. Tests replace it.
     SimulatorLauncher *m_simulator = nullptr;
@@ -278,6 +342,10 @@ private:
     QString m_simulatorProgram;
     /// A simulator was started and the connection to it is made when it reports started().
     bool m_connectPending = false;
+    /// Settings of the connection being made; the server goes to the recent hosts when it is
+    /// Connected (once per connection: reconnects do not write the list again).
+    ConnectionSettings m_connectingWith;
+    bool m_rememberHost = false;
 
     MainWindow *m_window = nullptr;
     QThread *m_thread = nullptr;
@@ -298,8 +366,15 @@ private:
 
     QString m_sessionPath;           ///< file of the opened/saved session (title when no project path)
     bool m_sessionLoaded = false;    ///< a session was opened (or its recording is still the loaded one)
-    bool m_sessionDirty = false;     ///< rows were appended after loading / saving
-    bool m_dropSamples = false;      ///< a session load is waiting for the worker to disconnect
+    /// Time of the first row added since the recording was started, opened or saved.
+    std::optional<double> m_unsavedFrom;
+    double m_unsavedTo = 0.0;           ///< newest unsaved row with a reading
+    bool m_titleRecordingDirty = false; ///< what updateTitle() showed last
+    RecoveryStore *m_recovery = nullptr;
+    QTimer *m_recoveryTimer = nullptr;
+    bool m_recoveryStale = false;       ///< rows were added since the last snapshot
+    bool m_recoveryErrorShown = false;  ///< the status message was shown this session
+    bool m_dropSamples = false;      ///< the tags were replaced: until the worker has disconnected
     bool m_continuePending = false;  ///< the next timeBaseReset continues the loaded recording
     double m_timeOffset = 0.0;       ///< added to incoming batch times while continuing
     quint64 m_tagsGeneration = 0;    ///< bumped by every pushTags()

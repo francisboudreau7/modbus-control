@@ -2,11 +2,11 @@
 ;
 ; Normally compiled by installer\build_installer.ps1, which passes the defines below.
 ; Manual compile (all paths absolute):
-;   ISCC.exe /DAppVersion=1.4.2 /DSourceDir=<repo>\out\install /DRepoDir=<repo> ^
+;   ISCC.exe /DAppVersion=1.4.3 /DSourceDir=<repo>\out\install /DRepoDir=<repo> ^
 ;            /O<repo>\out\installer installer\modbus_control.iss
 
 #ifndef AppVersion
-  #define AppVersion "1.4.2"
+  #define AppVersion "1.4.3"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\out\install"
@@ -63,6 +63,7 @@ Source: "{#RepoDir}\examples\*.mbproj"; DestDir: "{app}\examples"; Flags: ignore
 Source: "{#RepoDir}\examples\*.mbloop"; DestDir: "{app}\examples"; Flags: ignoreversion
 Source: "{#RepoDir}\docs\*.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "{#RepoDir}\docs\fr\*.md"; DestDir: "{app}\docs\fr"; Flags: ignoreversion
+Source: "{#RepoDir}\docs\images\*"; DestDir: "{app}\docs\images"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RepoDir}\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
@@ -73,6 +74,8 @@ Name: "{group}\Quick Start"; Filename: "{app}\docs\QUICK_START.md"
 Name: "{group}\User Guide"; Filename: "{app}\docs\USER_GUIDE.md"
 Name: "{group}\Guide de démarrage rapide"; Filename: "{app}\docs\fr\GUIDE_DEMARRAGE_RAPIDE.md"
 Name: "{group}\Guide de l'utilisateur"; Filename: "{app}\docs\fr\GUIDE_UTILISATEUR.md"
+Name: "{group}\ABB CM50 Guide"; Filename: "{app}\docs\CM50.md"
+Name: "{group}\Guide ABB CM50"; Filename: "{app}\docs\fr\CM50.md"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\bin\modbus_control.exe"; WorkingDir: "{app}\bin"; Tasks: desktopicon
 

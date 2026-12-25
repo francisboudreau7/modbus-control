@@ -322,7 +322,13 @@ bool loadSession(const QString &path, Project &project, Recorder &recording,
             *error = f.errorString();
         return false;
     }
-    return sessionFromJson(f.readAll(), project, recording, cursors, error);
+    const QByteArray data = f.readAll();
+    if (f.error() != QFileDevice::NoError) { // not "damaged": it could not be read to its end
+        if (error)
+            *error = f.errorString();
+        return false;
+    }
+    return sessionFromJson(data, project, recording, cursors, error);
 }
 
 } // namespace mb

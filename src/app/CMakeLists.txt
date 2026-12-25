@@ -29,6 +29,7 @@ add_library(mbui STATIC
   SimulationCatalog.h SimulationCatalog.cpp
   SimulationDialog.h SimulationDialog.cpp
   SimulatorLauncher.h SimulatorLauncher.cpp
+  StepAssistant.h StepAssistant.cpp
 )
 target_include_directories(mbui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(mbui PUBLIC mbcore Qt6::Widgets Qt6::Svg Qt6::PrintSupport Qt6::Network Qwt::Qwt

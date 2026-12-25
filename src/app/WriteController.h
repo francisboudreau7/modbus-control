@@ -77,7 +77,7 @@ class TagTableModel;
 /// requestQuickWrite: same checks as requestWrite. 16-bit tags: while quickConfirm() is on the
 /// confirmation has a check box "Don't ask again this session"; when it is ticked and the
 /// write confirmed, quick confirmation turns off (quickConfirmChanged); while it is off the
-/// write is sent without asking. 32-bit tags are always confirmed with the normal
+/// write is sent without asking. 32-bit tags and coils are always confirmed with the normal
 /// confirmation (no check box), whatever quickConfirm() says.
 ///
 /// onWriteFinished: success -> message "Write OK: ..."; failure -> message "Write failed: ..." (no dialog) and
@@ -102,8 +102,8 @@ class TagTableModel;
 /// (anything else -> warning "'X' is a coil: write ON or OFF."). Checks 1, 3a and the
 /// confirmation apply (limits, the 32-bit and encoding checks and the implausible check do not).
 /// The confirmation reads "Switch 'Pump' ON?" (or OFF), rows "Current state: OFF" (or
-/// "unknown") / "New state: ON", note "CO 12 · FC05". Quick writes of coils follow the 16-bit
-/// quickConfirm rule (the check box is offered). Then writeCoils is emitted (one coil: FC05).
+/// "unknown") / "New state: ON", note "CO 12 · FC05". Quick writes of coils
+/// always ask, whatever quickConfirm() says (v1.4.3). Then writeCoils is emitted (one coil: FC05).
 /// requestWriteSelection: either all rows are writable holding registers (as above) or all are
 /// writable coils, contiguous by address (at most 1968); a mix is refused ("Select either
 /// registers or coils, not both."). The values dialog offers ON/OFF per coil; one writeCoils with
@@ -116,6 +116,11 @@ class WriteController : public QObject
     Q_OBJECT
 public:
     WriteController(TagTableModel *model, QWidget *dialogParent, QObject *parent = nullptr);
+
+    /// v1.4.3: requestWrite() that returns the request id of the write it sent, or 0 when nothing
+    /// was sent (not connected, a refused check, a cancelled prompt). The reply is reported by
+    /// writeOutcome() with that id, always after this function has returned.
+    quint64 startWrite(mb::TagId id, double scaledValue);
 
 public slots:
     void requestWrite(mb::TagId id, double scaledValue);
@@ -144,6 +149,11 @@ signals:
     void message(const QString &text);
     /// v1.3.3: a write was answered (or abandoned at disconnect); see "Write log" above.
     void writeLogged(const mb::WriteLogEntry &entry);
+    /// v1.4.3: the reply of any write request, once per request: ok, or the reason it failed
+    /// ("No reply (disconnected)" when the connection ended first). Emitted before any warning box.
+    /// notWritten: the failure proves that the device did not write (refused or never sent); after a
+    /// lost reply it may have.
+    void writeOutcome(quint64 requestId, bool ok, const QString &result, bool notWritten);
 
 private:
     friend class ::TstQuickWrite;
@@ -154,10 +164,11 @@ private:
         bool confirmed = false;
         bool dontAskAgain = false;
     };
-    /// Shared by requestWrite (quick = false) and requestQuickWrite (quick = true).
-    void writeValue(TagId id, double scaledValue, bool quick);
+    /// Shared by startWrite (quick = false) and requestQuickWrite (quick = true); returns the
+    /// request id, 0 when nothing was sent.
+    quint64 writeValue(TagId id, double scaledValue, bool quick);
     /// v1.3.4: the coil branch of writeValue (tag is a writable coil).
-    void writeCoil(const Tag &tag, double scaledValue, bool quick, quint64 generation);
+    quint64 writeCoil(const Tag &tag, double scaledValue, bool quick, quint64 generation);
 
     // Prompts are replaceable (tests); defaults are the real dialogs.
     std::function<QuickAnswer(const QString &question)> m_quickConfirmPrompt;

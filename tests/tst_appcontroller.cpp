@@ -12,17 +12,21 @@
 #include "ModbusConnection.h"
 #include "PlotCursors.h"
 #include "ProjectIO.h"
+#include "RecentList.h"
 #include "QuickWritePanel.h"
 #include "Recorder.h"
+#include "RecoveryStore.h"
 #include "SessionIO.h"
 #include "SimulationCatalog.h"
 #include "SimulationDialog.h"
 #include "SimulatorLauncher.h"
 #include "TagTableModel.h"
 #include "TagTableWidget.h"
+#include "StepAssistant.h"
 #include "TrendPlot.h"
 #include "WriteController.h"
 #include "WriteLogPanel.h"
+#include "support/TestSettings.h"
 
 #include <qwt_plot.h>
 #include <qwt_plot_curve.h>
@@ -61,6 +65,7 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QtTest>
+#include <qt_windows.h>
 
 #include <cmath>
 #include <functional>
@@ -189,6 +194,7 @@ class TstAppController : public QObject
     Q_OBJECT
 
     using CC = AppController::ContinueChoice;
+    using RC = AppController::RecoveryChoice;
 
     // ---- fixture -------------------------------------------------------------------------
 
@@ -225,6 +231,9 @@ class TstAppController : public QObject
         QStringList splitKeeps;                     ///< ... the Keep labels
         QList<EncodingMonitor::SplitAnswer> splitAnswers; ///< empty: unexpected, Later
 
+        QList<RC> recoveryChoices;                  ///< AppController::recovery
+        QStringList recoveryTexts;
+
         QStringList unexpected;                     ///< a seam was called without an answer ready
     };
 
@@ -232,6 +241,8 @@ class TstAppController : public QObject
     QTemporaryDir m_tmp;
     int m_logCounter = 0;
     ServerProcess m_server;
+    int m_recoveryCounter = 0; ///< a fresh recovery folder per test, kept across restarts
+    decltype(AppController::Prompts::recovery) m_realRecoveryPrompt;
     std::unique_ptr<MainWindow> win;
     std::unique_ptr<AppController> ctl;
     FakeSimulatorLauncher *fakeSim = nullptr; ///< owned by ctl
@@ -335,6 +346,18 @@ class TstAppController : public QObject
         p.information = [this](const QString &title, const QString &text) {
             d.informations << title + QStringLiteral(": ") + text;
         };
+        m_realRecoveryPrompt = p.recovery;
+        p.recovery = [this](const QString &title, const QString &text) {
+            d.recoveryTexts << title + QStringLiteral(": ") + text;
+            if (d.recoveryChoices.isEmpty()) {
+                d.unexpected << QStringLiteral("recovery: ") + text;
+                return RC::Dismiss;
+            }
+            return d.recoveryChoices.takeFirst();
+        };
+        // Never touch the real recovery folder.
+        ctl->setRecoveryFolder(recoveryDir());
+
         // Never write into the real Documents folder.
         ctl->m_writeLog.setFolder(m_tmp.filePath(QStringLiteral("writelog%1").arg(++m_logCounter)));
         win->writeLogPanel()->setFolder(ctl->m_writeLog.folder());
@@ -441,6 +464,34 @@ class TstAppController : public QObject
         waitState(ConnectionState::Connected);
     }
 
+    // ---- Open recent (v1.4.3) -----------------------------------------------------------------
+
+    QMenu *recentMenu() const { return win->actions().recentMenu; }
+
+    /// The file entries of Open recent (the separator and "Clear list" excluded).
+    QList<QAction *> recentEntries() const
+    {
+        QList<QAction *> actions = recentMenu()->actions();
+        if (actions.size() >= 2) {
+            actions.removeLast(); // "Clear list"
+            actions.removeLast(); // separator
+        }
+        return actions;
+    }
+
+    QStringList entryTexts() const
+    {
+        QStringList texts;
+        for (const QAction *action : recentEntries())
+            texts << action->text();
+        return texts;
+    }
+
+    void saveProjectNamed(const QString &name)
+    {
+        QVERIFY(ctl->saveTo(P(name)));
+    }
+
     void disconnectLive()
     {
         connectButton()->click();
@@ -490,13 +541,51 @@ class TstAppController : public QObject
 
     bool modified() const { return ctl->m_modified; }
 
+    QString recoveryDir() const { return m_tmp.filePath(QStringLiteral("recovery%1").arg(m_recoveryCounter)); }
+
+    QStringList recoveryFiles() const
+    {
+        return QDir(recoveryDir()).entryList({QStringLiteral("*.mbsession")}, QDir::Files);
+    }
+
+    /// One row per second from `from` to `to`, delivered like the poll worker's samples.
+    void record(int from, int to)
+    {
+        if (!ctl->m_recorder.startTime().isValid())
+            ctl->m_recorder.setStartTime(QDateTime::currentDateTime().addSecs(-3600));
+        for (int t = from; t <= to; ++t) {
+            SampleBatch b;
+            b.t = t;
+            b.samples << sampleOf(1, t);
+            emit ctl->m_worker->samplesReady(b);
+        }
+    }
+
+    bool dirty() const { return ctl->recordingDirty(); }
+
+    /// Runs one autosave and waits for the write.
+    void autosaveNow()
+    {
+        QSignalSpy saved(ctl->m_recovery, &RecoveryStore::saved);
+        ctl->autosaveRecovery();
+        QVERIFY(saved.wait(10000));
+    }
+
+    /// Records and autosaves, then ends the application without closing the window.
+    void crashWithRecording(int seconds)
+    {
+        record(0, seconds);
+        win->trendPlot()->cursors()->setC1(5.0);
+        autosaveNow();
+        stopApp();
+    }
+
     TagTableModel *model() const { return win->tagModel(); }
 
 private slots:
     void initTestCase()
     {
-        QCoreApplication::setOrganizationName(QStringLiteral("ModbusControlTests"));
-        QCoreApplication::setApplicationName(QStringLiteral("tst_appcontroller"));
+        QVERIFY(mbtest::usePrivateSettings(QStringLiteral("tst_appcontroller")));
         clearSettings();
         registerMetaTypes();
         mb::installTranslators(QStringLiteral("en"));
@@ -513,6 +602,7 @@ private slots:
     void init()
     {
         clearSettings();
+        ++m_recoveryCounter;
         startApp();
     }
 
@@ -910,6 +1000,225 @@ private slots:
         QVERIFY(ctl->openProject(QStringLiteral(MC_EXAMPLES_DIR "/cm50.mbproj")));
         QVERIFY(model()->rowCount() > 0);
         QVERIFY(win->windowTitle().startsWith(QStringLiteral("cm50")));
+        noUnexpected();
+    }
+
+    // v1.4.3: File > Open recent and the Host list.
+
+    void recentMenuListsProjectsAndSessionsNewestFirst()
+    {
+        QVERIFY(!recentMenu()->isEnabled());
+        QVERIFY(recentEntries().isEmpty());
+
+        saveProjectNamed(QStringLiteral("first.mbproj"));
+        makeSessionFile(QStringLiteral("s1"));
+        saveProjectNamed(QStringLiteral("second.mbproj"));
+
+        QCOMPARE(entryTexts(), (QStringList{QStringLiteral("&1 second.mbproj"),
+                                            QStringLiteral("&2 s1.mbsession"),
+                                            QStringLiteral("&3 first.mbproj")}));
+        QVERIFY(recentMenu()->isEnabled());
+        QCOMPARE(recentEntries().first()->toolTip(), QDir::toNativeSeparators(P(QStringLiteral("second.mbproj"))));
+        QCOMPARE(recentEntries().first()->statusTip(), recentEntries().first()->toolTip());
+        QCOMPARE(recentMenu()->actions().last()->text(), QStringLiteral("&Clear list"));
+        noUnexpected();
+    }
+
+    void recentMenuEscapesNamesAndTellsSameNamesApart()
+    {
+        QVERIFY(QDir(m_tmp.path()).mkpath(QStringLiteral("x")));
+        QVERIFY(QDir(m_tmp.path()).mkpath(QStringLiteral("y")));
+        saveProjectNamed(QStringLiteral("R&D.mbproj"));
+        saveProjectNamed(QStringLiteral("x/plan.mbproj"));
+        saveProjectNamed(QStringLiteral("y/plan.mbproj"));
+
+        QCOMPARE(entryTexts(), (QStringList{QStringLiteral("&1 plan.mbproj (y)"),
+                                            QStringLiteral("&2 plan.mbproj (x)"),
+                                            QStringLiteral("&3 R&&D.mbproj")}));
+        noUnexpected();
+    }
+
+    void recentMenuKeepsEightEntries()
+    {
+        for (int i = 0; i < 9; ++i)
+            saveProjectNamed(QStringLiteral("p%1.mbproj").arg(i));
+        QCOMPARE(recentEntries().size(), kMaxRecentFiles);
+        QCOMPARE(recentEntries().first()->text(), QStringLiteral("&1 p8.mbproj"));
+        QCOMPARE(recentEntries().last()->text(), QStringLiteral("&8 p1.mbproj"));
+        noUnexpected();
+    }
+
+    void openRecentProjectAsksOnlyWhenChanged()
+    {
+        saveProjectNamed(QStringLiteral("a.mbproj"));
+        QVERIFY(ctl->openProject(QStringLiteral(MC_EXAMPLES_DIR "/demo.mbproj")));
+        QCOMPARE(entryTexts(), (QStringList{QStringLiteral("&1 demo.mbproj"),
+                                            QStringLiteral("&2 a.mbproj")}));
+
+        // Unchanged: opened without a question; it moves to the top.
+        recentEntries().at(1)->trigger();
+        QVERIFY(win->windowTitle().startsWith(QStringLiteral("a")));
+        QVERIFY(d.questions.isEmpty());
+        QCOMPARE(entryTexts().first(), QStringLiteral("&1 a.mbproj"));
+
+        // Changed: Cancel keeps the project, Discard opens the other one.
+        model()->setData(model()->index(0, TagTableModel::Name), QStringLiteral("Changed"));
+        QVERIFY(modified());
+        d.answers << QMessageBox::Cancel;
+        recentEntries().at(1)->trigger();
+        QVERIFY(win->windowTitle().startsWith(QStringLiteral("a")));
+        QCOMPARE(d.questions.size(), 1);
+
+        d.answers << QMessageBox::Discard;
+        recentEntries().at(1)->trigger();
+        QVERIFY(win->windowTitle().startsWith(QStringLiteral("demo")));
+        QCOMPARE(entryTexts().first(), QStringLiteral("&1 demo.mbproj"));
+        noUnexpected();
+    }
+
+    void openRecentSessionAfterRestart()
+    {
+        const QString file = makeSessionFile(QStringLiteral("s1"));
+        restart();
+        QCOMPARE(entryTexts(), QStringList{QStringLiteral("&1 s1.mbsession")});
+        QVERIFY(!ctl->m_sessionLoaded);
+
+        recentEntries().first()->trigger();
+        QVERIFY(QFileInfo::exists(file));
+        QVERIFY(ctl->m_sessionLoaded);
+        QCOMPARE(ctl->m_recorder.size(), qsizetype(301));
+        noUnexpected();
+    }
+
+    void openRecentSessionWithUnsavedChangesAsksFirst()
+    {
+        makeSessionFile(QStringLiteral("s1"));
+        restart();
+        model()->setData(model()->index(0, TagTableModel::Name), QStringLiteral("Changed"));
+        QVERIFY(modified());
+
+        d.answers << QMessageBox::Cancel;
+        recentEntries().first()->trigger();
+        QVERIFY(!ctl->m_sessionLoaded);
+        QCOMPARE(d.questions.size(), 1);
+
+        d.answers << QMessageBox::Discard;
+        recentEntries().first()->trigger();
+        QVERIFY(ctl->m_sessionLoaded);
+        noUnexpected();
+    }
+
+    void missingRecentFileWarnsAndIsRemoved()
+    {
+        saveProjectNamed(QStringLiteral("gone.mbproj"));
+        model()->setData(model()->index(0, TagTableModel::Name), QStringLiteral("Changed"));
+        QVERIFY(QFile::remove(P(QStringLiteral("gone.mbproj"))));
+
+        // The file is checked before the unsaved-changes question: no question is asked.
+        recentEntries().first()->trigger();
+        QCOMPARE(d.warnings.size(), 1);
+        QVERIFY(d.warnings.first().startsWith(QStringLiteral("Open recent: Could not find \"")));
+        QVERIFY(d.warnings.first().contains(QDir::toNativeSeparators(P(QStringLiteral("gone.mbproj")))));
+        QVERIFY(d.warnings.first().endsWith(QStringLiteral("It was removed from the list.")));
+        QVERIFY(entryTexts().isEmpty());
+        QVERIFY(!recentMenu()->isEnabled());
+        QVERIFY(d.questions.isEmpty());
+    }
+
+    void recentFileThatFailsToLoadStaysListed()
+    {
+        saveProjectNamed(QStringLiteral("good.mbproj"));
+        QVERIFY(ctl->openProject(QStringLiteral(MC_EXAMPLES_DIR "/demo.mbproj")));
+        {
+            QFile file(P(QStringLiteral("good.mbproj")));
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            file.write("this is not a project");
+        }
+        recentEntries().at(1)->trigger();
+        QCOMPARE(d.warnings.size(), 1); // "Could not open": the file stays in the list
+        QCOMPARE(entryTexts(), (QStringList{QStringLiteral("&1 demo.mbproj"),
+                                            QStringLiteral("&2 good.mbproj")}));
+        QVERIFY(d.unexpected.isEmpty());
+        d.warnings.clear();
+    }
+
+    void examplesAndSimulationsAreNotListed()
+    {
+        QVERIFY(ctl->loadAsExample(QStringLiteral(MC_EXAMPLES_DIR "/cm50.mbproj")));
+        QVERIFY(entryTexts().isEmpty());
+
+        chooseSimulation();
+        win->actions().loadSimulation->trigger();
+        QCOMPARE(fakeSim->calls, QStringList{QStringLiteral("start")});
+        QVERIFY(entryTexts().isEmpty());
+        noUnexpected();
+    }
+
+    void clearRecentListEmptiesTheMenu()
+    {
+        saveProjectNamed(QStringLiteral("x.mbproj"));
+        saveProjectNamed(QStringLiteral("y.mbproj"));
+        QCOMPARE(entryTexts().size(), 2);
+
+        recentMenu()->actions().last()->trigger(); // "Clear list"
+        QVERIFY(entryTexts().isEmpty());
+        QVERIFY(!recentMenu()->isEnabled());
+        QVERIFY(recentFiles(QSettings()).isEmpty());
+        noUnexpected();
+    }
+
+    void recentHostsAreListedAtStartAndCleared()
+    {
+        {
+            QSettings s;
+            addRecentHost(s, RecentHost{QStringLiteral("10.1.1.1"), 502, 1});
+            addRecentHost(s, RecentHost{QStringLiteral("10.1.1.2"), 1502, 3});
+        }
+        restart();
+        QComboBox *box = win->connectionBar()->findChild<QComboBox *>(QStringLiteral("hostCombo"));
+        QVERIFY(box);
+        QCOMPARE(box->count(), 4);
+        QCOMPARE(box->itemText(0), QStringLiteral("10.1.1.2:1502 unit 3"));
+
+        emit win->connectionBar()->recentHostsCleared();
+        QCOMPARE(box->count(), 0);
+        QVERIFY(recentHosts(QSettings()).isEmpty());
+        noUnexpected();
+    }
+
+    void connectedServerGoesToTheHostListOnce()
+    {
+        // A blank project: connecting reads no tags, so no encoding checks run.
+        stopApp();
+        startApp(false);
+        QComboBox *box = win->connectionBar()->findChild<QComboBox *>(QStringLiteral("hostCombo"));
+        QVERIFY(box);
+
+        // connectWith() stores the settings of the connection being made; the worker's state
+        // is emitted here (no network), as the test server at 127.0.0.1 is never remembered.
+        ConnectionSettings s = win->connectionBar()->settings();
+        s.host = QStringLiteral("10.20.30.40");
+        s.port = 502;
+        s.unitId = 7;
+        ctl->m_connectingWith = s;
+        ctl->m_rememberHost = true;
+        emit ctl->m_worker->stateChanged(ConnectionState::Connected, QString());
+        QCOMPARE(recentHosts(QSettings()).size(), 1);
+        QCOMPARE(box->itemText(0), QStringLiteral("10.20.30.40:502 unit 7"));
+
+        // A reconnect of the same connection does not write the list again.
+        emit ctl->m_worker->stateChanged(ConnectionState::Reconnecting, QString());
+        emit ctl->m_worker->stateChanged(ConnectionState::Connected, QString());
+        QVERIFY(!ctl->m_rememberHost);
+        QCOMPARE(recentHosts(QSettings()).size(), 1);
+
+        // The local test server is not remembered.
+        emit ctl->m_worker->stateChanged(ConnectionState::Disconnected, QString());
+        ctl->m_connectingWith.host = QStringLiteral("127.0.0.1");
+        ctl->m_rememberHost = true;
+        emit ctl->m_worker->stateChanged(ConnectionState::Connected, QString());
+        QCOMPARE(recentHosts(QSettings()).size(), 1);
+        emit ctl->m_worker->stateChanged(ConnectionState::Disconnected, QString());
         noUnexpected();
     }
 
@@ -1914,12 +2223,13 @@ private slots:
     void openSessionWithUnsavedRecording()
     {
         const QString file = makeSessionFile(QStringLiteral("s3"));
-        feedStep(); // an unsaved recording again (not a loaded session)
-        ctl->m_sessionLoaded = false;
+        ctl->m_recorder.clear();
+        record(0, 45); // an unsaved live recording (not a loaded session)
 
         // Cancel: nothing opened, no file dialog.
         d.answers << QMessageBox::Cancel;
         win->actions().openSession->trigger();
+        QCOMPARE(d.questions.size(), 1);
         QVERIFY(d.openCaptions.isEmpty());
         QVERIFY(!ctl->m_sessionLoaded);
 
@@ -1928,25 +2238,40 @@ private slots:
         d.saveNames << QString();
         win->actions().openSession->trigger();
         QVERIFY(d.openCaptions.isEmpty());
+        QVERIFY(dirty());
 
-        // Save and open.
+        // Save and open: one question, although the project is modified too.
+        model()->addTag();
         d.answers << QMessageBox::Save;
         d.saveNames << P(QStringLiteral("s3b"));
         d.openNames << file;
         win->actions().openSession->trigger();
+        QCOMPARE(d.questions.size(), 3);
         QVERIFY(QFileInfo::exists(P(QStringLiteral("s3b.mbsession"))));
         QVERIFY(ctl->m_sessionLoaded);
 
-        // Discard and open again (the loaded session needs no question this time).
+        // Discard, but the file dialog is cancelled: the recording is still there and unsaved.
         restart();
-        feedStep();
+        record(0, 45);
+        autosaveNow();
+        d.answers << QMessageBox::Discard;
+        d.openNames << QString();
+        win->actions().openSession->trigger();
+        QCOMPARE(ctl->m_recorder.size(), qsizetype(46));
+        QVERIFY(dirty());
+        QCOMPARE(recoveryFiles().size(), 1);
+
+        // Discard and open.
         d.answers << QMessageBox::Discard;
         d.openNames << file;
         win->actions().openSession->trigger();
+        QCOMPARE(d.questions.size(), 2);
         QVERIFY(ctl->m_sessionLoaded);
+        QVERIFY(!dirty());
+        QVERIFY(recoveryFiles().isEmpty());
         QVERIFY(pointsIn(win->trendPlot()->plot()) > 0);
 
-        // A cancelled file dialog keeps the loaded session.
+        // A cancelled file dialog keeps the loaded session, without a question.
         d.openNames << QString();
         win->actions().openSession->trigger();
         QVERIFY(ctl->m_sessionLoaded);
@@ -1994,7 +2319,7 @@ private slots:
         QVERIFY(std::isfinite(ctl->m_recorder.valueAt(ctl->m_recorder.size() - 1, 1)));
         QVERIFY(ctl->m_timeOffset > oldLast);
         QVERIFY(ctl->m_sessionLoaded);
-        QVERIFY(ctl->m_sessionDirty);
+        QVERIFY(dirty());
         QVERIFY(win->isWindowModified()); // new rows after loading
 
         disconnectLive();
@@ -2058,8 +2383,7 @@ private slots:
         connectLive();
         QTRY_VERIFY_WITH_TIMEOUT(ctl->m_recorder.size() >= 3, 8000);
 
-        d.answers << QMessageBox::Discard; // unsaved live recording
-        d.openNames << file;
+        d.openNames << file; // a few seconds of live recording: no question
         win->actions().openSession->trigger();
         QVERIFY(ctl->m_sessionLoaded);
         waitState(ConnectionState::Disconnected);
@@ -2092,6 +2416,448 @@ private slots:
         QVERIFY(pointsIn(win->trendPlot()->plot()) > 0);
         QVERIFY(win->trendPlot()->cursors()->hasC1());
         QVERIFY(win->trendPlot()->cursors()->hasC2());
+        noUnexpected();
+    }
+
+    // ---- Unsaved recordings and crash recovery ---------------------------------------------
+
+    void recordingDurationTexts()
+    {
+        QCOMPARE(AppController::durationText(0.0), QStringLiteral("1 s"));
+        QCOMPARE(AppController::durationText(45.2), QStringLiteral("45 s"));
+        QCOMPARE(AppController::durationText(60.0), QStringLiteral("1 min"));
+        QCOMPARE(AppController::durationText(12 * 60 + 59), QStringLiteral("12 min"));
+        QCOMPARE(AppController::durationText(3900), QStringLiteral("1 h 05 min"));
+    }
+
+    void shortRecordingIsNotAskedAbout()
+    {
+        record(0, 29);
+        QVERIFY(!dirty());
+        QVERIFY(!win->isWindowModified());
+        ctl->autosaveRecovery();
+        QVERIFY(!ctl->m_recovery->isSaving());
+        QVERIFY(win->close());
+        QVERIFY(d.questions.isEmpty());
+        noUnexpected();
+    }
+
+    void unsavedRecordingIsAskedAboutOnClose()
+    {
+        record(0, 29);
+        record(30, 30);
+        QVERIFY(dirty());
+        QVERIFY(win->isWindowModified());
+        QVERIFY(!modified()); // the project is not
+        record(31, 45);
+        autosaveNow();
+
+        d.answers << QMessageBox::Cancel;
+        QVERIFY(!win->close());
+        QCOMPARE(d.questions.last(),
+                 QStringLiteral("Unsaved recording: The recording of the last 45 s is not saved. "
+                                "Save it as a session?"));
+        d.answers << QMessageBox::Save;
+        d.saveNames << QString();
+        QVERIFY(!win->close());
+        QCOMPARE(recoveryFiles().size(), 1); // still unsaved, still recoverable
+        d.answers << QMessageBox::Discard;
+        QVERIFY(win->close());
+        QVERIFY(recoveryFiles().isEmpty());
+        noUnexpected();
+    }
+
+    void savingOnCloseAlsoCoversTheProject()
+    {
+        model()->addTag();
+        record(0, 45);
+        d.answers << QMessageBox::Save;
+        d.saveNames << P(QStringLiteral("close"));
+        QVERIFY(win->close());
+        QCOMPARE(d.questions.size(), 1);
+        QVERIFY(d.questions.first().startsWith(QStringLiteral("Unsaved recording")));
+        QVERIFY(d.questions.first().contains(QStringLiteral("The project has unsaved changes too")));
+        QVERIFY(QFileInfo::exists(P(QStringLiteral("close.mbsession"))));
+        noUnexpected();
+    }
+
+    void rowsAfterSavingMakeTheRecordingUnsavedAgain()
+    {
+        record(0, 45);
+        d.saveNames << P(QStringLiteral("again"));
+        win->actions().saveSession->trigger();
+        QVERIFY(!dirty());
+        QVERIFY(!win->isWindowModified());
+        record(46, 75); // 29 s since the save
+        QVERIFY(!dirty());
+        record(76, 76);
+        QVERIFY(dirty());
+        QVERIFY(win->isWindowModified());
+        d.answers << QMessageBox::Discard;
+        QVERIFY(win->close());
+        QVERIFY(d.questions.last().contains(QStringLiteral("last 30 s")));
+        noUnexpected();
+    }
+
+    void newAndOpenProjectAskAboutALiveRecording()
+    {
+        // The recording belongs to the tags that are replaced: it is saved with them, or cleared.
+        record(0, 45);
+        autosaveNow();
+        d.answers << QMessageBox::Cancel;
+        win->actions().newProject->trigger();
+        QCOMPARE(ctl->m_recorder.size(), qsizetype(46));
+        QCOMPARE(recoveryFiles().size(), 1);
+
+        d.answers << QMessageBox::Discard;
+        d.openNames << QString(); // the file dialog is cancelled: nothing is lost
+        win->actions().openProject->trigger();
+        QCOMPARE(ctl->m_recorder.size(), qsizetype(46));
+        QVERIFY(dirty());
+
+        d.answers << QMessageBox::Save;
+        d.saveNames << P(QStringLiteral("before-new"));
+        win->actions().newProject->trigger();
+        QCOMPARE(d.questions.size(), 3);
+        QVERIFY(d.questions.last().startsWith(QStringLiteral("Unsaved recording")));
+        QVERIFY(QFileInfo::exists(P(QStringLiteral("before-new.mbsession"))));
+        QCOMPARE(ctl->m_recorder.size(), qsizetype(0));
+        QVERIFY(!dirty());
+        QVERIFY(recoveryFiles().isEmpty());
+        noUnexpected();
+    }
+
+    void rowsWithoutReadingsAreNotARecording()
+    {
+        const auto silent = [this](int from, int to) {
+            for (int t = from; t <= to; ++t) {
+                SampleBatch b;
+                b.t = t;
+                TagSample s;
+                s.tagId = 1;
+                s.quality = Quality::Disconnected;
+                b.samples << s;
+                emit ctl->m_worker->samplesReady(b);
+            }
+        };
+        silent(0, 90);
+        QVERIFY(!dirty());
+        QVERIFY(!win->isWindowModified());
+        record(91, 111); // 20 s of readings, then the server is switched off
+        silent(112, 300);
+        QVERIFY(!dirty());
+        record(301, 301);
+        QVERIFY(dirty());
+        noUnexpected();
+    }
+
+    void anyNewRowOfAContinuedSessionIsUnsaved()
+    {
+        const QString file = makeSessionFile(QStringLiteral("any"));
+        restart();
+        d.openNames << file;
+        win->actions().openSession->trigger();
+        QVERIFY(!dirty());
+        record(40, 40);
+        QVERIFY(dirty());
+        QVERIFY(win->isWindowModified());
+        // New project clears a loaded recording, so it asks.
+        d.answers << QMessageBox::Cancel;
+        win->actions().newProject->trigger();
+        QVERIFY(d.questions.last().contains(QStringLiteral("last 1 s")));
+        d.answers << QMessageBox::Discard;
+        win->actions().newProject->trigger();
+        QVERIFY(!dirty());
+        QCOMPARE(ctl->m_recorder.size(), qsizetype(0));
+        noUnexpected();
+    }
+
+    void clearDataForgetsTheRecording()
+    {
+        record(0, 45);
+        autosaveNow();
+        d.answers << QMessageBox::Yes;
+        emit win->trendPlot()->clearDataRequested();
+        QTRY_COMPARE_WITH_TIMEOUT(ctl->m_recorder.size(), qsizetype(0), 3000);
+        QVERIFY(!dirty());
+        QVERIFY(!win->isWindowModified());
+        QVERIFY(recoveryFiles().isEmpty());
+        QCOMPARE(d.questions.size(), 1); // only Clear data's own
+        noUnexpected();
+    }
+
+    void loadSimulationAsksAboutAnUnsavedRecording()
+    {
+        record(0, 45);
+        const int rows = model()->rowCount();
+        chooseSimulation();
+        d.answers << QMessageBox::Cancel;
+        win->actions().loadSimulation->trigger();
+        QVERIFY(d.questions.last().startsWith(QStringLiteral("Unsaved recording")));
+        QCOMPARE(model()->rowCount(), rows);
+        QVERIFY(fakeSim->calls.isEmpty());
+
+        // Refused after "Discard": nothing changes.
+        const QString program = ctl->m_simulatorProgram;
+        ctl->m_simulatorProgram = P(QStringLiteral("missing.exe"));
+        d.answers << QMessageBox::Discard;
+        chooseSimulation();
+        win->actions().loadSimulation->trigger();
+        QCOMPARE(d.warnings.size(), 1);
+        d.warnings.clear();
+        QCOMPARE(ctl->m_recorder.size(), qsizetype(46));
+        QVERIFY(dirty());
+
+        // Discard and load: the recording is gone.
+        ctl->m_simulatorProgram = program;
+        d.answers << QMessageBox::Discard;
+        chooseSimulation();
+        win->actions().loadSimulation->trigger();
+        QCOMPARE(fakeSim->calls, QStringList{QStringLiteral("start")});
+        QCOMPARE(ctl->m_recorder.size(), qsizetype(0));
+        QVERIFY(!dirty());
+        noUnexpected();
+    }
+
+    void loadSimulationStartsAnEmptyRecording()
+    {
+        // Saved, so there is nothing to ask, but the new loop must not continue these curves.
+        record(0, 45);
+        d.saveNames << P(QStringLiteral("before"));
+        win->actions().saveSession->trigger();
+        chooseSimulation();
+        win->actions().loadSimulation->trigger();
+        QCOMPARE(fakeSim->calls, QStringList{QStringLiteral("start")});
+        QCOMPARE(ctl->m_recorder.size(), qsizetype(0));
+        noUnexpected();
+    }
+
+    void autosaveRunsOnTheTimerAndStopsWhenSaved()
+    {
+        ctl->m_recoveryTimer->setInterval(20);
+        record(0, 10);
+        QTest::qWait(150);
+        QVERIFY(recoveryFiles().isEmpty());
+
+        QSignalSpy saved(ctl->m_recovery, &RecoveryStore::saved);
+        record(11, 45);
+        QVERIFY(saved.wait(10000));
+        QCOMPARE(recoveryFiles().size(), 1);
+        QTest::qWait(200);
+        QCOMPARE(saved.size(), 1); // no new rows, no new snapshot
+
+        record(46, 50);
+        QVERIFY(saved.wait(10000));
+        Project p;
+        Recorder r;
+        SessionCursors c;
+        QVERIFY(loadSession(QDir(recoveryDir()).filePath(recoveryFiles().first()), p, r, c));
+        QCOMPARE(r.size(), qsizetype(51));
+
+        d.saveNames << P(QStringLiteral("auto"));
+        win->actions().saveSession->trigger();
+        QVERIFY(recoveryFiles().isEmpty());
+        QTest::qWait(150);
+        QVERIFY(recoveryFiles().isEmpty());
+        noUnexpected();
+    }
+
+    void autosaveFailureIsReportedOnce()
+    {
+        QFile blocker(P(QStringLiteral("blocker")));
+        QVERIFY(blocker.open(QIODevice::WriteOnly));
+        blocker.close();
+        ctl->setRecoveryFolder(P(QStringLiteral("blocker/recovery")));
+
+        int reports = 0;
+        connect(win->statusBar(), &QStatusBar::messageChanged, win.get(), [&](const QString &text) {
+            if (text.startsWith(QStringLiteral("Recovery file not saved: ")))
+                ++reports;
+        });
+        QSignalSpy failed(ctl->m_recovery, &RecoveryStore::failed);
+        record(0, 45);
+        ctl->autosaveRecovery();
+        QVERIFY(failed.wait(10000));
+        QCOMPARE(reports, 1);
+        win->statusBar()->clearMessage();
+        ctl->autosaveRecovery(); // tried again, silently
+        QVERIFY(failed.wait(10000));
+        QCOMPARE(reports, 1);
+        noUnexpected();
+    }
+
+    void crashedRecordingIsRestored()
+    {
+        const QDateTime start(QDate(2026, 3, 4), QTime(14, 3));
+        ctl->m_recorder.setStartTime(start);
+        crashWithRecording(45);
+        QCOMPARE(recoveryFiles().size(), 1);
+
+        startApp();
+        const QVariant sessionDir = QSettings().value(QStringLiteral("session/dir"));
+        d.recoveryChoices << RC::Restore;
+        ctl->offerRecovery();
+        QCOMPARE(d.recoveryTexts.size(), 1);
+        QVERIFY2(d.recoveryTexts.first().startsWith(QStringLiteral(
+                     "Recover recording: Modbus Control did not close normally. Restore the "
+                     "recording of ")),
+                 qPrintable(d.recoveryTexts.first()));
+        QVERIFY(d.recoveryTexts.first().endsWith(QStringLiteral("(45 s)?")));
+        QCOMPARE(ctl->m_recorder.size(), qsizetype(46));
+        QCOMPARE(ctl->m_recorder.startTime(), start);
+        QVERIFY(ctl->m_sessionLoaded);
+        QVERIFY(ctl->m_sessionPath.isEmpty());
+        QVERIFY(ctl->m_projectPath.isEmpty());
+        QVERIFY(ctl->m_state == ConnectionState::Disconnected);
+        QVERIFY(win->windowTitle().startsWith(QStringLiteral("Untitled")));
+        QVERIFY(win->isWindowModified());
+        QVERIFY(dirty());
+        QVERIFY(pointsIn(win->trendPlot()->plot()) > 0);
+        QCOMPARE(win->trendPlot()->cursors()->c1(), 5.0);
+        QCOMPARE(QSettings().value(QStringLiteral("session/dir")), sessionDir);
+        QCOMPARE(recoveryFiles().size(), 1); // adopted
+        QVERIFY(ctl->m_recovery->hasFile());
+
+        // Connect offers to continue it.
+        d.continueChoices << CC::Cancel;
+        connectButton()->click();
+        QVERIFY(d.continueChoices.isEmpty());
+
+        // New rows go to the adopted file; a second crash still has everything.
+        record(46, 50);
+        autosaveNow();
+        QCOMPARE(recoveryFiles().size(), 1);
+        stopApp();
+        startApp();
+        d.recoveryChoices << RC::Restore;
+        ctl->offerRecovery();
+        QCOMPARE(ctl->m_recorder.size(), qsizetype(51));
+
+        d.saveNames << P(QStringLiteral("restored"));
+        win->actions().saveSession->trigger();
+        QVERIFY(!dirty());
+        QVERIFY(recoveryFiles().isEmpty());
+        noUnexpected();
+    }
+
+    void recoveryFilesAreOfferedNewestFirst_data()
+    {
+        QTest::addColumn<int>("choice");
+        QTest::addColumn<int>("left");
+        QTest::addColumn<int>("rows");
+        QTest::newRow("restore") << int(RC::Restore) << 2 << 61; // adopted, and the other one
+        QTest::newRow("discard") << int(RC::Discard) << 0 << 0;
+        QTest::newRow("closed") << int(RC::Dismiss) << 2 << 0;
+    }
+
+    void recoveryFilesAreOfferedNewestFirst()
+    {
+        QFETCH(int, choice);
+        QFETCH(int, left);
+        QFETCH(int, rows);
+        crashWithRecording(45);
+        const QString older = QDir(recoveryDir()).filePath(recoveryFiles().first());
+        {
+            QFile f(older);
+            QVERIFY(f.open(QIODevice::ReadWrite));
+            QVERIFY(f.setFileTime(QDateTime::currentDateTime().addDays(-1),
+                                  QFileDevice::FileModificationTime));
+        }
+        // A second copy that crashed later.
+        const QString aside = P(QStringLiteral("aside"));
+        QVERIFY(QFile::rename(older, aside));
+        startApp();
+        crashWithRecording(60);
+        QVERIFY(QFile::rename(aside, older));
+
+        startApp();
+        d.recoveryChoices << RC(choice);
+        if (RC(choice) == RC::Discard)
+            d.recoveryChoices << RC::Discard;
+        ctl->offerRecovery();
+        QVERIFY(d.recoveryChoices.isEmpty());
+        QVERIFY(d.recoveryTexts.first().endsWith(QStringLiteral("(1 min)?")));
+        if (RC(choice) == RC::Discard)
+            QVERIFY(d.recoveryTexts.last().endsWith(QStringLiteral("(45 s)?")));
+        QCOMPARE(recoveryFiles().size(), left);
+        QCOMPARE(ctl->m_recorder.size(), qsizetype(rows));
+        noUnexpected();
+    }
+
+    void damagedRecoveryFileIsSetAside()
+    {
+        crashWithRecording(45);
+        QFile bad(QDir(recoveryDir()).filePath(QStringLiteral("zz-bad.mbsession")));
+        QVERIFY(bad.open(QIODevice::WriteOnly));
+        bad.write("{ not a session");
+        bad.close();
+        QVERIFY(bad.open(QIODevice::ReadWrite));
+        QVERIFY(bad.setFileTime(QDateTime::currentDateTime().addSecs(60),
+                                QFileDevice::FileModificationTime));
+        bad.close();
+
+        startApp();
+        d.recoveryChoices << RC::Dismiss;
+        ctl->offerRecovery(); // the older, readable file is offered
+        QCOMPARE(d.recoveryTexts.size(), 1);
+        QVERIFY(!bad.exists());
+        QCOMPARE(recoveryFiles().size(), 1);
+        QVERIFY(QFileInfo::exists(QDir(recoveryDir()).filePath(QStringLiteral("zz-bad.damaged"))));
+        QCOMPARE(d.warnings.size(), 1);
+        QVERIFY(d.warnings.first().contains(QStringLiteral("zz-bad.damaged")));
+        d.warnings.clear();
+        noUnexpected();
+    }
+
+    void recoveryFileInUseIsKept()
+    {
+        crashWithRecording(45);
+        startApp();
+        const QString path = QDir::toNativeSeparators(QDir(recoveryDir()).filePath(recoveryFiles().first()));
+        const HANDLE file = CreateFileW(reinterpret_cast<const wchar_t *>(path.utf16()), GENERIC_READ, 0,
+                                        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        QVERIFY(file != INVALID_HANDLE_VALUE);
+        ctl->offerRecovery();
+        CloseHandle(file);
+        QVERIFY(d.recoveryTexts.isEmpty());
+        QCOMPARE(recoveryFiles().size(), 1);
+        d.recoveryChoices << RC::Restore;
+        ctl->offerRecovery();
+        QCOMPARE(ctl->m_recorder.size(), qsizetype(46));
+        noUnexpected();
+    }
+
+    void nothingToRecoverAsksNothing()
+    {
+        ctl->offerRecovery();
+        QVERIFY(d.recoveryTexts.isEmpty());
+        QVERIFY(!QFileInfo::exists(recoveryDir()));
+        noUnexpected();
+    }
+
+    void recoveryQuestionDialog()
+    {
+        const auto answerWith = [this](const QString &button) {
+            QTimer::singleShot(100, win.get(), [button] {
+                auto *box = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                QVERIFY(box);
+                if (button.isEmpty()) {
+                    QTest::keyClick(box, Qt::Key_Escape);
+                    return;
+                }
+                for (QPushButton *b : box->findChildren<QPushButton *>()) {
+                    if (b->text() == button) {
+                        b->click();
+                        return;
+                    }
+                }
+                box->reject();
+            });
+            return m_realRecoveryPrompt(QStringLiteral("t"), QStringLiteral("x"));
+        };
+        QVERIFY(answerWith(QStringLiteral("Restore")) == RC::Restore);
+        QVERIFY(answerWith(QStringLiteral("Discard")) == RC::Discard);
+        QVERIFY(answerWith(QString()) == RC::Dismiss);
         noUnexpected();
     }
 
@@ -2763,6 +3529,80 @@ private slots:
         noUnexpected();
     }
 
+    void guidedStepTestOnTheFlowSimulator()
+    {
+        QProcess sim;
+        sim.start(QStringLiteral(MC_LOOP_SIM_PATH),
+                  {QStringLiteral("--headless"), QStringLiteral("--port"), QStringLiteral("0"),
+                   QStringLiteral("--scenario"),
+                   QStringLiteral(MC_EXAMPLES_DIR "/flow201-step.mbloop")});
+        const auto stopSim = qScopeGuard([&sim] {
+            sim.kill();
+            sim.waitForFinished(5000);
+        });
+        QVERIFY(sim.waitForStarted(10000));
+        static const QRegularExpression re(QStringLiteral("Listening on [^:]+:(\\d+)"));
+        QString output;
+        QTRY_VERIFY_WITH_TIMEOUT((output += QString::fromLocal8Bit(sim.readAll())).contains(re), 10000);
+
+        QVERIFY(ctl->loadFrom(QStringLiteral(MC_EXAMPLES_DIR "/flow201.mbproj")));
+        ConnectionSettings s = win->connectionBar()->settings();
+        s.port = static_cast<quint16>(re.match(output).captured(1).toUInt());
+        win->connectionBar()->setSettings(s);
+        StepAssistant *assistant = win->analysisPanel()->stepAssistant();
+        QCOMPARE(assistant->missing(), QStringLiteral("Connect first."));
+        connectButton()->click();
+        waitState(ConnectionState::Connected);
+        QVERIFY(assistant->missing().isEmpty());
+        assistant->start();
+        const auto button = [assistant](const char *name) {
+            return assistant->findChild<QPushButton *>(QLatin1String(name));
+        };
+        const auto headline = [assistant] {
+            assistant->tick(); // the panel may be behind another tab, where its timer is stopped
+            return assistant->findChild<QLabel *>(QStringLiteral("stageLabel"))->text();
+        };
+        QTRY_VERIFY2_WITH_TIMEOUT(headline().startsWith(QStringLiteral("The PV is steady")),
+                                  qPrintable(headline()), 30000);
+
+        assistant->findChild<QDoubleSpinBox *>(QStringLiteral("newValueSpin"))->setValue(60.0);
+        QVERIFY(button("writeButton")->isEnabled());
+        // Refused in the confirmation: nothing is written and the test is still being prepared.
+        d.confirms << false;
+        button("writeButton")->click();
+        QVERIFY(assistant->stage() == StepAssistant::Stage::Prepare);
+        d.confirms << true;
+        button("writeButton")->click();
+        QTRY_VERIFY2_WITH_TIMEOUT(headline().contains(QStringLiteral("looks settled")),
+                                  qPrintable(headline()), 40000);
+        PlotCursors *cursors = win->trendPlot()->cursors();
+        QVERIFY(std::isfinite(cursors->c1()));
+        button("placeC2Button")->click();
+        QVERIFY(cursors->c2() > cursors->c1());
+        const QList<StepResult> results = win->analysisPanel()->results();
+        QCOMPARE(results.size(), 1);
+        QVERIFY(results.first().valid);
+        QVERIFY(std::abs(results.first().deltaCo.value_or(0.0) - 10.0) < 0.01);
+        QVERIFY(results.first().gain.value_or(0.0) > 0.0);
+
+        d.confirms << true;
+        button("restoreButton")->click();
+        QTRY_COMPARE_WITH_TIMEOUT(ctl->m_recorder.valueAt(ctl->m_recorder.size() - 1, 3), 50.0, 5000);
+
+        // The connection is lost while a new test has written its step.
+        button("newTestButton")->click();
+        assistant->findChild<QDoubleSpinBox *>(QStringLiteral("newValueSpin"))->setValue(55.0);
+        d.confirms << true;
+        button("writeButton")->click();
+        QTRY_VERIFY_WITH_TIMEOUT((assistant->tick(), assistant->stage() == StepAssistant::Stage::Watching), 10000);
+        QSignalSpy messages(assistant, &StepAssistant::message);
+        disconnectLive();
+        QVERIFY(assistant->stage() == StepAssistant::Stage::Idle);
+        QCOMPARE(messages.size(), 1);
+        QVERIFY(messages.first().first().toString().contains(QStringLiteral("The output stays at 55 %")));
+        noUnexpected();
+    }
+
     void loadSimulationFailedAfterCancellationOnlyShowsStatus()
     {
         QVERIFY(QFileInfo::exists(ctl->m_simulatorProgram));
@@ -2776,5 +3616,32 @@ private slots:
     }
 };
 
-QTEST_MAIN(TstAppController)
+// MC_TEST_SHARD="k/n" runs only every n-th test function, starting with the k-th: ctest runs the
+// parts at the same time. Without it (or with other values) everything runs.
+int main(int argc, char *argv[])
+{
+    QApplication app(argc, argv);
+    TstAppController test;
+    QTEST_SET_MAIN_SOURCE_PATH
+    QStringList arguments = QCoreApplication::arguments();
+    const QStringList shard = qEnvironmentVariable("MC_TEST_SHARD").split(u'/');
+    const int count = shard.size() == 2 ? shard.at(1).toInt() : 0;
+    const int part = shard.at(0).toInt();
+    if (count > 1 && part >= 1 && part <= count) {
+        const QMetaObject *meta = test.metaObject();
+        int index = 0;
+        for (int i = meta->methodOffset(); i < meta->methodCount(); ++i) {
+            const QMetaMethod method = meta->method(i);
+            const QByteArray name = method.name();
+            if (method.methodType() != QMetaMethod::Slot || method.access() != QMetaMethod::Private
+                || method.returnType() != QMetaType::Void || method.parameterCount() != 0
+                || name.endsWith("_data") || name == "initTestCase"
+                || name == "cleanupTestCase" || name == "init" || name == "cleanup")
+                continue;
+            if (index++ % count == part - 1)
+                arguments.append(QString::fromLatin1(name));
+        }
+    }
+    return QTest::qExec(&test, arguments);
+}
 #include "tst_appcontroller.moc"
