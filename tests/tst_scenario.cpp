@@ -1,4 +1,5 @@
 #include "LoopController.h"
+#include "LoopMeasure.h"
 #include "Scenario.h"
 
 #include <QDir>
@@ -779,25 +780,11 @@ void TstScenario::stickyValvePresetCycles()
         PidSettings pid = loop.pid();
         pid.tiS = ti;
         loop.setPid(pid);
-        loop.advance(120.0); // past the start
-        double lo = 1e9, hi = -1e9;
-        std::vector<double> ups; // times PV crosses SP upward
-        double prev = loop.pvPct() - loop.spPct();
-        const double dt = 0.1;
-        for (int i = 0; i < 3000; ++i) { // 300 s
-            loop.advance(dt);
-            const double e = loop.pvPct() - loop.spPct();
-            lo = std::min(lo, loop.pvPct());
-            hi = std::max(hi, loop.pvPct());
-            if (prev < 0.0 && e >= 0.0 && (ups.empty() || i * dt - ups.back() > 3.0))
-                ups.push_back(i * dt);
-            prev = e;
-        }
-        QVERIFY2(ups.size() >= 3, qPrintable(QString("Ti %1: %2 crossings").arg(ti).arg(ups.size())));
-        const double period = (ups.back() - ups.front()) / static_cast<double>(ups.size() - 1);
-        qInfo("sticky valve Ti %.0f s: PV %.2f..%.2f %% (p-p %.2f %%), period %.1f s", ti, lo, hi,
-              hi - lo, period);
-        QVERIFY(hi - lo > 0.5);
+        const mbtest::LimitCycle c = mbtest::limitCycle(loop, 120.0, 300.0); // past the start, then 300 s
+        QVERIFY2(c.crossings >= 3, qPrintable(QString("Ti %1: %2 crossings").arg(ti).arg(c.crossings)));
+        qInfo("sticky valve Ti %.0f s: PV %.2f..%.2f %% (p-p %.2f %%), period %.1f s", ti, c.lo, c.hi,
+              c.peakToPeak(), c.periodS);
+        QVERIFY(c.peakToPeak() > 0.5);
     }
 }
 
