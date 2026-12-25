@@ -55,6 +55,90 @@ void closeSocket(int fd)
 #endif
 }
 
+/// Reads and throws away `count` bytes from the socket, waiting at most ~250 ms in total for
+/// them. False when they could not be read (peer closed, error or timeout).
+bool discardBytes(int fd, int count)
+{
+    unsigned char buffer[260];
+    int waitedMs = 0;
+    while (count > 0) {
+        fd_set readSet;
+        FD_ZERO(&readSet);
+        FD_SET(native(fd), &readSet);
+        timeval timeout {};
+        timeout.tv_usec = 50 * 1000;
+        const int ready = ::select(fd + 1, &readSet, nullptr, nullptr, &timeout);
+        if (ready < 0) {
+            return false;
+        }
+        if (ready == 0) {
+            waitedMs += 50;
+            if (waitedMs >= 250) {
+                return false;
+            }
+            continue;
+        }
+        const int n = ::recv(native(fd), reinterpret_cast<char *>(buffer),
+                             std::min(count, static_cast<int>(sizeof(buffer))), 0);
+        if (n <= 0) {
+            return false;
+        }
+        count -= n;
+    }
+    return true;
+}
+
+/// Exception that a request must get without libmodbus' help (0 = let libmodbus answer). For an
+/// illegal number of values and for an unknown function libmodbus replies only after sleeping its
+/// 500 ms response timeout and flushing the socket (it blocks this single-threaded server and
+/// drops the client's next requests), so these are answered here. `pdu` points after the function
+/// code, `pduLen` bytes.
+int preflightException(unsigned fc, const unsigned char *pdu, int pduLen)
+{
+    auto be16 = [](const unsigned char *p) { return (unsigned(p[0]) << 8) | unsigned(p[1]); };
+    switch (fc) {
+    case MODBUS_FC_READ_COILS:
+    case MODBUS_FC_READ_DISCRETE_INPUTS: {
+        const unsigned count = pduLen >= 4 ? be16(pdu + 2) : 0;
+        return (count < 1 || count > MODBUS_MAX_READ_BITS) ? MODBUS_EXCEPTION_ILLEGAL_DATA_VALUE : 0;
+    }
+    case MODBUS_FC_READ_HOLDING_REGISTERS:
+    case MODBUS_FC_READ_INPUT_REGISTERS: {
+        const unsigned count = pduLen >= 4 ? be16(pdu + 2) : 0;
+        return (count < 1 || count > MODBUS_MAX_READ_REGISTERS) ? MODBUS_EXCEPTION_ILLEGAL_DATA_VALUE : 0;
+    }
+    case MODBUS_FC_WRITE_MULTIPLE_COILS: {
+        const unsigned count = pduLen >= 5 ? be16(pdu + 2) : 0;
+        const unsigned bytes = pduLen >= 5 ? pdu[4] : 0;
+        return (count < 1 || count > MODBUS_MAX_WRITE_BITS || bytes * 8 < count) ? MODBUS_EXCEPTION_ILLEGAL_DATA_VALUE : 0;
+    }
+    case MODBUS_FC_WRITE_MULTIPLE_REGISTERS: {
+        const unsigned count = pduLen >= 5 ? be16(pdu + 2) : 0;
+        const unsigned bytes = pduLen >= 5 ? pdu[4] : 0;
+        return (count < 1 || count > MODBUS_MAX_WRITE_REGISTERS || bytes != count * 2) ? MODBUS_EXCEPTION_ILLEGAL_DATA_VALUE : 0;
+    }
+    case MODBUS_FC_WRITE_AND_READ_REGISTERS: {
+        if (pduLen < 9) {
+            return MODBUS_EXCEPTION_ILLEGAL_DATA_VALUE;
+        }
+        const unsigned readCount = be16(pdu + 2);
+        const unsigned writeCount = be16(pdu + 6);
+        const unsigned bytes = pdu[8];
+        return (writeCount < 1 || writeCount > MODBUS_MAX_WR_WRITE_REGISTERS || readCount < 1
+                || readCount > MODBUS_MAX_WR_READ_REGISTERS || bytes != writeCount * 2)
+            ? MODBUS_EXCEPTION_ILLEGAL_DATA_VALUE
+            : 0;
+    }
+    case MODBUS_FC_WRITE_SINGLE_COIL:
+    case MODBUS_FC_WRITE_SINGLE_REGISTER:
+    case MODBUS_FC_MASK_WRITE_REGISTER:
+    case MODBUS_FC_REPORT_SLAVE_ID:
+        return 0;
+    default:
+        return MODBUS_EXCEPTION_ILLEGAL_FUNCTION;
+    }
+}
+
 /// True when registers [first, first + count) contain exactly one register of a 32-bit pair
 /// (a pair is p and p + 1 for each p in `pairStarts`).
 bool splitsPair(const QSet<unsigned> &pairStarts, unsigned first, unsigned count)
@@ -395,6 +479,33 @@ int ServerLoop::run(const std::atomic<bool> &stop)
                 continue; // request for another unit id
             }
 
+            // Frame hygiene. libmodbus frames a request by its function code and ignores the MBAP
+            // length, and echoes the protocol id and answers codes >= 0x80 with a normal-looking
+            // function code: only protocol id 0 and real function codes are accepted, and the bytes
+            // of the request that libmodbus did not consume are dropped (else they would be parsed
+            // as the next request).
+            const int frameHeader = modbus_get_header_length(m_ctx);
+            if (rc > frameHeader) {
+                const unsigned frameFc = query[static_cast<size_t>(frameHeader)];
+                const int mbapLength = (int(query[4]) << 8) | int(query[5]);
+                const int expected = 6 + mbapLength;
+                if (query[2] != 0 || query[3] != 0) {
+                    closeClient(fd, "protocol id is not 0");
+                    continue;
+                }
+                if (frameFc >= 0x80) {
+                    closeClient(fd, "function code with the exception bit set");
+                    continue;
+                }
+                if (mbapLength < 2 || expected > MODBUS_TCP_MAX_ADU_LENGTH || expected < rc) {
+                    closeClient(fd, "invalid MBAP length");
+                    continue;
+                }
+                if (expected > rc && !discardBytes(fd, expected - rc)) {
+                    closeClient(fd, "incomplete request");
+                    continue;
+                }
+            }
             if (m_config.verbose
                 || (m_config.logWrites && rc > modbus_get_header_length(m_ctx)
                     && isWriteFunction(query[modbus_get_header_length(m_ctx)]))) {
@@ -424,6 +535,15 @@ int ServerLoop::run(const std::atomic<bool> &stop)
                     closeClient(fd, "reply failed");
                 }
                 continue;
+            }
+            if (rc > hl) {
+                const int exception = preflightException(query[hl], query.data() + hl + 1, rc - hl - 1);
+                if (exception != 0) {
+                    if (modbus_reply_exception(m_ctx, query.data(), static_cast<unsigned>(exception)) == -1) {
+                        closeClient(fd, "reply failed");
+                    }
+                    continue;
+                }
             }
             if (modbus_reply(m_ctx, query.data(), rc, m_mapping) == -1) {
                 closeClient(fd, "reply failed");
