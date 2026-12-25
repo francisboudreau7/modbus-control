@@ -701,19 +701,19 @@ Open loop area of the Analysis panel.
 
 **1. Read the tuning.** In the **Open loop** area of the **Analysis** dock, the Tuning group turns K, L and T into settings. With
 the numbers of the step test with the Smith method (K 2.2 %/%, L about 4 s, T about 32 s) you get
-roughly the values below, with the overshoot (as a percentage of the 10 % step) and the settling time
+roughly the values below, with the overshoot (as a percentage of the 10 % step) and the settling time (2 % band)
 measured for SP 50 to 60 %. Yours will differ a little. The PV and the OUT of this loop are both in %,
 so the Kp of the table (in % per %) can be typed as it is.
 
 | Rule | Controller | Kp (about) | Ti (about) | Overshoot | Settles in |
 |---|---|---|---|---|---|
-| IMC / lambda, λ = Auto (= L) | PI | 1.9 | 32 s | about 5 % | about 21 s |
-| SIMC, λ = Auto (= L) | PI | 1.9 | 32 s | about 6 % | about 22 s |
-| Ziegler-Nichols | PI | 3.4 | 13 s | about 60 % | about 42 s |
-| Cohen-Coon | PI | 3.4 | 10.5 s | about 73 % | about 52 s |
+| IMC / lambda, λ = Auto (= L) | PI | 1.9 | 32 s | about 5 % | about 27 s |
+| SIMC, λ = Auto (= L) | PI | 1.9 | 32 s | about 6 % | about 27 s |
+| Ziegler-Nichols | PI | 3.4 | 13 s | about 60 % | about 52 s |
+| Cohen-Coon | PI | 3.4 | 10.5 s | about 73 % | about 65 s |
 
 Do not take these values from a 0 % / 63.2 % model. Its L is too short, and Ziegler-Nichols then gives a
-Kp of 12 or more. The limit of this loop with P only is about Kp 8.7, so the loop does not settle: OUT
+Kp of about 12 or more. The limit of this loop with P only is about Kp 8.5, so the loop does not settle: OUT
 swings between 0 and 100 %.
 
 **2. Start in Auto.** Set OUT to 50 % and wait for the steady state (PV and SP are both 50 %). On the
@@ -763,8 +763,8 @@ the model K 2.2 %/%, L 4.0 s and T 32.5 s the panel predicts, for the 10 % step 
 | IMC / lambda, λ = Auto (= L) | PI | about 4.7 % | about 24.5 s |
 | Ziegler-Nichols | PI | about 70 % | about 59 s |
 
-Compare them with the measured values of the table above (about 5 % and 21 s for IMC, about 60 % and
-42 s for Ziegler-Nichols). The prediction is close for IMC and too pessimistic for Ziegler-Nichols. The
+Compare them with the measured values of the table above (about 5 % and 27 s for IMC, about 60 % and
+52 s for Ziegler-Nichols). The prediction is close for IMC and too pessimistic for Ziegler-Nichols. The
 model is a first-order lag with a dead time: it ignores the tank's nonlinearity (T is not the same at 50
 and at 60 %) and the small lags of the valve and of the LT-101 damping. The more aggressive the tuning,
 the more those details matter, so the prediction and the real loop agree less.
@@ -844,7 +844,7 @@ settling time in a 2 % band):
 | IMC / lambda, λ = Auto (= L) | 2.5 | 12.7 s | 83 % overshoot, 65 s | 71 % overshoot, 57 s |
 | IMC / lambda, λ = 13 s | 1.5 | 30 s | 29 %, 76 s | 29 %, 76 s |
 | SIMC, λ = Auto (= L) | 1.7 | 34 s | 28 %, 83 s | 27 %, 86 s |
-| Ziegler-Nichols | 3.0 | 14 s | 92 %, 79 s | 75 %, 60 s |
+| Ziegler-Nichols | 3.0 | 14 s | 95 %, 90 s | 75 %, 60 s |
 
 The overshoot is large. This is how a PI controller behaves on an integrating process: while the level
 is below SP the integral term keeps adding up, and it can only be unwound by an error of the other sign.
@@ -964,7 +964,7 @@ in the User Guide.
 7. Write 120 to **FIC-201 SP** (Modbus Control sends 60 %, so this is a +10 % step of the range). In the
    **Closed loop** area, place C1 before the change and C2 after PV has settled, choose **Setpoint step**
    and read the **Overshoot** and the **Settling time**. Expect about these values, measured in the
-   same way: IMC about 3.7 % and 1.5 s; Ziegler-Nichols no overshoot and 5.0 s; Cohen-Coon about 44 % and
+   same way: IMC about 3.7 % and 2.5 s; Ziegler-Nichols no overshoot and 7.1 s; Cohen-Coon about 44 % and
    a long settling.
 8. Write 100 to **FIC-201 SP**, wait for the steady state, and repeat steps 6 and 7 for the other rules.
 
@@ -1019,8 +1019,8 @@ tuning rules, check the prediction in Auto, and find the ultimate gain with the 
    Ti 127 s; Ziegler-Nichols, Kp 2.67, Ti 173 s; Cohen-Coon, Kp 2.78, Ti 94 s.
 5. Set OUT to 50 % and wait until PV is flat at 56.4 °C. Type the Kp and Ti of the rule, then click **MAN** to
    go to **AUTO**. Write 66.4 to **TIC-301 SP** (+10 °C) and measure the step in **Closed loop**: C1
-   before the change, C2 after PV has settled. Expect about: IMC 5 % overshoot and 278 s to settle;
-   Ziegler-Nichols 17 % and 370 s; Cohen-Coon 45 % and 514 s. The settling times are process times.
+   before the change, C2 after PV has settled. Expect about: IMC 5 % overshoot and 348 s to settle;
+   Ziegler-Nichols 17 % and 403 s; Cohen-Coon 45 % and 664 s. The settling times are process times.
 6. In **Closed loop**, tick **Predict from the open-loop model** and compare the dashed predicted curves,
    and the Predicted column, with the measured ones for each rule.
 7. Relay test: write 58.4 to **TIC-301 SP** (2 °C above PV), so PV is outside the band SP ± h. Check d = 10 %
