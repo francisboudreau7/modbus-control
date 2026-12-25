@@ -187,6 +187,16 @@ void ModbusConnection::close()
     }
 }
 
+void ModbusConnection::setFrameObserver(FrameObserver observer)
+{
+    m_observer = std::move(observer);
+}
+
+void ModbusConnection::setOrigin(FrameOrigin origin)
+{
+    m_origin = origin;
+}
+
 void ModbusConnection::flush()
 {
     if (m_ctx)

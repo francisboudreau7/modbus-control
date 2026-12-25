@@ -182,6 +182,20 @@ Area AddTagDialog::currentArea() const
     return m_area->currentIndex() >= 0 ? Area(m_area->currentData().toInt()) : Area::HoldingRegister;
 }
 
+void AddTagDialog::setInitial(const Tag &tag)
+{
+    m_name->setText(tag.name);
+    // The area first: it decides which types and whether Writable are possible.
+    m_area->setCurrentIndex(m_area->findData(int(tag.area)));
+    m_address->setText(QString::number(int(tag.address) + m_addressBase));
+    if (!isBitArea(tag.area))
+        m_type->setCurrentIndex(m_type->findData(int(tag.type)));
+    if (registerCount(tag.type) == 2)
+        m_order->setCurrentIndex(m_order->findData(int(tag.byteOrder)));
+    m_unit->setText(tag.unit);
+    m_writable->setChecked(isWritableArea(tag.area) && tag.writable);
+}
+
 void AddTagDialog::setReadFunction(ReadFn read)
 {
     m_read = std::move(read);

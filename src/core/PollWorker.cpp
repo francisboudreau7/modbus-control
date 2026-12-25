@@ -477,6 +477,16 @@ void PollWorker::failAllReads(const ModbusResult &result)
         emit readFinished(rd.id, result, {});
 }
 
+void PollWorker::scanRegisters(quint64 requestId, Area area, quint16 start, int count, const ScanBudget &budget)
+{
+    RegisterScan scan(area, start, count, budget);
+    ScanResult result = scan.result();
+    result.error = notConnectedResult();
+    emit scanFinished(requestId, result);
+}
+
+void PollWorker::cancelScan(quint64) {}
+
 void PollWorker::readRegisters(quint64 requestId, Area area, quint16 address, int count)
 {
     if (m_state != ConnectionState::Connected || !m_conn->isOpen()) {

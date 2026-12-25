@@ -19,6 +19,7 @@ class QuickWritePanel;
 class CursorPanel;
 class TagTableModel;
 class TagTableWidget;
+class TracePanel;
 class TrendPlot;
 class WriteLogPanel;
 
@@ -36,8 +37,10 @@ class WriteLogPanel;
 ///   after Analysis; View menu toggle. The destructor deletes the Analysis dock first.
 /// - Bottom dock "Write log" (objectName "writeLogDock", v1.3.3): WriteLogPanel, tabified with
 ///   Tags (Tags stays the raised tab); View menu toggle.
+/// - Bottom dock "Communication" (objectName "traceDock"): TracePanel, tabified after Write log and
+///   hidden the first time; View menu toggle.
 /// - Menus: File (New, Open..., Open example..., Save, Save As..., Save session..., Open session..., Quit), Export (Graph image...,
-///   Data (CSV)..., Analysis results (CSV)...), View (dock toggles), Simulation (Load simulation...), Options (Use 1-based register numbers, Confirm quick writes, separator, Lock tag configuration, separator, Language submenu), Help (Quick Start, User Guide, About).
+///   Data (CSV)..., Analysis results (CSV)...), View (dock toggles), Simulation (Load simulation...), Tools (Explore registers...), Options (Use 1-based register numbers, Confirm quick writes, separator, Lock tag configuration, separator, Language submenu), Help (Quick Start, User Guide, About).
 /// - Status bar: transient messages on the left, permanent labels on the right: "lockLabel"
 ///   (bold "Tags locked", tooltip "The tag configuration is locked (Options > Lock tag
 ///   configuration)"; hidden unless setTagsLocked(true)) and the connection label.
@@ -72,6 +75,8 @@ public:
         /// v1.3.4 Simulation menu: "&Load simulation..." (AppController shows the list of
         /// supported simulations).
         QAction *loadSimulation = nullptr;
+        /// Tools menu: "&Explore registers..." (AppController shows the RegisterExplorer window).
+        QAction *exploreRegisters = nullptr;
         /// Options menu, checkable: "Use 1-based register numbers".
         QAction *oneBasedAddresses = nullptr;
         /// Options menu, checkable, checked at start: "Confirm &quick writes".
@@ -108,6 +113,8 @@ public:
     QuickWritePanel *quickWritePanel() const;
     /// The Write log dock's panel (v1.3.3).
     WriteLogPanel *writeLogPanel() const;
+    /// The Communication dock's panel.
+    TracePanel *tracePanel() const;
     const Actions &actions() const;
 
     /// Permanent status bar label, e.g. "Connected to 127.0.0.1:1502 (unit 1)".
@@ -137,6 +144,7 @@ private:
     QLabel *m_connectionLabel = nullptr;
     QLabel *m_lockLabel = nullptr;
     WriteLogPanel *m_writeLogPanel = nullptr;
+    TracePanel *m_tracePanel = nullptr;
     Actions m_actions;
     std::function<bool()> m_closeHandler;
 };

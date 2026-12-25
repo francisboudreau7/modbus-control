@@ -130,3 +130,20 @@ Rebuild only the zip from an existing `out\install`:
 ```bat
 powershell -NoProfile -ExecutionPolicy Bypass -File installer\build_installer.ps1 -SkipBuild
 ```
+
+## Check before publishing
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File installer\check_release.ps1
+```
+
+The script extracts the portable zip and installs the installer silently into a temporary folder. In both it
+checks the guides, pictures, examples, licences and versions, and starts the three programs without a window
+and with only their own DLLs. Then it uninstalls and removes the temporary files. It prints PASS or FAIL per
+check and exits with code 1 when something failed.
+
+- The installer part is skipped when Modbus Control is installed on the computer, because that installation
+  would be replaced. `-AllowReplace` runs it anyway; Modbus Control is then no longer installed afterwards.
+- `-QtRoot` is the Qt folder that holds the plugin for windowless runs (default
+  `C:\Qt\6.10.3\msvc2022_64`); the packages do not contain it.
+- `-Version` checks another version than the one in `CMakeLists.txt`.

@@ -51,13 +51,17 @@ mc_add_qtest(tst_portable LIBS mbcore)
 mc_add_qtest(tst_recentlist LIBS mbcore)
 mc_add_qtest(tst_recoverystore LIBS mbcore)
 mc_add_qtest(tst_stepwatch LIBS mbcore mbloop)
+mc_add_qtest(tst_frame LIBS mbcore)
+mc_add_qtest(tst_registerscan LIBS mbcore)
 target_compile_definitions(tst_language PRIVATE MC_TRANSLATIONS_DIR="${PROJECT_SOURCE_DIR}/translations")
 mc_add_qtest(tst_pollbits LIBS mbcore $<$<BOOL:${WIN32}>:ws2_32>)
 mc_add_qtest(tst_docslinks LIBS mbui)
 mc_add_qtest(tst_loopmodel LIBS mbloop)
 mc_add_qtest(tst_looptuning LIBS mbloop mbcore)
+target_include_directories(tst_looptuning PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/support")
 mc_add_qtest(tst_loopserver LIBS mbloop)
-mc_add_qtest(tst_scenario LIBS mbloop)
+mc_add_qtest(tst_scenario LIBS mbloop mbcore)
+target_include_directories(tst_scenario PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/support")
 mc_add_qtest(tst_flowprocess LIBS mbloopui mbcore)
 mc_add_qtest(tst_temperatureprocess LIBS mbloopui mbcore)
 target_compile_definitions(tst_scenario PRIVATE MC_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples")
@@ -79,7 +83,7 @@ foreach(name tst_tagtablemodel tst_cursorpanel tst_exportimage
              tst_richtext tst_addtagdialog tst_analysispanel tst_writelogpanel
              tst_numbertext tst_simulationdialog tst_closedlooppage
              tst_labreport tst_ultimatepage tst_openlooppage
-             tst_stepassistant tst_connectionbar)
+             tst_stepassistant tst_connectionbar tst_tracepanel tst_registerexplorer)
   mc_add_qtest(${name} LIBS mbui)
   set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT_MODIFICATION
     "QT_QPA_PLATFORM=set:offscreen"
@@ -157,7 +161,9 @@ target_compile_definitions(tst_fuzz_files PRIVATE
 set_tests_properties(tst_fuzz_servers tst_fuzz_client tst_fuzz_files PROPERTIES LABELS fuzz)
 
 mc_add_qtest(tst_guidenumbers LIBS mbloop mbcore mctestsupport)
-target_compile_definitions(tst_guidenumbers PRIVATE MC_DOCS_DIR="${PROJECT_SOURCE_DIR}/docs")
+target_compile_definitions(tst_guidenumbers PRIVATE
+  MC_DOCS_DIR="${PROJECT_SOURCE_DIR}/docs"
+  MC_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples")
 set_tests_properties(tst_guidenumbers PROPERTIES LABELS docs)
 
 add_test(NAME app_smoke COMMAND modbus_control --smoke)

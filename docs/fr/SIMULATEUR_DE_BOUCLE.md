@@ -738,19 +738,19 @@ pour que K, L et T soient dans la zone **Boucle ouverte** du panneau **Analyse**
 **1. Lire le réglage.** Dans la zone **Boucle ouverte** du panneau **Analyse**, le groupe **Réglage** transforme K, L et T en réglages.
 Avec les nombres de l'essai à l'échelon avec la méthode de Smith (K 2.2 %/%, L environ 4 s, T environ
 32 s), vous obtenez à peu près les valeurs ci-dessous, avec le dépassement (en pourcentage de l'échelon
-de 10 %) et le temps de stabilisation mesurés pour SP de 50 à 60 %. Les vôtres seront un peu
+de 10 %) et le temps de stabilisation (bande de 2 %) mesurés pour SP de 50 à 60 %. Les vôtres seront un peu
 différentes. La PV et la OUT de cette boucle sont toutes deux en %, de sorte que le Kp du tableau
 (en % par %) peut être tapé tel quel.
 
 | Règle | Régulateur | Kp (environ) | Ti (environ) | Dépassement | Stabilisation en |
 |---|---|---|---|---|---|
-| IMC / lambda, λ = Auto (= L) | PI | 1.9 | 32 s | environ 5 % | environ 21 s |
-| SIMC, λ = Auto (= L) | PI | 1.9 | 32 s | environ 6 % | environ 22 s |
-| Ziegler-Nichols | PI | 3.4 | 13 s | environ 60 % | environ 42 s |
-| Cohen-Coon | PI | 3.4 | 10.5 s | environ 73 % | environ 52 s |
+| IMC / lambda, λ = Auto (= L) | PI | 1.9 | 32 s | environ 5 % | environ 27 s |
+| SIMC, λ = Auto (= L) | PI | 1.9 | 32 s | environ 6 % | environ 27 s |
+| Ziegler-Nichols | PI | 3.4 | 13 s | environ 60 % | environ 52 s |
+| Cohen-Coon | PI | 3.4 | 10.5 s | environ 73 % | environ 65 s |
 
 Ne prenez pas ces valeurs d'un modèle 0 % / 63.2 %. Son L est trop court, et Ziegler-Nichols donne
-alors un Kp de 12 ou plus. La limite de cette boucle avec P seulement est d'environ Kp 8.7 : la boucle
+alors un Kp d'environ 12 ou plus. La limite de cette boucle avec P seulement est d'environ Kp 8.5 : la boucle
 ne se stabilise pas, et OUT oscille entre 0 et 100 %.
 
 **2. Démarrer en Auto.** Réglez OUT à 50 % et attendez l'état stable (PV et SP valent 50 %). Sur la face
@@ -803,8 +803,8 @@ prédit, pour l'échelon de 10 % et une bande de 2 % :
 | IMC / lambda, λ = Auto (= L) | PI | environ 4.7 % | environ 24.5 s |
 | Ziegler-Nichols | PI | environ 70 % | environ 59 s |
 
-Comparez-les avec les valeurs mesurées du tableau ci-dessus (environ 5 % et 21 s pour IMC, environ 60 %
-et 42 s pour Ziegler-Nichols). La prédiction est proche pour IMC et trop pessimiste pour
+Comparez-les avec les valeurs mesurées du tableau ci-dessus (environ 5 % et 27 s pour IMC, environ 60 %
+et 52 s pour Ziegler-Nichols). La prédiction est proche pour IMC et trop pessimiste pour
 Ziegler-Nichols. Le modèle est un retard du premier ordre avec temps mort : il ignore la non-linéarité
 du réservoir (T n'est pas le même à 50 et à 60 %) et les petits retards de la vanne et de
 l'amortissement de LT-101. Plus le réglage est agressif, plus ces détails comptent, et moins la
@@ -888,7 +888,7 @@ l'échelon de 10 %, le temps de stabilisation dans une bande de 2 %) :
 | IMC / lambda, λ = Auto (= L) | 2.5 | 12.7 s | 83 % de dépassement, 65 s | 71 % de dépassement, 57 s |
 | IMC / lambda, λ = 13 s | 1.5 | 30 s | 29 %, 76 s | 29 %, 76 s |
 | SIMC, λ = Auto (= L) | 1.7 | 34 s | 28 %, 83 s | 27 %, 86 s |
-| Ziegler-Nichols | 3.0 | 14 s | 92 %, 79 s | 75 %, 60 s |
+| Ziegler-Nichols | 3.0 | 14 s | 95 %, 90 s | 75 %, 60 s |
 
 Le dépassement est grand. C'est ainsi qu'un régulateur PI se comporte sur un procédé intégrateur : tant
 que le niveau est sous SP, le terme intégral continue de s'accumuler, et il ne peut être défait que par
@@ -1012,8 +1012,8 @@ dans le Guide de l'utilisateur.
    règle, laissez Td à 0 et l'action à Inverse, puis cliquez sur **MAN** pour passer à **AUTO**.
 7. Écrivez 120 dans **FIC-201 SP** (Modbus Control envoie 60 %, donc c'est un échelon de +10 % de l'étendue). Dans la
    zone **Boucle fermée**, placez C1 avant le changement et C2 après la stabilisation de PV, choisissez **Échelon de consigne**
-   et lisez **Dépassement** et **Temps de stabilisation**. Attendez-vous à environ : IMC 3.7 % et 1.5 s ; Ziegler-Nichols pas de
-   dépassement et 5.0 s ; Cohen-Coon environ 44 % et une stabilisation longue.
+   et lisez **Dépassement** et **Temps de stabilisation**. Attendez-vous à environ : IMC 3.7 % et 2.5 s ; Ziegler-Nichols pas de
+   dépassement et 7.1 s ; Cohen-Coon environ 44 % et une stabilisation longue.
 8. Écrivez 100 dans **FIC-201 SP**, attendez l'état stable, puis refaites les étapes 6 et 7 pour les autres règles.
 
 **Pourquoi pas la dérivée.** Entrez Td = 0.2 s avec les valeurs IMC et refaites l'échelon avec PV stable. La dérivée
@@ -1068,8 +1068,8 @@ règles de réglage, vous vérifiez la prédiction en Auto, et vous trouvez le g
    Ziegler-Nichols, Kp 2.67, Ti 173 s ; Cohen-Coon, Kp 2.78, Ti 94 s.
 5. Mettez OUT à 50 % et attendez que PV soit plat à 56.4 °C. Entrez le Kp et le Ti de la règle, puis cliquez sur **MAN** pour
    passer à **AUTO**. Écrivez 66.4 dans **TIC-301 SP** (+10 °C) et mesurez l'échelon dans **Boucle fermée** : C1 avant le
-   changement, C2 après la stabilisation de PV. Attendez-vous à environ : IMC 5 % de dépassement et 278 s ; Ziegler-Nichols
-   17 % et 370 s ; Cohen-Coon 45 % et 514 s. Les temps de stabilisation sont des temps procédé.
+   changement, C2 après la stabilisation de PV. Attendez-vous à environ : IMC 5 % de dépassement et 348 s ; Ziegler-Nichols
+   17 % et 403 s ; Cohen-Coon 45 % et 664 s. Les temps de stabilisation sont des temps procédé.
 6. Dans **Boucle fermée**, cochez **Prédire à partir du modèle en boucle ouverte** et comparez les courbes prédites (pointillés) et la colonne
    Predicted avec les valeurs mesurées, pour chaque règle.
 7. Test à relais : écrivez 58.4 dans **TIC-301 SP** (2 °C au-dessus de PV), pour que PV soit hors de la bande SP ± h. Vérifiez

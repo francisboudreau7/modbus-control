@@ -333,12 +333,13 @@ def rewrite_links(doc: Doc, docs_by_rel: dict[str, Doc]) -> None:
                 return f"[{m.group(1)}]({new}{m.group(3)})"
 
             def image(m):
-                """docs/images/... is copied to site_src/images/... (see main())."""
+                """docs/images/<lang>/... is copied to site_src/<lang>/images/... (see main())."""
                 repo_path = posixpath.normpath(str(src_dir / m.group(2)))
                 if not repo_path.startswith(IMAGE_DIR) or not (ROOT / repo_path).is_file():
                     fail(f"{doc.rel}: picture not found in {IMAGE_DIR}: {m.group(2)}")
                     return m.group(0)
-                there = PurePosixPath("images") / repo_path[len(IMAGE_DIR):]
+                lang, _, name = repo_path[len(IMAGE_DIR):].partition("/")
+                there = PurePosixPath(lang) / "images" / name
                 here = (PurePosixPath(doc.lang) / page).parent
                 return f"![{m.group(1)}]({posixpath.relpath(str(there), str(here))})"
 
@@ -531,7 +532,10 @@ def main() -> int:
     if OUT.exists():
         shutil.rmtree(OUT)
     if (ROOT / IMAGE_DIR).is_dir():
-        shutil.copytree(ROOT / IMAGE_DIR, OUT / "images")
+        # Inside each language's folder: the i18n plugin gives a page only the files of its language.
+        for lang_dir in sorted((ROOT / IMAGE_DIR).iterdir()):
+            if lang_dir.is_dir():
+                shutil.copytree(lang_dir, OUT / lang_dir.name / "images", dirs_exist_ok=True)
 
     nav_order: dict[str, list[str]] = {}
     for d in docs.values():
