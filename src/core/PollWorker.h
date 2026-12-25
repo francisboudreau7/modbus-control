@@ -1,7 +1,9 @@
 #pragma once
 
 #include "BlockPlanner.h"
+#include "Frame.h"
 #include "ModbusConnection.h"
+#include "RegisterScan.h"
 #include "SampleBatch.h"
 
 #include <QDateTime>
@@ -87,6 +89,18 @@ public slots:
     /// InvalidArgument for a bad count/range) and empty `values`. A failed one-off read never
     /// changes the connection state, except ConnectionLost, which is handled like a failed poll.
     void readRegisters(quint64 requestId, mb::Area area, quint16 address, int count);
+    /// Explores a range (see RegisterScan) while polling goes on. Each step is one request, sent
+    /// after the queued writes and one-off reads, in the free time between poll cycles: a cycle
+    /// that is due always goes first, and when the cycles leave no free time one request is sent
+    /// after each. Answered by exactly one scanFinished(requestId, ...). One scan at a time: another
+    /// one asked for meanwhile finishes at once with InvalidArgument; when not Connected, with
+    /// NotConnected. A disconnect ends the scan with NotConnected, a lost connection with
+    /// ConnectionLost (then handled like a failed poll); cells read before that are kept.
+    void scanRegisters(quint64 requestId, mb::Area area, quint16 start, int count,
+                       const mb::ScanBudget &budget);
+    /// Ends the scan with this id after the request in progress (result cancelled); ignored for
+    /// any other id.
+    void cancelScan(quint64 requestId);
 
 signals:
     void stateChanged(mb::ConnectionState state, const QString &detail);
@@ -94,6 +108,12 @@ signals:
     void samplesReady(const mb::SampleBatch &batch);
     void writeFinished(quint64 requestId, const mb::ModbusResult &result);
     void readFinished(quint64 requestId, const mb::ModbusResult &result, const QList<quint16> &values);
+    /// At most every 100 ms while a scan runs; decided addresses of the total.
+    void scanProgress(quint64 requestId, int decided, int total);
+    void scanFinished(quint64 requestId, const mb::ScanResult &result);
+    /// Every exchange with the device, in order, in groups: at most one signal per 100 ms, the last
+    /// ones before a disconnect included. Origins: Poll, Write, Read, Explore.
+    void framesReady(const QList<mb::FrameRecord> &frames);
     /// Human-readable message for the status bar (block errors, reconnect attempts).
     void message(const QString &text);
 

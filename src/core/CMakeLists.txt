@@ -5,6 +5,8 @@ add_library(mbcore STATIC
   SampleBatch.h
   MetaTypes.h MetaTypes.cpp
   ModbusConnection.h ModbusConnection.cpp
+  Frame.h Frame.cpp
+  RegisterScan.h RegisterScan.cpp
   BlockPlanner.h BlockPlanner.cpp
   Recorder.h Recorder.cpp
   PollWorker.h PollWorker.cpp

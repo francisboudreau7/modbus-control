@@ -807,6 +807,40 @@ private slots:
         QVERIFY(!detectButton(d)->isEnabled());
         QVERIFY(!d.detectionConfirmed());
     }
+    void initialValues()
+    {
+        Tag tag;
+        tag.name = QStringLiteral("Flow");
+        tag.area = Area::HoldingRegister;
+        tag.address = 109;
+        tag.type = ValueType::Float32;
+        tag.byteOrder = ByteOrder::CDAB;
+        tag.unit = QStringLiteral("L/min");
+        tag.writable = true;
+        AddTagDialog dialog({}, 1, std::nullopt);
+        dialog.setInitial(tag);
+        QCOMPARE(dialog.findChild<QLineEdit *>(QStringLiteral("addressEdit"))->text(), QStringLiteral("110"));
+        QCOMPARE(dialog.tag().name, tag.name);
+        QVERIFY(dialog.tag().area == tag.area);
+        QCOMPARE(dialog.tag().address, tag.address);
+        QVERIFY(dialog.tag().type == tag.type);
+        QVERIFY(dialog.tag().byteOrder == tag.byteOrder);
+        QCOMPARE(dialog.tag().unit, tag.unit);
+        QVERIFY(dialog.tag().writable);
+        QVERIFY(!dialog.detectionConfirmed());
+
+        Tag bit;
+        bit.area = Area::DiscreteInput;
+        bit.address = 5;
+        bit.type = ValueType::Bool;
+        bit.writable = true; // not possible for a discrete input
+        AddTagDialog bitDialog({}, 0, std::nullopt);
+        bitDialog.setInitial(bit);
+        QVERIFY(bitDialog.tag().area == Area::DiscreteInput);
+        QVERIFY(bitDialog.tag().type == ValueType::Bool);
+        QCOMPARE(bitDialog.tag().address, quint16(5));
+        QVERIFY(!bitDialog.tag().writable);
+    }
 };
 
 QTEST_MAIN(TstAddTagDialog)

@@ -38,6 +38,25 @@ struct BitBinding {
     quint16 coil = 0;     ///< Echo only, < coilCount
 };
 
+/// The four register areas of the server.
+enum class RegisterArea : quint8 { Holding, Input, Coil, Discrete };
+
+/// Addresses from..to (both included) that do not exist in `area`.
+struct AddressHole {
+    RegisterArea area = RegisterArea::Holding;
+    quint16 from = 0;
+    quint16 to = 0;
+
+    friend bool operator==(const AddressHole &, const AddressHole &) = default;
+};
+
+/// What a request that touches a hole, or goes past the end of its area, gets.
+enum class BadAddress : quint8 {
+    Exception, ///< exception 2 (illegal data address)
+    Silent,    ///< no reply; the connection stays open
+    Zeros,     ///< missing addresses read as 0 / OFF, and writes to them are accepted and lost
+};
+
 /// Test server configuration. Registers are mapped from address 0.
 ///
 /// server.json (every key optional; missing keys keep the defaults below):
@@ -56,8 +75,16 @@ struct BitBinding {
 ///   "coilCount": 16, "discreteCount": 16,                                     (v1.3.4)
 ///   "coils": [ { "address": 3, "value": true }, ... ],                        (v1.3.4)
 ///   "bitSignals": [ { "discrete": 0, "kind": "square", "periodS": 4 },        (v1.3.4)
-///                   { "discrete": 1, "kind": "echo", "coil": 0 }, ... ]
+///                   { "discrete": 1, "kind": "echo", "coil": 0 }, ... ],
+///   "holes": [ { "area": "holding"|"input"|"coil"|"discrete", "from": 40, "to": 99 }, ... ],
+///   "badAddress": "exception"|"silent"|"zeros",
+///   "maxReadRegisters": 125, "maxReadBits": 2000,
+///   "pairs": [ { "area": "holding"|"input", "address": 10 }, ... ]
 /// }
+/// The last five keys imitate real devices, for exploring an unknown register map; complete
+/// examples are in server/profiles. A read longer than maxReadRegisters / maxReadBits is refused
+/// with exception 3 (illegal data value). "pairs" adds 32-bit pairs for strict32Bit. A signal or
+/// value placed in a hole is an error, and so is an echo of a coil in a hole.
 /// v1.3.4 bits: coils 0..coilCount-1 are read (FC01) / written (FC05, FC15) by clients and start
 /// OFF unless listed in "coils"; discrete inputs 0..discreteCount-1 (FC02) are OFF unless driven
 /// by a "bitSignals" entry. "coils" / "bitSignals", when present, replace the defaults. Each
@@ -91,6 +118,14 @@ struct ServerConfig {
     int discreteCount = 16; ///< v1.3.4: discrete inputs 0..discreteCount-1 (1..65536)
     QList<quint16> coilsOn; ///< v1.3.4: coils that start ON ("coils" entries with value true)
     QList<BitBinding> bitBindings; ///< v1.3.4
+    QList<AddressHole> holes;
+    BadAddress badAddress = BadAddress::Exception; ///< command line --bad-address <mode>
+    int maxReadRegisters = 125; ///< 1..125, FC03, FC04 (and the read part of FC23)
+    int maxReadBits = 2000;     ///< 1..2000, FC01, FC02
+    /// First register of extra 32-bit pairs for strict32Bit (holding and input registers), besides
+    /// those of holdingValues and signalBindings.
+    QList<quint16> holdingPairs;
+    QList<quint16> inputPairs;
 
     /// Defaults: IR0 sine(1000, 5 s), IR1 triangle(1000, 10 s), IR2 counter,
     /// IR3 square(1000, 4 s), IR4 noise(100), IR5 sawtooth(1000, 8 s),
@@ -113,7 +148,10 @@ struct ServerConfig {
 /// format's range (integer formats also need a whole number); v1.3.4: coil entries outside
 /// coilCount or with a non-boolean value, bitSignals with an unknown kind or key, a discrete
 /// address outside discreteCount, two entries for one discrete input, periodS <= 0, or an echo
-/// coil outside coilCount).
+/// coil outside coilCount); holes with an unknown area or key, from > to, outside their area or
+/// overlapping; a hole under a holding or coil entry, a signal, an echoed coil or a pair; an unknown
+/// badAddress; maxReadRegisters / maxReadBits out of range; pairs that do not fit in their area or
+/// overlap another 32-bit pair without being the same.
 std::optional<ServerConfig> parseServerConfig(const QByteArray &json, QString *error = nullptr);
 std::optional<ServerConfig> loadServerConfig(const QString &path, QString *error = nullptr);
 

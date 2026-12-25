@@ -6,9 +6,14 @@
 #include <QMetaType>
 #include <QString>
 
+#include <functional>
+
 struct _modbus; // libmodbus context (modbus_t), kept out of this header
 
 namespace mb {
+
+struct FrameRecord;         // Frame.h
+enum class FrameOrigin : quint8;
 
 /// Connection parameters; also persisted in the project file.
 struct ConnectionSettings {
@@ -43,6 +48,9 @@ struct ModbusResult {
 /// Thin RAII wrapper around one libmodbus TCP context. Not thread-safe: use from one
 /// thread only (PollWorker's thread). Protocol limits: read count 1..125, write
 /// multiple count 1..123; bits (v1.3.4): read count 1..2000, write multiple count 1..1968.
+/// A reply that is not a correct answer to the request (another transaction, unit or function, a
+/// wrong length or byte count, a write echoed with other values) gives ModbusError::Other with a
+/// message that starts with "Malformed reply: ", and never a value.
 class ModbusConnection
 {
 public:
@@ -74,8 +82,18 @@ public:
     /// FC16.
     ModbusResult writeMultiple(quint16 address, const QList<quint16> &values);
 
+    using FrameObserver = std::function<void(const FrameRecord &record)>;
+    /// Called after every exchange with the bytes sent and received (also failed ones; not for
+    /// requests refused before anything was sent), on the thread that made the request and
+    /// before the read or write function returns. Kept by close() and open(). Empty = none.
+    void setFrameObserver(FrameObserver observer);
+    /// FrameRecord::origin of the exchanges from now on; Poll at first.
+    void setOrigin(FrameOrigin origin);
+
 private:
     _modbus *m_ctx = nullptr;
+    FrameObserver m_observer;
+    FrameOrigin m_origin{};
 };
 
 } // namespace mb
