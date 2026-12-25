@@ -498,17 +498,9 @@ quint64 WriteController::writeCoil(const Tag &tag, double scaledValue, bool quic
         + rich::rows({{tr("Current state:"), current ? bitText(*current) : tr("unknown")},
                       {tr("New state:"), bitText(scaledValue), true}})
         + rich::note(tr("%1 · FC05").arg(registerRange(tag, base)));
-    if (quick) {
-        if (m_quickConfirm) {
-            const QuickAnswer answer = m_quickConfirmPrompt(question);
-            if (!answer.confirmed)
-                return 0;
-            if (answer.dontAskAgain)
-                setQuickConfirm(false);
-        }
-    } else if (!m_confirm(question)) {
+    // A coil often switches a mode or starts equipment: quick writes always ask too.
+    if (!m_confirm(question))
         return 0;
-    }
 
     // The dialogs run an event loop: the connection or the tag may have changed.
     if (!m_connected || generation != m_connectionGeneration) {

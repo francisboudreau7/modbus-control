@@ -6,12 +6,15 @@ Run from anywhere:  python tools/build_site.py   then   mkdocs build
 Sources (kept untouched, the installer ships them as they are):
     docs/QUICK_START.md, docs/USER_GUIDE.md, docs/LOOP_SIMULATOR.md,
     docs/fr/GUIDE_DEMARRAGE_RAPIDE.md, docs/fr/GUIDE_UTILISATEUR.md,
-    docs/fr/SIMULATEUR_DE_BOUCLE.md
+    docs/fr/SIMULATEUR_DE_BOUCLE.md, docs/CM50.md, docs/fr/CM50.md, docs/REFERENCE.md,
+    docs/fr/REFERENCE.md
 
 Generated (site_src/ is wiped first and is git-ignored):
     en/index.md, fr/index.md                  Quick Start
     en/guide/*.md, fr/guide/*.md              the user guide, one page per "## " chapter
     en/loop-simulator.md, fr/simulateur-de-boucle.md   the loop simulator page
+    en/reference.md, fr/reference.md          formulas, tables and file formats
+    en/cm50.md, fr/cm50.md                    using an ABB CM50 controller
     en/download.md, fr/telechargement.md      download page
     en/changelog.md, fr/changelog.md          release notes from the GitHub releases API
     .nav_order.json                           page order, read by tools/docs_hooks.py (the
@@ -49,14 +52,22 @@ SOURCES = {
     "docs/USER_GUIDE.md": ("en", "guide"),
     "docs/fr/GUIDE_DEMARRAGE_RAPIDE.md": ("fr", "quick"),
     "docs/fr/GUIDE_UTILISATEUR.md": ("fr", "guide"),
+    "docs/REFERENCE.md": ("en", "page"),
+    "docs/fr/REFERENCE.md": ("fr", "page"),
     "docs/LOOP_SIMULATOR.md": ("en", "page"),
     "docs/fr/SIMULATEUR_DE_BOUCLE.md": ("fr", "page"),
+    "docs/CM50.md": ("en", "page"),
+    "docs/fr/CM50.md": ("fr", "page"),
 }
 
 # kind "page": a single page after the guide: output file name and navigation title.
 PAGES = {
+    "docs/REFERENCE.md": ("reference.md", "Reference"),
+    "docs/fr/REFERENCE.md": ("reference.md", "Référence"),
     "docs/LOOP_SIMULATOR.md": ("loop-simulator.md", "Loop simulator"),
     "docs/fr/SIMULATEUR_DE_BOUCLE.md": ("simulateur-de-boucle.md", "Simulateur de boucle"),
+    "docs/CM50.md": ("cm50.md", "ABB CM50"),
+    "docs/fr/CM50.md": ("cm50.md", "ABB CM50"),
 }
 
 # Language-switch text that the theme's language selector replaces. Each pattern must
@@ -66,12 +77,19 @@ SWITCH_PATTERNS = {
                             r"^Read online: \[[^\]]*\]\([^)]*\)[ \t]*\n\n"],
     "docs/USER_GUIDE.md": [r"[ \t]*En français :\s*\[[^\]]*\]\([^)]*\)",
                            r"^Read online: \[[^\]]*\]\([^)]*\)[ \t]*\n\n"],
+    "docs/REFERENCE.md": [r"^Read online: \[[^\]]*\]\([^)]*\)[ \t]*\n\n"],
+    "docs/fr/REFERENCE.md": [r"English version: \[[^\]]*\]\([^)]*\)\s*·\s*",
+                             r"^Lire en ligne : \[[^\]]*\]\([^)]*\)[ \t]*\n\n"],
     "docs/fr/GUIDE_DEMARRAGE_RAPIDE.md": [r"English version: \[[^\]]*\]\([^)]*\)\s*·\s*",
                                           r"^Lire en ligne : \[[^\]]*\]\([^)]*\)[ \t]*\n\n"],
     "docs/fr/GUIDE_UTILISATEUR.md": [r"English version: \[[^\]]*\]\([^)]*\)\s*·\s*",
                                      r"^Lire en ligne : \[[^\]]*\]\([^)]*\)[ \t]*\n\n"],
     "docs/LOOP_SIMULATOR.md": [r"^En français : \[[^\]]*\]\([^)]*\)\.?[ \t]*\n",
                                r"^Read online: \[[^\]]*\]\([^)]*\)[ \t]*\n\n"],
+    "docs/CM50.md": [r"^Version française : \[[^\]]*\]\([^)]*\)\.?[ \t]*\n",
+                     r"^Read online: \[[^\]]*\]\([^)]*\)[ \t]*\n\n"],
+    "docs/fr/CM50.md": [r"English version: \[[^\]]*\]\([^)]*\)\s*·\s*",
+                        r"^Lire en ligne : \[[^\]]*\]\([^)]*\)[ \t]*\n\n"],
     "docs/fr/SIMULATEUR_DE_BOUCLE.md": [r"^English version: \[[^\]]*\]\([^)]*\)[ \t]*\n",
                                         r"^Lire en ligne : \[[^\]]*\]\([^)]*\)[ \t]*\n\n"],
 }
@@ -250,6 +268,10 @@ INLINE_CODE = re.compile(r"(`+)(?:(?!\1).)+?\1", re.S)
 LINK = re.compile(r"(?<!!)\[((?:[^\[\]]|\[[^\]]*\])*)\]\(([^)\s]+)((?:\s+\"[^\"]*\")?)\)")
 
 
+IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)\)")
+IMAGE_DIR = "docs/images/"
+
+
 def rewrite_links(doc: Doc, docs_by_rel: dict[str, Doc]) -> None:
     src_dir = PurePosixPath(doc.rel).parent
 
@@ -310,6 +332,17 @@ def rewrite_links(doc: Doc, docs_by_rel: dict[str, Doc]) -> None:
                     return m.group(0)
                 return f"[{m.group(1)}]({new}{m.group(3)})"
 
+            def image(m):
+                """docs/images/... is copied to site_src/images/... (see main())."""
+                repo_path = posixpath.normpath(str(src_dir / m.group(2)))
+                if not repo_path.startswith(IMAGE_DIR) or not (ROOT / repo_path).is_file():
+                    fail(f"{doc.rel}: picture not found in {IMAGE_DIR}: {m.group(2)}")
+                    return m.group(0)
+                there = PurePosixPath("images") / repo_path[len(IMAGE_DIR):]
+                here = (PurePosixPath(doc.lang) / page).parent
+                return f"![{m.group(1)}]({posixpath.relpath(str(there), str(here))})"
+
+            chunk = IMAGE.sub(image, chunk)
             chunk = LINK.sub(sub, chunk)
             chunk = re.sub(r"\x00(\d+)\x00", lambda m: masked[int(m.group(1))], chunk)
             out.append(chunk)
@@ -333,12 +366,13 @@ Get the latest installer from the
 
 - Windows 10 or Windows 11, 64-bit.
 - A Modbus TCP device on your network, such as a controller (for example an ABB ControlMaster
-  CM50). To try the application without hardware, use the test server that is installed with it.
+  CM50). Not needed for the first lab: the loop simulator is installed with the application.
 
 ## What the installer contains
 
 - The Modbus Control application.
-- The Modbus test server (`modbus_test_server`), to try the application without a device.
+- The Loop Simulator: level, flow and temperature loops for step tests and tuning, without hardware.
+- The Modbus test server (`modbus_test_server`), to test communication and faults.
 - The Quick Start and the User Guide, in English and in Quebec French.
 - Example projects (`.mbproj` files) to open and try.
 
@@ -381,12 +415,14 @@ Téléchargez le dernier programme d'installation depuis la
 
 - Windows 10 ou Windows 11, 64 bits.
 - Un appareil Modbus TCP sur votre réseau, par exemple un régulateur (comme l'ABB ControlMaster
-  CM50). Pour essayer le logiciel sans matériel, utilisez le serveur de test installé avec lui.
+  CM50). Il n'en faut pas pour le premier laboratoire : le simulateur de boucle est installé avec le logiciel.
 
 ## Contenu du programme d'installation
 
 - Le logiciel Modbus Control.
-- Le serveur de test Modbus (`modbus_test_server`), pour essayer le logiciel sans appareil.
+- Le simulateur de boucle : boucles de niveau, de débit et de température pour les essais à l'échelon et le
+  réglage, sans matériel.
+- Le serveur de test Modbus (`modbus_test_server`), pour essayer la communication et les pannes.
 - Le Guide de démarrage rapide et le Guide de l'utilisateur, en anglais et en français québécois.
 - Des projets d'exemple (fichiers `.mbproj`) à ouvrir et à essayer.
 
@@ -494,6 +530,8 @@ def main() -> int:
 
     if OUT.exists():
         shutil.rmtree(OUT)
+    if (ROOT / IMAGE_DIR).is_dir():
+        shutil.copytree(ROOT / IMAGE_DIR, OUT / "images")
 
     nav_order: dict[str, list[str]] = {}
     for d in docs.values():

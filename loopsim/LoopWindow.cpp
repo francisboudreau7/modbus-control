@@ -99,7 +99,7 @@ class PvBar : public QWidget
 public:
     explicit PvBar(QWidget *parent = nullptr) : QWidget(parent)
     {
-        setMinimumSize(56, 150);
+        setMinimumSize(66, 150); // room for "100" on the scale
     }
     void setValues(double pv, double sp)
     {
@@ -256,7 +256,7 @@ void SchematicView::build()
     baseItem->setData(0, QStringLiteral("TK-102"));
     baseItem->setZValue(1);
     text(QStringLiteral("TK-102"), 820, 590, 14, true);
-    text(tr("Base tank"), 50, 590, 11);
+    text(tr("Base tank"), 122, 590, 11); // right of the suction pipe
 
     // --- Process lines ----------------------------------------------------------------------
     pipe({{110, 610}, {110, 492}}, pipePen);                         // suction

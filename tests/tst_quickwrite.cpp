@@ -1620,36 +1620,29 @@ private slots:
         setupCoils(r);
         feed(r, 1, 1.0);
         r.wc->requestQuickWrite(1, 0.0);
-        QCOMPARE(r.quickCalls, 1);
+        QCOMPARE(r.quickCalls, 0); // the normal confirmation, without "Don't ask again"
         QCOMPARE(r.confirms.size(), 1);
         QVERIFY(r.confirms.at(0).startsWith(QStringLiteral("<p><b>Switch 'Pump' OFF?</b></p>")));
         QVERIFY(r.confirms.at(0).contains(QStringLiteral("<td>Current state:</td><td>ON</td>")));
         QCOMPARE(r.coils->size(), 1);
         QCOMPARE(coilValues(*r.coils, 0), QList<quint16>{0});
 
-        // No confirmation once quickConfirm is off.
-        r.wc->setQuickConfirm(false);
-        r.wc->requestQuickWrite(1, 1.0);
-        QCOMPARE(r.quickCalls, 1);
-        QCOMPARE(r.confirms.size(), 1);
-        QCOMPARE(r.coils->size(), 2);
-
-        // "Don't ask again" in the prompt switches it off.
-        r.wc->setQuickConfirm(true);
+        // "Don't ask again" on a 16-bit tag silences 16-bit quick writes, never those of coils.
         r.wc->m_quickConfirmPrompt = [](const QString &) {
             return WriteController::QuickAnswer{true, true};
         };
-        r.wc->requestQuickWrite(1, 1.0);
+        feed(r, 8, 1.0);
+        r.wc->requestQuickWrite(8, 5.0);
+        QCOMPARE(r.writes->size(), 1);
         QVERIFY(!r.wc->quickConfirm());
-        QCOMPARE(r.coils->size(), 3);
-
-        // A refused quick write sends nothing.
-        r.wc->setQuickConfirm(true);
-        r.wc->m_quickConfirmPrompt = [](const QString &) {
-            return WriteController::QuickAnswer{false, false};
-        };
         r.wc->requestQuickWrite(1, 1.0);
-        QCOMPARE(r.coils->size(), 3);
+        QCOMPARE(r.confirms.size(), 2);
+        QCOMPARE(r.coils->size(), 2);
+
+        // A refused quick write sends nothing, also with quickConfirm off.
+        r.wc->m_confirm = [](const QString &) { return false; };
+        r.wc->requestQuickWrite(1, 1.0);
+        QCOMPARE(r.coils->size(), 2);
     }
 
     void coilLogEntries()

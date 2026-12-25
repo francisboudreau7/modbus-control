@@ -2,143 +2,118 @@
 
 Read online: [https://francisboudreau7.github.io/modbus-control/](https://francisboudreau7.github.io/modbus-control/)
 
-This guide walks through the basic workflow with an ABB ControlMaster CM50 controller:
+Your first lab, in about 10 minutes: do a step test on a simulated tank, measure the process and hand
+in a report. You need no hardware. The Loop Simulator, installed with Modbus Control, plays the part of the
+tank and its controller.
 
-1. [Connect to the controller](#1-connect-to-the-controller)
-2. [Add a tag](#2-add-a-tag)
-3. [Put cursors on the trend](#3-put-cursors-on-the-trend)
-4. [Show setpoints on a curve](#4-show-setpoints-on-a-curve)
+1. [Load the simulation](#1-load-the-simulation)
+2. [Read the trend](#2-read-the-trend)
+3. [Do the step test](#3-do-the-step-test)
+4. [Read K, L and T](#4-read-k-l-and-t)
+5. [Look at the tuning](#5-look-at-the-tuning)
+6. [Save your work and make the report](#6-save-your-work-and-make-the-report)
 
-Each step takes a few minutes. The full [User Guide](USER_GUIDE.md) explains every option.
+The full [User Guide](USER_GUIDE.md) explains every option.
 Version française : [Guide de démarrage rapide](fr/GUIDE_DEMARRAGE_RAPIDE.md).
 
-**Before you start**
+Do you have a real controller? Do this lab first, then see
+[Using an ABB CM50 controller](CM50.md), or [Tags](USER_GUIDE.md#tags) for any other Modbus TCP device.
 
-- The CM50 needs its Ethernet option, and this PC must be on the same network.
-- Install Modbus Control with the installer, or run the portable zip (see the [User Guide](USER_GUIDE.md#portable-version)).
-- Note the controller's IP address and its Modbus **Device Address** (1..247).
-- The CM50 accepts at most 3 Modbus connections at the same time. Close other Modbus programs if
-  the connection fails.
-- Don't write anything to a controller that runs a real process unless you are allowed to.
+**Before you start:** install Modbus Control with the installer, or run the
+[portable version](USER_GUIDE.md#portable-version). The interface is in English or French: choose it in
+**Options > Language**.
 
-## 1. Connect to the controller
+## 1. Load the simulation
 
-1. Start **Modbus Control**. It opens with an empty project: you add the tags yourself in step 2, or
-   open the CM50 example (see the shortcut at the end of this step).
-2. Check how your CM50 manual (Communications Supplement IM/CM/C-EN) numbers its registers: look at
-   the first row of the input register table.
-   - `0001` (Rev. I and other recent revisions): in the **Options** menu, tick **Use 1-based
-     register numbers**. This guide uses these numbers.
-   - `0000` (Rev. A): leave the option off, and use each number of this guide minus 1 (for example
-     `5008` instead of `5009`).
-3. In the connection bar at the top, fill in:
+1. Start **Modbus Control**.
+2. Choose **Simulation > Load simulation...**
+3. Select **Level loop LIC-101, step test** and click **Load**.
 
-   | Field | Value |
-   |---|---|
-   | **Host** | the controller's IP address, for example `192.168.1.50` |
-   | **Port** | `502` (fixed on the CM50) |
-   | **Unit** | the controller's Device Address, usually `1` |
-   | **Timeout** | `1000` ms |
-   | **Period** | `500` ms (one reading every half second) |
+The Loop Simulator opens in its own window, and Modbus Control connects to it by itself. The simulator
+shows a tank: a pump and a control valve fill it, and a hand valve lets it drain. Leave that window open.
 
-4. Click **Connect**. The status LED turns green and the status bar says "Connected to ...".
+The **Tags** table shows four values read from the simulator:
 
-If it stays yellow or turns orange, check the cable, the IP address, the port and the unit. The controller
-may also restrict clients by IP address: ask for this PC's address to be allowed.
+| Tag | What it is |
+|---|---|
+| **LT-101 PV** | the measured level, in % (the process value) |
+| **LIC-101 SP** | the setpoint of the level controller |
+| **LIC-101 OUT** | the controller output: the opening of the control valve, in % |
+| **LIC-101 A/M** | automatic or manual. It is in manual here, so the output stays where you put it. |
 
-**Shortcut:** **File > Open example...** and choose `cm50.mbproj` (in the examples folder of the
-installation) loads the connection and the tags of this guide. Change the host to your controller's
-address.
+## 2. Read the trend
 
-## 2. Add a tag
+The trend draws the level and the output as they are read, ten times per second. Both are flat, at about
+50 %: the tank receives as much water as it loses.
 
-A tag is one value read from the controller. The tag table starts empty. Start with the Loop 1
-process variable (PV).
+- The mouse wheel zooms in time. Dragging with the right button moves the view.
+- The list above the trend sets how much time you see. Choose **5 min**: the test lasts about
+  3 minutes.
 
-1. In the **Tags** panel at the bottom, click **Add**. The **Add tag** dialog opens.
-2. **Name**: `Loop 1 Process Variable`.
-3. **Area**: **Input register**.
-4. **Address**: `5009` (`5008` with a Rev. A manual, see step 1).
-5. Wait a moment: while connected, the dialog reads the register and shows its raw value and what it
-   means as a 16-bit value and as float32.
-6. Click **Detect encoding**. The CM50 stores this value as a float32 on two registers, so the
-   **Detect encoding** dialog opens with its best answer selected (normally `float32 ABCD`).
-   - To be sure, type the value shown on the controller's display in **Value shown on the device
-     (optional)**.
-     The matching encoding gets a check mark in the **Match** column.
-   - Click **Apply**. The type and the byte order are filled in for you.
-7. **Unit**: `°C` (or the unit of your loop).
-8. Click **Add**. The new row appears in the table and its curve appears on the trend.
+## 3. Do the step test
 
-Add the other two tags of the loop the same way:
+A step test changes the controller output once and watches how the process answers.
 
-| Name | Area | Address | Unit | Notes |
-|---|---|---|---|---|
-| Loop 1 Control Output | Input register | `5013` | `%` | Read-only. |
-| Loop 1 Local Setpoint 1 | Holding register | `6639` | `°C` | Tick **Writable** only if you are allowed to change the setpoint. |
+1. Open the **Analysis** tab, on the right. In **1. Signals**, the process value (**LT-101 PV**) and the
+   controller output (**LIC-101 OUT**) are already chosen.
+2. In **2. Cursors**, click **Step test...** The strip that opens says whether the level is steady. Wait
+   until it is: a test that starts on a moving level gives wrong results.
+3. In **New output**, type `60`. The strip shows the change, +10 %.
+4. Click **Write the step...** and confirm the write. Cursor **C1** is placed for you, just before the
+   step.
+5. Watch the level rise. It starts a few seconds after the output, climbs quickly, then more and more
+   slowly. Don't change anything in the meantime.
+6. After about 3 minutes the strip says that the level looks settled. Check the curve yourself: is it
+   really flat? Then click **Place C2 here**.
 
-The **Area** list also offers **Coil (FC01/FC05/FC15)** and **Discrete input (FC02)** for on/off
-states such as alarms. Their value shows `ON` or `OFF`. See
-[Coils and discrete inputs](USER_GUIDE.md#coils-and-discrete-inputs).
+![The guided step test, when the PV looks settled](images/en/step-settled.png)
 
-Compare each value in the **Value** column with the controller's display. If a value looks wrong,
-right-click the row and choose **Detect encoding...**.
+You can also do all this by hand, with **Quick write** and **Place cursors**. See
+[Analysis](USER_GUIDE.md#analysis-step-response) in the User Guide.
 
-**Before writing to a writable tag**, set its **Min** and **Max** columns to the range the
-controller allows. A write outside them is refused.
+## 4. Read K, L and T
 
-**Register settings are locked while connected**: Area, Address, Type, Byte order and Writable are
-greyed out. Disconnect to change them. Your teacher may also lock the tag configuration
-(**Options > Lock tag configuration**), and then tags cannot be added or changed. See
-[Classroom safety](USER_GUIDE.md#classroom-safety).
+The **3. Model** group now shows a simple model of the tank. Its curve is drawn over the
+measured level.
 
-## 3. Put cursors on the trend
+![K, L and T in the Analysis panel](images/en/results.png)
 
-The trend shows every plotted tag as a curve. Two cursors, **C1** (red) and **C2** (blue), measure
-times and values on it. You can add up to four more (**C3** to **C6**) to compare more times.
+| Value | What it means | You should find about |
+|---|---|---|
+| **K**, process gain | how much the level changes for 1 % of output | 2.2 %/% |
+| **L**, dead time | how long the level waits before it moves | 4 s |
+| **T**, time constant | how fast it then rises: 63.2 % of the change takes L + T | 32 s |
 
-1. Make something happen: double-click the **Value** cell of **Loop 1 Local Setpoint 1**, type a
-   new setpoint (a small change, for example 2 °C above the current one) and confirm. Wait until
-   the process value has settled.
-2. Above the trend, set **Window** to **5 min** so the whole change is visible. Use the mouse wheel
-   to zoom in time; drag with the right button to pan.
-3. Click **Place cursors**. Click on the trend just before the change: that is **C1**. Click again
-   after the process value has settled: that is **C2**.
-4. To move a cursor, drag its line with the left button.
-5. To add more cursors, click **Place cursors** again: each click places the next free cursor (C3,
-   then C4, up to C6), and placing stops after it. Remove one with the remove button on its line in
-   the **Cursors** panel.
-6. Open the **Cursors** tab on the right. It shows the time of each cursor, and `Δt` and `1/Δt` for
-   the pair you choose in its two lists (C1 and C2 by default). For every curve it shows its value at
-   each cursor and the change `ΔY` of the pair.
+Check K yourself. The level went from 50 % to about 72 %, and the output from 50 % to 60 %:
+K = (72 − 50) / (60 − 50) = 2.2.
 
-Placing a cursor pauses the trend so the cursors stay put. Click **Run** to follow the newest data
-again; **Clear cursors** removes all the cursors.
+Hover over any value to see how it was calculated. If yours are far from the table, look at the cursors
+first: C1 must be just before the step, and C2 on the flat part after it.
 
-## 4. Show setpoints on a curve
+## 5. Look at the tuning
 
-Setpoints are percentage levels of a step response: the 63.2 % setpoint is the time at which the
-process value has covered 63.2 % of its change between C1 and C2. They are drawn as markers on the
-curve.
+**4. Tuning** turns K, L and T into settings for a P, PI or PID controller. Choose another **Rule** and
+compare: some rules are fast and overshoot, others are slower and calmer. The choice is yours, and
+depends on what the process can accept.
 
-1. Keep the two cursors around the change (step 3).
-2. Open the **Analysis** tab on the right. In **1. Signals**:
-   - **Process value (PV)**: choose **Loop 1 Process Variable**.
-   - **Controller output (CO)**: choose **Loop 1 Control Output** (or the tag you changed).
-3. Open the **Setpoints** tab (next to Analysis).
-   - In **Show setpoints on**, the PV is already ticked. Tick other curves if you want their
-     setpoints too.
-   - **Setpoints (%)** lists the percentages, `0 %`, `28.3 %` and `63.2 %` by default. To add one, type it
-     (for example `50`) and click **Add**.
-4. On the trend, each setpoint appears as a marker on the curve, labelled `63.2 %`, with dashed
-   guide lines to the time axis and the value axis. The **setpoint table** below gives each
-   setpoint's target value and time, and its time after C1.
-5. Tick **Show time and value on plot labels** to print the time and the value on each marker.
+The next lab tries these settings in automatic:
+[Closed loop](LOOP_SIMULATOR.md#exercise-closed-loop).
 
-Hover over any value to see how it was calculated.
+## 6. Save your work and make the report
 
-**Going further:** the **Analysis** tab also fits a first-order model (gain K, dead time L, time
-constant T) and suggests PID settings (its **Open loop** area). Its **Closed loop** area measures
-the overshoot and the settling time of a loop in Auto, and predicts them from the model. See [Analysis (step response)](USER_GUIDE.md#analysis-step-response)
-in the User Guide. To keep your work, use **File > Save** (the project) or **File > Save session...**
-(the project plus the recording and the cursors).
+1. **Export > Lab report (PDF)...** Type your names, your group and your comments, then click
+   **Export PDF...** The report contains the trend, the cursors, the results and the tuning.
+2. **File > Save session...** keeps the recording, the cursors and the tags in one file. Open it later with
+   **File > Open session...**, even without the simulator.
+
+If you forget, Modbus Control asks before it closes with an unsaved recording.
+
+## What to do next
+
+- **Repeat the test at another level.** Step the output from 50 to 30 %. K and T are both smaller: a tank
+  is not linear, so a tuning is good only near the level where you measured it.
+- **Try a faster or a slower process.** Load the
+  [flow loop](LOOP_SIMULATOR.md#exercise-flow-loop) (it settles in seconds) or the
+  [temperature loop](LOOP_SIMULATOR.md#exercise-temperature-loop) (it takes minutes).
+- **Connect a real device.** See [Using an ABB CM50 controller](CM50.md). Never write to a controller
+  that runs a real process unless you are allowed to.
