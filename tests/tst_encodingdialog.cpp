@@ -1,5 +1,6 @@
 #include "EncodingDetect.h"
 #include "EncodingDialog.h"
+#include "support/TestSettings.h"
 
 #include <QCheckBox>
 #include <QCoreApplication>
@@ -152,8 +153,7 @@ class TstEncodingDialog : public QObject
 private slots:
     void initTestCase()
     {
-        QCoreApplication::setOrganizationName(QStringLiteral("ModbusControlTests"));
-        QCoreApplication::setApplicationName(QStringLiteral("tst_encodingdialog"));
+        QVERIFY(mbtest::usePrivateSettings(QStringLiteral("tst_encodingdialog")));
     }
 
     void titleAndNoReading()

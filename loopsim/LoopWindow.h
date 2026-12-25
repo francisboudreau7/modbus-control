@@ -115,8 +115,9 @@ class Faceplate : public QWidget
     Q_OBJECT
 public:
     explicit Faceplate(LoopController *controller, QWidget *parent = nullptr);
-    /// Shows the controller's current values (called on stateChanged()).
-    void refresh();
+    /// Shows the controller's current values (called on stateChanged()). A field with the keyboard
+    /// focus keeps its typed text unless `refillFocused` (another loop or scenario was loaded).
+    void refresh(bool refillFocused = false);
 
 private:
     friend class ::TstLoopWindow;

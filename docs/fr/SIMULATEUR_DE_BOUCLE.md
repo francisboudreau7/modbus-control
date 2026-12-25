@@ -14,7 +14,7 @@ régulation, et le réservoir se vide par une vanne manuelle. Le transmetteur de
 forment un serveur Modbus TCP : Modbus Control les lit et y écrit comme avec un vrai régulateur. Le
 programme a une fenêtre avec le schéma TI, la face avant du régulateur et quelques commandes.
 
-Le régulateur démarre en **Manual** (MAN). La commande de la vanne (OUT) change alors seulement quand
+Le régulateur démarre en manuel (**MAN**). La commande de la vanne (OUT) change alors seulement quand
 un client Modbus l'écrit ou quand vous la changez sur la face avant. La boucle est ouverte, ce qui
 permet de faire des essais à l'échelon et de mesurer le procédé. Passez le régulateur en **Auto** et il
 devient un régulateur PID qui maintient le niveau à SP : vous entrez alors le réglage calculé à partir de
@@ -40,8 +40,8 @@ autres sont la boucle de débit 201 et la boucle de température 301, décrites 
 [Boucle de débit 201](#boucle-de-débit-201) et [Boucle de température 301](#boucle-de-température-301).
 Choisissez la boucle de l'une de ces façons :
 
-- Dans la fenêtre, le menu **Loop** (entre File et Help) : **Level loop 101**, **Flow loop 201** ou
-  **Temperature loop 301**.
+- Dans la fenêtre, le menu **Boucle** (entre Fichier et Aide) : **Boucle de niveau 101**, **Boucle de débit 201** ou
+  **Boucle de température 301**.
 - En ligne de commande, avec `--loop level`, `--loop flow` ou `--loop temperature` (voir [Démarrage](#démarrage)).
 - Dans un fichier de scénario, avec la clé de premier niveau `"process"` : `"level"`, `"flow"` ou
   `"temperature"`. La clé est facultative et la valeur par défaut est `"level"`. Avec `--scenario`, la boucle
@@ -49,7 +49,7 @@ Choisissez la boucle de l'une de ces façons :
 - Dans Modbus Control, avec **Simulation > Charger une simulation...** : le simulateur démarre avec la boucle
   du scénario choisi.
 
-Choisir une autre boucle dans le menu **Loop** demande d'abord une confirmation, car les réglages et
+Choisir une autre boucle dans le menu **Boucle** demande d'abord une confirmation, car les réglages et
 l'état de la boucle en cours sont perdus. Enregistrez un scénario avant pour les conserver.
 
 Le titre de la fenêtre indique la boucle, et le schéma et la barre du bas changent avec elle. Chaque boucle
@@ -62,7 +62,7 @@ façon pour les trois boucles.
 
 ## Démarrage
 
-Dans le menu Démarrer, choisissez **Modbus Loop Simulator**. Ou démarrez-le dans une console :
+Dans le menu Démarrer, choisissez **Simulateur de boucle Modbus**. Ou démarrez-le dans une console :
 
 ```bat
 modbus_loop_sim.exe --speed 2
@@ -105,7 +105,7 @@ la fenêtre affiche l'adresse et le nombre de clients.
 | `--host <adresse>` | Adresse d'écoute. `127.0.0.1` par défaut. Utilisez `0.0.0.0` pour accepter les clients du réseau. Le serveur n'a pas d'authentification. |
 | `--scenario <fichier>` | Charger un fichier de scénario (`.mbloop`) au démarrage (voir [Fichiers de scénario](#fichiers-de-scénario)). |
 | `--loop <level\|flow\|temperature>` | La boucle à exécuter : `level` (boucle 101, par défaut), `flow` (boucle 201) ou `temperature` (boucle 301). Avec `--scenario`, la boucle du scénario est utilisée; donner aussi `--loop` avec une autre boucle est une erreur. |
-| `--speed <facteur>` | Vitesse de simulation : 1, 2 ou 5 (voir **Speed** plus bas). 1 par défaut. |
+| `--speed <facteur>` | Vitesse de simulation : 1, 2 ou 5 (voir **Vitesse** plus bas). 1 par défaut. |
 | `--headless` | Sans fenêtre. Exécute seulement la boucle et le serveur Modbus, et affiche `Listening on <hôte>:<port>`. Arrêtez-le avec Ctrl+C. |
 
 Codes de sortie : 0 pour un arrêt normal, 1 quand le serveur ne peut pas démarrer (par exemple le port
@@ -217,8 +217,8 @@ ou descend en rampe à vitesse constante jusqu'à ce que le réservoir soit vide
 pompe ne donne que ce qui arrive) ou plein (le trop-plein prend l'excédent). Il n'y a pas de niveau stable,
 sauf quand les débits sont égaux : il faut donc réguler OUT. Avec la pompe à 100 % de vitesse et un débit
 de pompe de 150 L/min, OUT = 50 % maintient le niveau. Dans la fenêtre, la glissière **HV-102** est
-remplacée par **Outlet pump flow (L/min)** (0 à 300), et le schéma affiche P-102 au lieu de HV-102.
-**Reset** met alors OUT à la valeur qui équilibre la pompe et SP au niveau de départ (50 %) : le niveau
+remplacée par **Débit de la pompe de sortie (L/min)** (0 à 300), et le schéma affiche P-102 au lieu de HV-102.
+**Réinitialiser** met alors OUT à la valeur qui équilibre la pompe et SP au niveau de départ (50 %) : le niveau
 reste à 50 %.
 [examples/loop101-integrating.mbloop](../../examples/loop101-integrating.mbloop) démarre ainsi ; dans
 Modbus Control, choisissez **Boucle de niveau LIC-101, sortie par pompe (intégrateur)**.
@@ -253,7 +253,7 @@ fractions de 0 à 1) et le débit q en L/min :
 | Pression de la pompe | dp_pompe = s² × p0 − kp × q², avec p0 = 3.0 bar et kp = 4.0×10⁻⁵ bar/(L/min)² |
 | Conduite, orifice et HV-202 | dp_conduite = kl × q², avec kl = kl0 / v² et kl0 = 4.836×10⁻⁵ bar/(L/min)². Avec v = 0, il n'y a pas de débit |
 | Vanne | q = Cv × f(y) × √dp_vanne, avec Cv = 486 L/min par √bar |
-| Caractéristique de la vanne | **Linear** : f = y. **Equal percentage** : f = R^(y − 1) pour y > 0, et f = 0 à y = 0 (fermeture étanche), avec R = 50 |
+| Caractéristique de la vanne | **Linéaire** : f = y. **Égal pourcentage** : f = R^(y − 1) pour y > 0, et f = 0 à y = 0 (fermeture étanche), avec R = 50 |
 | Débit stable | q* = s × √( p0 / (kp + kl + 1 / (Cv × f)²) ) |
 | Débit | suit q* par un retard du premier ordre de 0.3 s |
 | Tige | va vers OUT d'au plus 100 / (temps de course) % par seconde. Le temps de course est de 2 s par défaut |
@@ -284,10 +284,10 @@ de 0.5 s filtre le résultat. Le bruit s'ajoute avant l'amortissement, comme pou
 
 **Commandes de la fenêtre.** La barre du bas contient :
 
-- **P-201 speed** (glissière, 0 à 100 %, 100 % par défaut). Une pompe plus lente donne moins de débit à OUT égal.
-- **HV-202 opening** (glissière, 0 à 100 %, 100 % par défaut). La fermer est une perturbation de charge.
-- **FCV-201 characteristic** (liste : **Linear** ou **Equal percentage** ; par défaut **Equal percentage**).
-- **FCV-201 stiction** (glissière, 0 à 5 %, 0 % par défaut). Voir [Exercice : vanne qui colle](#exercice--vanne-qui-colle).
+- **Vitesse de P-201** (glissière, 0 à 100 %, 100 % par défaut). Une pompe plus lente donne moins de débit à OUT égal.
+- **Ouverture de HV-202** (glissière, 0 à 100 %, 100 % par défaut). La fermer est une perturbation de charge.
+- **Caractéristique de FCV-201** (liste : **Linéaire** ou **Égal pourcentage** ; par défaut **Égal pourcentage**).
+- **Frottement statique de FCV-201** (glissière, 0 à 5 %, 0 % par défaut). Voir [Exercice : vanne qui colle](#exercice--vanne-qui-colle).
 
 Ces réglages sont propres au scénario (voir [Fichiers de scénario](#fichiers-de-scénario)) : temps de course
 de FCV-201 (0 à 30 s, 2 s par défaut), temps mort (0 à 5 s, 0.2 s par défaut), bruit de FT-201 (0 à 5 %,
@@ -351,7 +351,7 @@ débit traversant change beaucoup le résultat (vanne linéaire, même entrée e
 L 52 s et T 127 s (temps procédé). À 10 L/min, un échelon de OUT de 30 à 40 % donne K 1.60 %/%, L 72 s et
 T 227 s. La constante de temps du réservoir est V / F : 2 minutes à 20 L/min.
 
-**Ébullition.** L'eau est bloquée à 100 °C. Quand elle bout, le schéma affiche **Boiling!**, et la température
+**Ébullition.** L'eau est bloquée à 100 °C. Quand elle bout, le schéma affiche **Ébullition!**, et la température
 cesse de monter. Un échelon qui entre dans l'ébullition donne un K et un T faux, comme le trop-plein de la
 boucle de niveau.
 
@@ -360,12 +360,12 @@ boucle de niveau.
 
 **Commandes de la fenêtre.** La barre du bas contient :
 
-- **Inlet temperature** (glissière, 0 à 50 °C, 15 °C par défaut). C'est une perturbation. La même valeur est le
+- **Température d'entrée** (glissière, 0 à 50 °C, 15 °C par défaut). C'est une perturbation. La même valeur est le
   registre Modbus décrit dans [Registres Modbus](#registres-modbus).
-- **Through-flow** (glissière, 5 à 40 L/min, 20 L/min par défaut). Moins de débit élève la température et
+- **Débit traversant** (glissière, 5 à 40 L/min, 20 L/min par défaut). Moins de débit élève la température et
   allonge le temps mort.
-- **Steam pressure** (glissière, 0 à 6 bar, 3 bar par défaut).
-- **TV-301 characteristic** (liste : **Linear** ou **Equal percentage** ; par défaut **Linear**).
+- **Pression de vapeur** (glissière, 0 à 6 bar, 3 bar par défaut).
+- **Caractéristique de TV-301** (liste : **Linéaire** ou **Égal pourcentage** ; par défaut **Linéaire**).
 
 Ces réglages sont propres au scénario : temps de course de TV-301 (0 à 60 s, 5 s par défaut), retard du
 serpentin (0 à 120 s, 30 s par défaut), retard du doigt de gant (0 à 60 s, 10 s par défaut) et bruit de
@@ -375,7 +375,7 @@ TT-301 (0 à 5 %, 0.05 % par défaut).
 
 Le serveur répond à n'importe quel numéro d'unité. Les valeurs sont des `float32` dans l'ordre `ABCD`
 (mot de poids fort en premier). Les numéros de registre ci-dessous commencent à 1, comme dans le manuel
-d'un ABB CM50 et comme le projet d'exemple les affiche (**Address base 1**). Les adresses de protocole
+d'un ABB CM50 et comme le projet d'exemple les affiche (numérotation à partir de 1). Les adresses de protocole
 dans les trames sont plus petites de un.
 
 | Valeur | Zone | Registre (base 1) | Adresse de protocole | Plage |
@@ -469,11 +469,11 @@ Le fichier `examples/loop101.mbproj` contient cette bobine sous forme de l'étiq
 
 ## La fenêtre
 
-- **Schematic** (au centre) : le schéma TI. Le niveau d'eau de TK-101 est dessiné au niveau réel. Les
+- **Schéma TI** (au centre). Le niveau d'eau de TK-101 est dessiné au niveau réel. Les
   étiquettes affichent les valeurs : LT-101 en % et en mA, OUT de FCV-101 en % et en mA avec la position
   de la tige, l'ouverture de HV-102, la vitesse de la pompe, et PV, SP et OUT de LIC-101. La ligne du
   trop-plein est en couleur pendant que l'eau s'écoule.
-- **Show process data** (case dans la barre du bas) : ajoute le niveau en m, les débits Qin, Qhv et du
+- **Afficher les données du procédé** (case dans la barre du bas) : ajoute le niveau en m, les débits Qin, Qhv et du
   trop-plein en L/min, la pression de la pompe en bar et le temps mort.
 - **Face avant de LIC-101** (à droite) : comme un régulateur de panneau. Elle a une barre
   verticale de PV avec le repère de SP, et les valeurs PV, SP et OUT avec les mA de PV et de OUT. Les
@@ -481,33 +481,33 @@ Le fichier `examples/loop101.mbproj` contient cette bobine sous forme de l'étiq
   SP et appuyez sur Entrée. Les valeurs tapées hors de 0 à 100 sont ramenées dans cette plage. Un client
   qui écrit par Modbus change les mêmes valeurs. Le bouton de mode et les champs de réglage sont décrits
   dans [Le régulateur PID](#le-régulateur-pid).
-- **Modbus panel** (sous le schéma; cochez **Show Modbus registers** dans la barre du bas pour l’afficher, masqué par défaut) : l'adresse et le port réellement utilisés du
+- **Panneau Modbus** (sous le schéma; cochez **Afficher les registres Modbus** dans la barre du bas pour l’afficher, masqué par défaut) : l'adresse et le port réellement utilisés du
   serveur (ou l'erreur de démarrage, en rouge), le nombre de clients connectés, et un tableau des quatre
   valeurs : PV (registres d'entrée 1-2, en lecture seule), SP (registres de maintien 1-2), OUT
   (registres de maintien 3-4) et la bobine A/M (bobine 1), avec le numéro à base 1 affiché par Modbus Control, l'adresse à base 0,
-  le type, les codes de fonction, l'accès et la valeur actuelle. L'accès de OUT devient « Read only
-  (AUTO) » en mode Auto. **Help > Modbus registers...** affiche le même tableau dans une boîte de
+  le type, les codes de fonction, l'accès et la valeur actuelle. L'accès de OUT devient « Lecture seule
+  (AUTO) » en mode Auto. **Aide > Registres Modbus...** affiche le même tableau dans une boîte de
   dialogue.
-- **Glissières** (barre du bas) : ouverture de **HV-102** (0 à 100 %) et vitesse de **P-101 speed**
+- **Glissières** (barre du bas) : ouverture de **HV-102** (0 à 100 %) et **Vitesse de P-101**
   (0 à 100 %). Déplacer HV-102 est la perturbation de la boucle. Avec une sortie par pompe, la glissière
-  HV-102 est remplacée par **Outlet pump flow (L/min)** (0 à 300), et la déplacer est la perturbation.
-- **Speed** : ×1, ×2 ou ×5. ×1 est le temps réel : les temps affichés par Modbus Control sont les temps
+  HV-102 est remplacée par **Débit de la pompe de sortie (L/min)** (0 à 300), et la déplacer est la perturbation.
+- **Vitesse** : ×1, ×2 ou ×5. ×1 est le temps réel : les temps affichés par Modbus Control sont les temps
   du procédé. À ×2 ou ×5, le procédé va plus vite que l'horloge : multipliez les temps de Modbus Control
   par la vitesse pour obtenir les temps du procédé. Le temps **t** sous le schéma est le temps du
   procédé.
-- **Pause** / **Run** : arrête la simulation. Le serveur Modbus répond toujours, avec des valeurs
+- **Pause** / **Marche** : arrête la simulation. Le serveur Modbus répond toujours, avec des valeurs
   figées, et les écritures changent encore SP et OUT.
 - **t = ...** : le temps simulé depuis le démarrage ou la dernière réinitialisation.
-- Menu **File** : **Open scenario...**, **Save scenario...**, **Reset** (retour à l'état stable avec
-  OUT = SP = 50 %) et **Quit**. **Help > About** affiche la version.
+- Menu **Fichier** : **Ouvrir un scénario...**, **Enregistrer le scénario...**, **Réinitialiser** (retour à l'état stable avec
+  OUT = SP = 50 %) et **Quitter**. **Aide > À propos** affiche la version.
 - **Barre d'état** : l'adresse du serveur et le nombre de clients connectés.
 
 ## Le régulateur PID
 
 Le bouton de mode de la face avant affiche **MAN** (ambre) ou **AUTO** (vert). Cliquez dessus pour
-changer de mode. Le programme démarre en Manual.
+changer de mode. Le programme démarre en manuel.
 
-- **Manual** : OUT est à vous, comme dans l'essai à l'échelon. Les champs de réglage peuvent être
+- **MAN** (manuel) : OUT est à vous, comme dans l'essai à l'échelon. Les champs de réglage peuvent être
   modifiés, mais ne servent pas.
 - **Auto** : le régulateur calcule OUT toutes les 0.1 s de temps simulé à partir de SP et de PV. Les
   boutons OUT et la case OUT sont désactivés, et les écritures Modbus dans OUT sont refusées
@@ -517,7 +517,7 @@ changer de mode. Le programme démarre en Manual.
   actuelle. Cela vaut aussi avec Ti = 0 : le régulateur garde alors un biais constant
   (fixé au transfert, comme un « manual reset »), de sorte que OUT = biais + Kp × e. Le retour à MAN conserve OUT actuelle.
 
-Les champs **Tuning** (tapez une valeur et appuyez sur Entrée ; les valeurs sont ramenées dans la
+Les champs **Réglage** (tapez une valeur et appuyez sur Entrée ; les valeurs sont ramenées dans la
 plage) :
 
 | Champ | Signification | Plage | Par défaut |
@@ -525,14 +525,14 @@ plage) :
 | Kp | Gain proportionnel, en % de OUT par % d'erreur | 0 à 100 | 1 |
 | Ti | Temps d'intégrale, en secondes. 0 signifie pas d'action intégrale. | 0 à 3600 | 30 |
 | Td | Temps de dérivée, en secondes. 0 signifie pas d'action dérivée. | 0 à 600 | 0 |
-| Action | **Reverse** ou **Direct** (voir ci-dessous) | | Reverse |
+| Action | **Inverse** ou **Direct** (voir ci-dessous) | | Inverse |
 
 Le régulateur est de forme idéale (ISA), la même que celle du calculateur de réglage du panneau
-Analysis :
+**Analyse** :
 
 u = Kp × (e + 1/Ti × ∫e dt + Td × de/dt)
 
-- L'erreur e vaut SP − PV pour l'action **Reverse** (inverse) : quand PV monte, OUT descend. C'est la
+- L'erreur e vaut SP − PV pour l'action **Inverse** : quand PV monte, OUT descend. C'est la
   bonne action pour cette boucle : plus d'eau dans le réservoir doit fermer la vanne. L'action **Direct**
   utilise e = PV − SP. Avec elle, la boucle a une rétroaction positive et OUT s'emballe vers 0 ou 100 %.
 - PV est la sortie du transmetteur, bruit compris. La dérivée agit sur PV et non sur l'erreur, et PV
@@ -544,7 +544,7 @@ u = Kp × (e + 1/Ti × ∫e dt + Td × de/dt)
 
 ## Le test à relais
 
-Le bouton **Relay test** de la face avant (ou la bobine 2) met LIC-101 en mode **RELAY** (bleu), pour
+Le bouton **Essai au relais** de la face avant (ou la bobine 2) met LIC-101 en mode **RELAIS** (bleu), pour
 l'essai de rétroaction à relais qui trouve le gain critique et la période critique d'une boucle. Quand
 il est mis en marche, OUT actuelle devient le **biais**. Ensuite, toutes les 0.1 s de temps simulé :
 
@@ -552,7 +552,7 @@ il est mis en marche, OUT actuelle devient le **biais**. Ensuite, toutes les 0.1
 - si PV > SP + h, OUT = biais − d ;
 - entre les deux, OUT ne change pas (hystérésis).
 
-Cela vaut pour l'action Reverse par défaut ; avec l'action Direct, les deux cas sont inversés. **d**
+Cela vaut pour l'action Inverse par défaut ; avec l'action Direct, les deux cas sont inversés. **d**
 (amplitude, 0 à 50 %, 10 par défaut) et **h** (hystérésis, 0 à 10 %, 0.5 par défaut) sont les deux champs
 sous le bouton, ou les registres de maintien 5-8. PV oscille autour de SP, et l'amplitude et la période
 de ce cycle limite donnent le gain ultime Ku = 4d / (π √(a² − h²)), où a est l'amplitude de l'oscillation
@@ -568,8 +568,8 @@ L'oscillation démarre alors tout de suite et est stable dès le premier cycle.
 ## Fichiers de scénario
 
 Un scénario (`.mbloop`) est un fichier JSON avec les réglages, et au besoin l'état de départ. Toutes les
-clés sont facultatives. **Save scenario...** écrit les réglages et l'état actuels. Ouvrez-en un avec
-**File > Open scenario...** ou avec `--scenario`. Un fichier invalide est refusé avec un message qui
+clés sont facultatives. **Enregistrer le scénario...** écrit les réglages et l'état actuels. Ouvrez-en un avec
+**Fichier > Ouvrir un scénario...** ou avec `--scenario`. Un fichier invalide est refusé avec un message qui
 nomme la clé.
 
 | Clé (dans `settings`) | Plage | Par défaut |
@@ -588,7 +588,7 @@ nomme la clé.
 L'objet facultatif `pid` contient le régulateur : `mode` (`"manual"`, `"auto"` ou `"relay"`), `kp` (0 à 100), `tiS`
 (0 à 3600), `tdS` (0 à 600), `action` (`"reverse"` ou `"direct"`) et les réglages du test à relais
 `relayD` (0 à 50) et `relayH` (0 à 10), écrits seulement quand ils ne sont pas les valeurs par défaut
-ou que le mode est `"relay"`. Les valeurs par défaut sont celles du tableau de [Le régulateur PID](#le-régulateur-pid). **Save scenario...** l'écrit toujours. Avec
+ou que le mode est `"relay"`. Les valeurs par défaut sont celles du tableau de [Le régulateur PID](#le-régulateur-pid). **Enregistrer le scénario...** l'écrit toujours. Avec
 `"mode": "auto"`, la boucle démarre en Auto, entré sans à-coup après l'application de `state`. Un scénario sans `pid` (enregistré par la version 1.3.0)
 charge les réglages PID par défaut, en Manual.
 
@@ -674,19 +674,19 @@ dans le Guide de l'utilisateur.
 1. Démarrez le simulateur avec `bin\modbus_loop_sim.exe --scenario examples\loop101-step.mbloop`, depuis
    le dossier d'installation (voir [Démarrage](#démarrage))
    (ou depuis le menu Démarrer : la vitesse ×1 par défaut convient). Le niveau est stable à 50 %.
-2. Démarrez Modbus Control. Il démarre avec un projet vide : choisissez **File > Open example...** et ouvrez
+2. Démarrez Modbus Control. Il démarre avec un projet vide : choisissez **Fichier > Ouvrir un exemple...** et ouvrez
    [examples/loop101.mbproj](../../examples/loop101.mbproj). Le projet
    se connecte à `127.0.0.1:1601`, unité 1, avec quatre étiquettes : **LT-101 PV** (registre d'entrée 1),
    **LIC-101 SP** (registre de maintien 1), **LIC-101 OUT** (registre de maintien 3) et **LIC-101 A/M**
-   (bobine 1). Cliquez sur **Connect**.
-3. Attendez 10 s. **LT-101 PV** est à environ 50 % et plat. Trend affiche PV et OUT.
-4. Dans le panneau **Quick write**, cliquez sur **B: 60** pour faire passer OUT de 50 à 60 % (**A: 50**
+   (bobine 1). Cliquez sur **Connecter**.
+3. Attendez 10 s. **LT-101 PV** est à environ 50 % et plat. La tendance affiche PV et OUT.
+4. Dans le panneau **Écriture rapide**, cliquez sur **B: 60** pour faire passer OUT de 50 à 60 % (**A: 50**
    revient en arrière). La confirmation d'écriture s'affiche si elle est activée.
 5. Attendez que PV soit stable, environ 2.5 minutes (cinq constantes de temps). PV monte à environ
    72 %.
-6. Ouvrez le panneau **Analysis**. Le projet a déjà **LT-101 PV** comme PV et **LIC-101 OUT** comme CO.
-   Cliquez sur **Find step**, ou placez C1 juste avant l'échelon et C2 après la stabilisation de PV avec
-   **Place cursors**. Vérifiez les curseurs sur Trend.
+6. Ouvrez le panneau **Analyse**. Le projet a déjà **LT-101 PV** comme PV et **LIC-101 OUT** comme CO.
+   Cliquez sur **Trouver l'échelon**, ou placez C1 juste avant l'échelon et C2 après la stabilisation de PV avec
+   **Placer les curseurs**. Vérifiez les curseurs sur la tendance.
 7. Lisez K, L et T. Placez le pointeur dessus pour voir les formules.
 
 **À quoi s'attendre.**
@@ -695,11 +695,11 @@ dans le Guide de l'utilisateur.
   stabilisés.
 - **L** : le temps mort de 2 s, plus les retards de la course de FCV-101 (un déplacement de 10 % prend
   0.5 s) et de l'amortissement de LT-101 (2 s). Avec la méthode par défaut, Smith, L vaut environ 4 s.
-  Le projet scrute toutes les 100 ms : Trend le mesure bien à ×1.
+  Le projet scrute toutes les 100 ms : la tendance le mesure bien à ×1.
 - **T** : environ 32 à 33 s avec Smith. La théorie donne 2 × A × h / Qhv = 28 s à 50 % et 34 s à 72 %,
   et l'échelon couvre les deux. Un modèle ajusté sur le point à 63.2 % donne une valeur entre les deux.
 
-**Essayez l'autre méthode.** Dans le groupe **Model**, choisissez **0 % / 63.2 % (two points)**. L devient
+**Essayez l'autre méthode.** Dans le groupe **Modèle**, choisissez **0 % / 63.2 % (deux points)**. L devient
 beaucoup plus court (entre environ 0.3 et 1.2 s) et il change quand vous déplacez C1 : 1.2 s avec C1 10 s
 avant l'échelon, 0.25 s avec C1 0.5 s avant. T vaut environ 35 s. Avec la règle Ziegler-Nichols, une
 vérification s'affiche dans la liste. Quand le point inférieur du modèle est à 0 %, L est le moment où la PV quitte sa
@@ -717,11 +717,11 @@ le point de fonctionnement que vous utiliserez.
 **Perturbation de charge.** Remettez OUT à 50 % et attendez l'état stable. Déplacez ensuite le curseur
 **HV-102** de 50 à 60 %. OUT ne change pas, et le niveau descend à environ 35 %, parce que la sortie est
 plus grande. La boucle n'a pas d'action du régulateur : le niveau ne revient pas. Dans le panneau
-Analysis, avec la CO réglée à **Typed ΔCO**, vous pouvez mesurer la réponse à une perturbation, mais il
+**Analyse**, avec la CO réglée à **ΔCO saisi**, vous pouvez mesurer la réponse à une perturbation, mais il
 n'y a pas de ΔCO pour donner un K.
 
 **Trop-plein.** Écrivez 80 dans **LIC-101 OUT**. Le niveau monte à 99 % et y reste. La ligne du
-trop-plein change de couleur, et avec **Show process data** vous voyez le débit du trop-plein en L/min.
+trop-plein change de couleur, et avec **Afficher les données du procédé** vous voyez le débit du trop-plein en L/min.
 PV reste à 99 % quel que soit OUT : le gain du procédé est nul à cet endroit. Un essai à l'échelon qui
 entre dans le trop-plein donne un K et un T faux. Gardez OUT à 70 % ou moins avec les réglages par défaut.
 
@@ -733,9 +733,9 @@ Fermez HV-102 (0 %) et le réservoir se remplit jusqu'au trop-plein.
 
 Vous mettez le régulateur en Auto avec le réglage obtenu de l'essai à l'échelon, puis vous comparez des
 règles de réglage. Faites d'abord l'[essai à l'échelon](#exercice--essai-à-léchelon-avec-modbus-control),
-pour que K, L et T soient dans la zone Open loop du panneau Analysis.
+pour que K, L et T soient dans la zone **Boucle ouverte** du panneau **Analyse**.
 
-**1. Lire le réglage.** Dans la zone **Open loop** du panneau **Analysis**, le groupe Tuning transforme K, L et T en réglages.
+**1. Lire le réglage.** Dans la zone **Boucle ouverte** du panneau **Analyse**, le groupe **Réglage** transforme K, L et T en réglages.
 Avec les nombres de l'essai à l'échelon avec la méthode de Smith (K 2.2 %/%, L environ 4 s, T environ
 32 s), vous obtenez à peu près les valeurs ci-dessous, avec le dépassement (en pourcentage de l'échelon
 de 10 %) et le temps de stabilisation mesurés pour SP de 50 à 60 %. Les vôtres seront un peu
@@ -754,12 +754,12 @@ alors un Kp de 12 ou plus. La limite de cette boucle avec P seulement est d'envi
 ne se stabilise pas, et OUT oscille entre 0 et 100 %.
 
 **2. Démarrer en Auto.** Réglez OUT à 50 % et attendez l'état stable (PV et SP valent 50 %). Sur la face
-avant, tapez Kp et Ti (Td reste à 0, Action à Reverse), puis cliquez sur **MAN**. Le bouton devient
+avant, tapez Kp et Ti (Td reste à 0, Action à Inverse), puis cliquez sur **MAN**. Le bouton devient
 **AUTO**, et OUT ne bouge pas.
 
-**3. Faire un échelon de consigne et le mesurer.** Dans Modbus Control, ouvrez Trend et réglez son axe
-de gauche de 0 à 100 : faites un clic droit sur l'axe Y de gauche et choisissez **0 to 100** (voir
-[Plages des axes Y](GUIDE_UTILISATEUR.md#plages-des-axes-y) dans le Guide de l'utilisateur). Trend ne
+**3. Faire un échelon de consigne et le mesurer.** Dans Modbus Control, affichez la tendance et réglez son axe
+de gauche de 0 à 100 : faites un clic droit sur l'axe Y de gauche et choisissez **0 à 100** (voir
+[Plages des axes Y](GUIDE_UTILISATEUR.md#plages-des-axes-y) dans le Guide de l'utilisateur). La tendance ne
 change alors pas d'échelle pendant que la boucle bouge. Tracez PV et OUT sur cet axe. Écrivez ensuite 60
 dans **LIC-101 SP**.
 
@@ -767,20 +767,18 @@ Avec les valeurs par défaut (Kp 1, Ti 30 s), PV monte à 60 % sans dépassement
 de SP après environ 30 s. OUT saute d'abord de Kp × 10 % = 10 %, à 60 %, puis redescend et se stabilise
 à environ 55 %, la valeur de OUT qui maintient un niveau de 60 % avec HV-102 à 50 %.
 
-Mesurez maintenant la réponse dans le panneau **Analysis** :
+Mesurez maintenant la réponse dans le panneau **Analyse** :
 
-- Cliquez sur **Closed loop** (boucle fermée), sous le groupe Controller. Dans **1. Signals**, choisissez
-  **LIC-101 SP** comme **Setpoint (SP)**. Le projet a déjà choisi la PV et la CO (**LIC-101 OUT**).
-- Placez C1 juste avant le changement de consigne et C2 après la stabilisation de PV, avec **Place
-  cursors** sur Trend. **Find step** est conçu pour les essais en boucle ouverte : placez les curseurs
+- Cliquez sur **Boucle fermée**, sous le groupe **Régulateur**. Dans **1. Signaux**, choisissez
+  **LIC-101 SP** comme **Consigne (SP)**. Le projet a déjà choisi la PV et la CO (**LIC-101 OUT**).
+- Placez C1 juste avant le changement de consigne et C2 après la stabilisation de PV, avec **Placer les curseurs** sur la tendance. **Trouver l'échelon** est conçu pour les essais en boucle ouverte : placez les curseurs
   vous-même.
-- Dans **3. Test**, choisissez **Setpoint step** (échelon de consigne) et une bande de stabilisation de
+- Dans **3. Essai**, choisissez **Échelon de consigne** et une bande de stabilisation de
   **2 %**.
-- Dans **4. Performance**, lisez **Overshoot** (dépassement), **Settling time** (temps de
-  stabilisation), **Decay ratio** (rapport d'amortissement) et **IAE**. Avec Kp 1 et Ti 30 s, il n'y a
+- Dans **4. Performance**, lisez **Dépassement**, **Temps de
+  stabilisation**, **Rapport d'amortissement** et **IAE**. Avec Kp 1 et Ti 30 s, il n'y a
   pas de dépassement, et le rapport d'amortissement affiche « — », parce que la réponse n'oscille pas.
-  Placez le curseur de la souris sur une valeur pour voir sa définition. **Output max** et **Output
-  travel** montrent à quel point OUT a travaillé.
+  Placez le curseur de la souris sur une valeur pour voir sa définition. **Sortie max** et **Course totale de la sortie** montrent à quel point OUT a travaillé.
 
 **4. Comparer les règles.** Ramenez SP à 50 %, puis essayez chaque paire de valeurs à tour de rôle :
 tapez Kp et Ti sur la face avant et écrivez de nouveau 60 dans SP. Placez les curseurs autour de chaque
@@ -793,12 +791,11 @@ perturbations, pas des changements de consigne nets. IMC et SIMC avec λ = L dé
 cent. Un λ plus grand est plus lent et plus doux.
 
 **Prédire avant d'essayer.** Le modèle de l'essai à l'échelon permet au panneau de prédire ces
-réponses. Dans **5. Prediction**, cochez **Predict from the open-loop model**. La ligne **Model**
+réponses. Dans **5. Prédiction**, cochez **Prédire à partir du modèle en boucle ouverte**. La ligne **Modèle**
 affiche K, L et T (environ 2.2 %/%, 4.0 s et 32.5 s) : le panneau les a pris de l'essai à l'échelon et
 les garde, de sorte que vous pouvez déplacer les curseurs vers l'échelon de consigne. Tapez les Kp et Ti
-du réglage, ou choisissez la règle dans le groupe Tuning de la zone **Open loop** et utilisez **Take
-tuning** et **Use**. La colonne **Predicted** apparaît à côté de **Measured**, et la PV et la OUT
-prédites sont tracées en tirets sur Trend. Avec le modèle K 2.2 %/%, L 4.0 s et T 32.5 s, le panneau
+du réglage, ou choisissez la règle dans le groupe **Réglage** de la zone **Boucle ouverte** et utilisez **Prendre le réglage** et **Utiliser**. La colonne **Prédit** apparaît à côté de **Mesuré**, et la PV et la OUT
+prédites sont tracées en tirets sur la tendance. Avec le modèle K 2.2 %/%, L 4.0 s et T 32.5 s, le panneau
 prédit, pour l'échelon de 10 % et une bande de 2 % :
 
 | Règle | Régulateur | Dépassement prédit | Temps de stabilisation prédit |
@@ -816,12 +813,11 @@ prédiction et la vraie boucle concordent.
 **5. Perturbation de charge.** La boucle en Auto et PV stable à SP (60 %), déplacez le curseur **HV-102**
 de 50 à 60 %. La sortie est plus grande, donc PV baisse d'abord. Le régulateur ouvre la vanne, et l'action
 intégrale ramène PV à SP : OUT finit à environ 66 %, contre environ 55 % avant. Mesurez-la avec l'essai
-**Disturbance** (perturbation) : dans **3. Test** de la zone Closed loop, choisissez **Disturbance**, et
+**Perturbation** : dans **3. Essai** de la zone **Boucle fermée**, choisissez **Perturbation**, et
 placez C1 juste avant de déplacer le curseur et C2 après le retour de PV à SP. Le tableau affiche alors
-**Max deviation** (le creux de PV), **Time of max deviation** et **Settling time** (la bande est un
+**Écart maximal** (le creux de PV), **Temps de l'écart maximal** et **Temps de stabilisation** (la bande est un
 pourcentage de la déviation maximale), avec l'IAE et les lignes de la sortie. Comparez le creux de PV et
-le mouvement de OUT pour différents réglages. Pour prédire le creux, cochez **Predict from the open-loop
-model** et tapez environ −11 dans **Load step (CO units)** : une vidange plus grande agit comme une OUT
+le mouvement de OUT pour différents réglages. Pour prédire le creux, cochez **Prédire à partir du modèle en boucle ouverte** et tapez environ −11 dans **Échelon de charge (unités de CO)** : une vidange plus grande agit comme une OUT
 plus basse de 11 %, ce que le régulateur doit redonner à la fin.
 
 Tapez maintenant Ti = 0 (P seul) et recommencez à partir d'un état stable. PV ne revient plus à SP : il
@@ -832,7 +828,7 @@ en AUTO. Le passage en AUTO avec Ti = 0 ne fait pas sauter OUT, comme l'explique
 **6. La mauvaise action.** En Auto avec Ti = 30 s, réglez **Action** à **Direct**. Le régulateur ouvre
 maintenant la vanne quand PV est au-dessus de SP, ce qui ajoute de l'eau. PV s'éloigne de SP et OUT
 s'emballe vers 100 % (PV au-dessus de SP) ou vers 0 % (PV en dessous de SP) et y reste. Remettez
-Action à Reverse et cliquez sur **AUTO** pour revenir en **MAN**, puis réglez OUT à la main si le niveau
+Action à Inverse et cliquez sur **AUTO** pour revenir en **MAN**, puis réglez OUT à la main si le niveau
 est allé au trop-plein ou à vide.
 
 **Dérivée et bruit.** L'action dérivée réagit à la vitesse de variation de PV, et le bruit varie vite :
@@ -857,17 +853,16 @@ puis vous l'essayez en Auto. Pour le panneau, voir
 **1. Chargez-le.** Dans Modbus Control, choisissez **Simulation > Charger une simulation...**, sélectionnez
 « Boucle de niveau LIC-101, sortie par pompe (intégrateur) » et cliquez sur **Charger**. La pompe P-102
 tire 150 L/min quel que soit le niveau, et OUT = 50 % en amène 150 L/min : le niveau reste à 50 % et ne
-bouge pas. S'il a dérivé, choisissez **File > Reset** dans le simulateur. Attendez 10 s : PV est plate.
+bouge pas. S'il a dérivé, choisissez **Fichier > Réinitialiser** dans le simulateur. Attendez 10 s : PV est plate.
 
-**2. Faites un essai par impulsion.** Dans le panneau **Quick write**, cliquez sur **B: 60** pour faire passer
+**2. Faites un essai par impulsion.** Dans le panneau **Écriture rapide**, cliquez sur **B: 60** pour faire passer
 OUT de 50 à 60 %. Après environ 30 s, cliquez sur **A: 50** pour ramener OUT. Le niveau se met à monter
 après environ 4 s, à vitesse constante, et s'arrête quand OUT est revenue à 50 %. Un échelon que vous ne
 défaites pas ferait monter le niveau jusqu'au trop-plein en environ 70 s : l'impulsion est la façon sûre de
 mesurer un procédé intégrateur.
 
-**3. Mesurez-le.** Ouvrez le panneau **Analysis**, zone **Open loop**. Dans **3. Model**, réglez **Process
-type** à **Integrating**. Le projet a déjà LT-101 PV comme PV et LIC-101 OUT comme CO. Placez C1 environ
-10 s avant l'échelon et C2 environ 15 s après le retour de OUT, avec **Place cursors**. Lisez les
+**3. Mesurez-le.** Ouvrez le panneau **Analyse**, zone **Boucle ouverte**. Dans **3. Modèle**, réglez **Type de procédé** à **Intégrateur**. Le projet a déjà LT-101 PV comme PV et LIC-101 OUT comme CO. Placez C1 environ
+10 s avant l'échelon et C2 environ 15 s après le retour de OUT, avec **Placer les curseurs**. Lisez les
 résultats :
 
 | Ligne | Valeur (environ) | Pourquoi |
@@ -883,7 +878,7 @@ La liste des vérifications devrait être vide. Le panneau reconnaît l'impulsio
 seulement un échelon de OUT sans revenir, les mêmes Kv et L sortent, mais le niveau continue de monter :
 arrêtez-le avant 99 %.
 
-**4. Réglez.** Dans **4. Tuning**, choisissez **IMC / lambda** et laissez λ à **Auto (= L)**. La ligne PI donne
+**4. Réglez.** Dans **4. Réglage**, choisissez **IMC / lambda** et laissez λ à **Auto (= L)**. La ligne PI donne
 environ Kp 2.5 et Ti 12.7 s. Essayez les autres règles et un λ plus grand. Voici les lignes PI avec les
 résultats mesurés en Auto, pour un échelon de consigne de 50 à 60 % (le dépassement en pourcentage de
 l'échelon de 10 %, le temps de stabilisation dans une bande de 2 %) :
@@ -900,29 +895,28 @@ que le niveau est sous SP, le terme intégral continue de s'accumuler, et il ne 
 une erreur de signe contraire. Un λ plus grand est plus doux. Cohen-Coon n'a pas de règle pour un procédé
 intégrateur.
 
-**5. Prédisez, puis essayez.** Dans la zone **Closed loop**, dans **5. Prediction**, cochez **Predict from
-the open-loop model**. La ligne **Model** affiche Kv et L (environ 0.071 %/s/% et 4.2 s). Tapez le Kp et le
-Ti de la règle, ou utilisez **Take tuning**. La colonne **Predicted** et les courbes en tirets montrent ce
-que le modèle prévoit. Ensuite, dans le simulateur, choisissez **File > Reset** (niveau 50 %, OUT 50 %, en
+**5. Prédisez, puis essayez.** Dans la zone **Boucle fermée**, dans **5. Prédiction**, cochez **Prédire à partir du modèle en boucle ouverte**. La ligne **Modèle** affiche Kv et L (environ 0.071 %/s/% et 4.2 s). Tapez le Kp et le
+Ti de la règle, ou utilisez **Prendre le réglage**. La colonne **Prédit** et les courbes en tirets montrent ce
+que le modèle prévoit. Ensuite, dans le simulateur, choisissez **Fichier > Réinitialiser** (niveau 50 %, OUT 50 %, en
 Manual). Sur la face avant, tapez Kp et Ti (Td reste à 0) et cliquez sur **MAN** pour passer en **AUTO**.
-Écrivez 60 dans **LIC-101 SP** et mesurez l'échelon dans la zone **Closed loop** (voir
+Écrivez 60 dans **LIC-101 SP** et mesurez l'échelon dans la zone **Boucle fermée** (voir
 [Exercice : boucle fermée](#exercice--boucle-fermée)). La prédiction et la mesure sont proches pour
 λ = 13 s et un peu éloignées pour les réglages agressifs, pour lesquels les petits retards que le modèle
 ignore (la course de la vanne et l'amortissement de LT-101) comptent davantage.
 
-**6. Perturbation de charge.** Avec la boucle en Auto à SP = 50 %, faites passer **Outlet pump flow** de 150 à
+**6. Perturbation de charge.** Avec la boucle en Auto à SP = 50 %, faites passer **Débit de la pompe de sortie** de 150 à
 165 L/min. La sortie tire 15 L/min de plus : PV baisse et le régulateur ouvre la vanne. Avec IMC / lambda
 et λ = L, PV baisse d'environ 2 % après environ 11 s, et revient à SP en environ 60 s. OUT finit à 55 %
-(165 L/min demande 55 %). Mesurez-le avec l'essai **Disturbance** et un échelon de charge de −5 (la sortie
+(165 L/min demande 55 %). Mesurez-le avec l'essai **Perturbation** et un échelon de charge de −5 (la sortie
 plus grande agit comme une OUT plus basse de 5 %, puisque 1 % de OUT vaut 3 L/min) : la prédiction donne
 un creux d'environ 2.4 %. Avec λ = 13 s, le creux est plus grand (environ 3 %) et le retour plus lent
 (environ 85 s). Un régulateur sur un procédé intégrateur se règle selon sa capacité à rejeter la charge,
 et λ est le compromis.
 
 **Autres essais.** Placez C2 pendant que le niveau monte encore (avant le retour de OUT) et choisissez
-**Self-regulating** : la vérification « The PV is still ramping at C2: is this an integrating process?
-Choose Integrating in Process type. » apparaît. Faites l'impulsion vers le bas (OUT à 40 % pendant environ
-30 s) et cliquez sur **Keep this result** après chaque impulsion : Kv et L sortent pareils, parce que la
+**Autorégulant** : la vérification « La PV est encore en rampe à C2 : s'agit-il d'un procédé intégrateur?
+Choisissez Intégrateur dans Type de procédé. » apparaît. Faites l'impulsion vers le bas (OUT à 40 % pendant environ
+30 s) et cliquez sur **Conserver ce résultat** après chaque impulsion : Kv et L sortent pareils, parce que la
 rampe ne dépend pas du niveau (contrairement au réservoir autorégulant, dont le gain change avec le
 niveau), et les vérifications des résultats conservés restent muettes. Changez le débit de la pompe de
 sortie : la OUT qui l'équilibre change avec lui.
@@ -935,20 +929,19 @@ règles de réglage en boucle fermée. Pour le panneau, voir
 [Essai ultime](GUIDE_UTILISATEUR.md#essai-ultime) dans le Guide de l'utilisateur. Utilisez la simulation
 « Boucle de niveau LIC-101, essai à l'échelon ».
 
-**1. Partez d'un niveau stable.** Chargez la simulation (ou choisissez **File > Reset** dans le simulateur).
+**1. Partez d'un niveau stable.** Chargez la simulation (ou choisissez **Fichier > Réinitialiser** dans le simulateur).
 PV est à 50 % et OUT à 50 %, en Manual. Écrivez 52 dans **LIC-101 SP**, pour que PV soit à plus de h de SP : le
 relais ne fait rien tant que PV est dans SP ± h.
 
-**2. Mettez le relais en marche.** Sur la face avant, vérifiez d = 10 % et h = 0.5 %, et cliquez sur **Relay
-test**. Le bouton de mode affiche **RELAY**. OUT actuelle (50 %) devient le biais. OUT passe maintenant
+**2. Mettez le relais en marche.** Sur la face avant, vérifiez d = 10 % et h = 0.5 %, et cliquez sur **Essai au relais**. Le bouton de mode affiche **RELAIS**. OUT actuelle (50 %) devient le biais. OUT passe maintenant
 entre 60 % et 40 % et PV oscille autour de SP, avec une période d'environ 19 s et une excursion de PV
 d'environ 49.4 à 54.2 %. L'oscillation est stable dès le premier cycle. Laissez-la tourner pendant 5 cycles
-ou plus (environ 100 s), pour pouvoir laisser de côté le début. Pour suivre la boucle sur Trend, tracez PV
+ou plus (environ 100 s), pour pouvoir laisser de côté le début. Pour suivre la boucle sur la tendance, tracez PV
 et OUT sur le même axe.
 
-**3. Mesurez.** Dans le panneau **Analysis**, cliquez sur **Ultimate test**. Dans **1. Signals**, la PV et la CO
-sont déjà LT-101 PV et LIC-101 OUT. Placez C1 et C2 autour de 4 cycles avec **Place cursors**. Dans **3. Test**,
-choisissez **Relay test**, laissez **Relay amplitude d** à **From the CO** et tapez 0.5 dans **Hysteresis h**.
+**3. Mesurez.** Dans le panneau **Analyse**, cliquez sur **Essai ultime**. Dans **1. Signaux**, la PV et la CO
+sont déjà LT-101 PV et LIC-101 OUT. Placez C1 et C2 autour de 4 cycles avec **Placer les curseurs**. Dans **3. Essai**,
+choisissez **Essai au relais**, laissez **Amplitude du relais d** à **Selon la CO** et tapez 0.5 dans **Hystérésis h**.
 Lisez les résultats (environ) :
 
 | Ligne | Valeur | Pourquoi |
@@ -967,7 +960,7 @@ avec un régulateur P seul, cette boucle se met à osciller de façon entretenue
 période d'environ 14 s. Les valeurs du relais sont donc du côté sûr : elles donnent des réglages plus
 doux que ceux que donneraient les vrais Ku et Pu.
 
-**5. Réglez.** Dans **5. Tuning**, comparez les règles. Les lignes PI donnent (environ) :
+**5. Réglez.** Dans **5. Réglage**, comparez les règles. Les lignes PI donnent (environ) :
 
 | Règle | Kp | Ti | Mesuré en Auto, SP de 50 à 60 % |
 |---|---|---|---|
@@ -980,7 +973,7 @@ Les lignes PID sont, pour Ziegler-Nichols, 3.2, 9.5 s et 2.4 s, et pour Tyreus-L
 **6. Essayez-les en Auto.** Cliquez sur le bouton de mode pour quitter le relais (OUT revient au biais, en
 Manual) et écrivez SP = 50 %. Attendez que PV soit stable à 50 %. Tapez Kp et Ti sur la face avant et
 cliquez sur **MAN** pour passer en **AUTO**, puis écrivez 60 dans **LIC-101 SP** et mesurez l'échelon dans la zone
-**Closed loop**. Le PI de Ziegler-Nichols dépasse et se stabilise vite, le PI de Tyreus-Luyben ne dépasse
+**Boucle fermée**. Le PI de Ziegler-Nichols dépasse et se stabilise vite, le PI de Tyreus-Luyben ne dépasse
 pas et est lent. Tyreus-Luyben a été conçu pour cela : les mêmes Ku et Pu, une règle plus douce.
 
 **Autres essais.** Réglez d à 5 % (et h à 0.25 %) : l'amplitude tombe à environ la moitié et Ku sort à peu
@@ -999,14 +992,14 @@ dans le Guide de l'utilisateur.
    La vitesse ×1 convient à cette boucle. (Ou démarrez `bin\modbus_loop_sim.exe --scenario examples\flow201-step.mbloop`
    depuis le dossier d'installation, voir [Démarrage](#démarrage).)
 2. Attendez 10 s. **FT-201 PV** est à environ 50 % et plat, avec un peu de bruit.
-3. Dans le panneau **Quick write**, cliquez sur **B: 60** pour faire passer OUT de 50 à 60 %. Attendez 10 s.
-4. Ouvrez le panneau **Analysis**, zone **Open loop**. Le projet a déjà la PV et la CO (**FIC-201 OUT**) choisies.
-   Cliquez sur **Find step**, ou placez C1 juste avant l'échelon et C2 après la stabilisation de PV avec **Place cursors**.
+3. Dans le panneau **Écriture rapide**, cliquez sur **B: 60** pour faire passer OUT de 50 à 60 %. Attendez 10 s.
+4. Ouvrez le panneau **Analyse**, zone **Boucle ouverte**. Le projet a déjà la PV et la CO (**FIC-201 OUT**) choisies.
+   Cliquez sur **Trouver l'échelon**, ou placez C1 juste avant l'échelon et C2 après la stabilisation de PV avec **Placer les curseurs**.
 5. Lisez K, L et T. Attendez-vous à un K d'environ 1.4 %/% (2.7 L/min pour chaque % de OUT), un L d'environ 0.5 s et un
    T d'environ 0.7 s avec la méthode de Smith. Le projet scrute toutes les 100 ms : L ne dure que quelques
    échantillons. Zoomez la tendance sur l'échelon avant de le lire.
 
-**Réglez la boucle.** Dans **Open loop**, dans le groupe Tuning, comparez les règles. Les lignes PI de ce modèle sont
+**Réglez la boucle.** Dans **Boucle ouverte**, dans le groupe **Réglage**, comparez les règles. Les lignes PI de ce modèle sont
 (environ) :
 
 | Règle | Régulateur | Kp | Ti |
@@ -1016,10 +1009,10 @@ dans le Guide de l'utilisateur.
 | Cohen-Coon | PI | 0.97 | 0.7 s |
 
 6. Mettez OUT à 50 % et attendez un état stable (PV et SP à 100 L/min). Sur la face avant, entrez le Kp et le Ti de la
-   règle, laissez Td à 0 et l'action à Reverse, puis cliquez sur **MAN** pour passer à **AUTO**.
+   règle, laissez Td à 0 et l'action à Inverse, puis cliquez sur **MAN** pour passer à **AUTO**.
 7. Écrivez 120 dans **FIC-201 SP** (Modbus Control envoie 60 %, donc c'est un échelon de +10 % de l'étendue). Dans la
-   zone **Closed loop**, placez C1 avant le changement et C2 après la stabilisation de PV, choisissez **Setpoint step**
-   et lisez **Overshoot** et **Settling time**. Attendez-vous à environ : IMC 3.7 % et 1.5 s ; Ziegler-Nichols pas de
+   zone **Boucle fermée**, placez C1 avant le changement et C2 après la stabilisation de PV, choisissez **Échelon de consigne**
+   et lisez **Dépassement** et **Temps de stabilisation**. Attendez-vous à environ : IMC 3.7 % et 1.5 s ; Ziegler-Nichols pas de
    dépassement et 5.0 s ; Cohen-Coon environ 44 % et une stabilisation longue.
 8. Écrivez 100 dans **FIC-201 SP**, attendez l'état stable, puis refaites les étapes 6 et 7 pour les autres règles.
 
@@ -1029,7 +1022,7 @@ et la vanne travaille pour rien. Gardez Td à 0 pour cette boucle, comme pour la
 
 **Amortissement de FT-201.** L'amortissement est un réglage de scénario. Copiez `examples\flow201-step.mbloop` dans deux
 nouveaux fichiers, mettez `"ftDampingS"` dans `"settings"` à 0 dans l'un et à 2 dans l'autre, et démarrez le simulateur
-avec chacun (`--scenario`, depuis le dossier d'installation). Observez le bruit de **FT-201 PV** dans Trend, puis refaites
+avec chacun (`--scenario`, depuis le dossier d'installation). Observez le bruit de **FT-201 PV** sur la tendance, puis refaites
 l'essai à l'échelon. Un amortissement plus grand donne une PV plus lisse, mais il ajoute un retard : L et T augmentent,
 et le réglage de l'étape 5 n'est plus le meilleur.
 
@@ -1039,17 +1032,17 @@ La vanne de cette boucle a une zone morte (frottement statique) : la tige colle,
 Vous voyez le cycle, vous comparez la sortie du régulateur et la position de la vanne, et vous trouvez la cause.
 
 1. Chargez « Boucle de débit FIC-201, vanne qui colle » avec **Simulation > Charger une simulation...**. Le simulateur démarre
-   en Auto à SP 55 % (110 L/min), avec **FCV-201 stiction** à 2 %, Kp 0.3 et Ti 1 s. La vanne part de 50 %, donc le
+   en Auto à SP 55 % (110 L/min), avec **Frottement statique de FCV-201** à 2 %, Kp 0.3 et Ti 1 s. La vanne part de 50 %, donc le
    régulateur doit la déplacer tout de suite.
 2. Attendez environ une minute, pour deux ou trois cycles. PV oscille autour de SP d'environ 2.2 % de l'étendue (environ
    4.5 L/min de crête à crête), avec une période d'environ 28 s.
-3. Ajoutez **FCV-201 position** à Trend (le projet ne la trace pas : activez son tracé). Comparez-la avec **FIC-201 OUT**.
+3. Ajoutez **FCV-201 position** à la tendance (le projet ne la trace pas : activez son tracé). Comparez-la avec **FIC-201 OUT**.
    OUT bouge en douceur, mais la tige reste en place puis glisse.
-4. Dans la fenêtre, mettez **FCV-201 stiction** à 0 %. PV se stabilise sur SP : le PI fonctionne, et c'est la vanne qui
+4. Dans la fenêtre, mettez **Frottement statique de FCV-201** à 0 %. PV se stabilise sur SP : le PI fonctionne, et c'est la vanne qui
    cause le cycle.
-5. Remettez le frottement à 2 %, puis cliquez sur **AUTO** pour passer à **MAN** et mettez OUT à 50 %. Dans **Open loop**,
-   faites un échelon montant (OUT de 50 à 55 %, saisi dans la case OUT), cliquez sur **Keep this result**, puis un échelon
-   descendant (OUT de 55 à 50 %) et cliquez de nouveau sur **Keep this result**. Les deux résultats gardés diffèrent : avec
+5. Remettez le frottement à 2 %, puis cliquez sur **AUTO** pour passer à **MAN** et mettez OUT à 50 %. Dans **Boucle ouverte**,
+   faites un échelon montant (OUT de 50 à 55 %, saisi dans la case OUT), cliquez sur **Conserver ce résultat**, puis un échelon
+   descendant (OUT de 55 à 50 %) et cliquez de nouveau sur **Conserver ce résultat**. Les deux résultats gardés diffèrent : avec
    le frottement, la tige se déplace différemment dans chaque sens.
 6. Deux façons d'apaiser la boucle : moins d'action intégrale (Ti = 2 s : la période passe à environ 52 s, et la vanne bouge
    moins souvent), ou Manual (la boucle est ouverte, donc la vanne ne cycle plus, mais le débit n'est plus régulé). La cure
@@ -1066,23 +1059,23 @@ règles de réglage, vous vérifiez la prédiction en Auto, et vous trouvez le g
 
 1. Chargez « Boucle de température TIC-301, essai à l'échelon ». Le simulateur démarre en Manual à OUT 50 % (56.4 °C), avec
    l'entrée à 15 °C et un débit traversant de 20 L/min. La vitesse est ×5. Attendez que **TT-301 PV** soit plat.
-2. Dans le panneau **Quick write**, cliquez sur **B: 60**. Attendez environ 2 minutes d'horloge (10 minutes de temps procédé)
+2. Dans le panneau **Écriture rapide**, cliquez sur **B: 60**. Attendez environ 2 minutes d'horloge (10 minutes de temps procédé)
    pour que PV se stabilise.
-3. Ouvrez **Analysis**, zone **Open loop**, et lisez K, L et T. Attendez-vous à un K d'environ 0.83 %/%, et à environ 10 s pour L
+3. Ouvrez **Analyse**, zone **Boucle ouverte**, et lisez K, L et T. Attendez-vous à un K d'environ 0.83 %/%, et à environ 10 s pour L
    et 25 s pour T à l'horloge : multipliez les temps de Modbus Control par 5 pour avoir les temps procédé (52 s et 127 s, voir
    [La fenêtre](#la-fenêtre)).
-4. Dans le groupe Tuning, comparez les lignes PI (temps procédé) : IMC / lambda, λ = Auto (= L), Kp 1.49, Ti 127 s ;
+4. Dans le groupe **Réglage**, comparez les lignes PI (temps procédé) : IMC / lambda, λ = Auto (= L), Kp 1.49, Ti 127 s ;
    Ziegler-Nichols, Kp 2.67, Ti 173 s ; Cohen-Coon, Kp 2.78, Ti 94 s.
 5. Mettez OUT à 50 % et attendez que PV soit plat à 56.4 °C. Entrez le Kp et le Ti de la règle, puis cliquez sur **MAN** pour
-   passer à **AUTO**. Écrivez 66.4 dans **TIC-301 SP** (+10 °C) et mesurez l'échelon dans **Closed loop** : C1 avant le
+   passer à **AUTO**. Écrivez 66.4 dans **TIC-301 SP** (+10 °C) et mesurez l'échelon dans **Boucle fermée** : C1 avant le
    changement, C2 après la stabilisation de PV. Attendez-vous à environ : IMC 5 % de dépassement et 278 s ; Ziegler-Nichols
    17 % et 370 s ; Cohen-Coon 45 % et 514 s. Les temps de stabilisation sont des temps procédé.
-6. Dans **Closed loop**, cochez **Predict from the open-loop model** et comparez les courbes prédites (pointillés) et la colonne
+6. Dans **Boucle fermée**, cochez **Prédire à partir du modèle en boucle ouverte** et comparez les courbes prédites (pointillés) et la colonne
    Predicted avec les valeurs mesurées, pour chaque règle.
 7. Test à relais : écrivez 58.4 dans **TIC-301 SP** (2 °C au-dessus de PV), pour que PV soit hors de la bande SP ± h. Vérifiez
-   d = 10 % et h = 0.5 % (pour cette boucle, 0.5 % de l'étendue vaut 0.5 °C) et cliquez sur **Relay test**. OUT passe entre
-   60 % et 40 %. Le cycle de cette boucle est long : laissez-le tourner plusieurs cycles. Ensuite, dans la zone **Ultimate test**,
-   placez C1 et C2 autour de quatre cycles, choisissez **Relay test** et lisez les résultats comme dans
+   d = 10 % et h = 0.5 % (pour cette boucle, 0.5 % de l'étendue vaut 0.5 °C) et cliquez sur **Essai au relais**. OUT passe entre
+   60 % et 40 %. Le cycle de cette boucle est long : laissez-le tourner plusieurs cycles. Ensuite, dans la zone **Essai ultime**,
+   placez C1 et C2 autour de quatre cycles, choisissez **Essai au relais** et lisez les résultats comme dans
    [Exercice : test à relais](#exercice--test-à-relais).
 
 ## Exercice : bas débit et perturbations
@@ -1094,18 +1087,18 @@ Le gain et le temps mort de cette boucle dépendent du débit traversant. Un ré
    avec un débit traversant de 10 L/min.
 2. Une fois PV plat, entrez 40 dans la case **OUT** de la face avant et appuyez sur Entrée. Attendez que PV se stabilise
    (environ 2 minutes d'horloge à ×5).
-3. Dans **Open loop**, lisez K, L et T. Attendez-vous à un K d'environ 1.60 %/%, un L d'environ 72 s et un T d'environ 227 s
+3. Dans **Boucle ouverte**, lisez K, L et T. Attendez-vous à un K d'environ 1.60 %/%, un L d'environ 72 s et un T d'environ 227 s
    (temps procédé). À 20 L/min, le même échelon donnait K 0.83 %/%, L 52 s et T 127 s : le gain est plus grand, et le temps
    mort et la constante de temps sont plus longs.
 4. Entrez Kp 1.49 et Ti 128 s (le réglage de l'échelon à 20 L/min), mettez SP à 64.7 °C et cliquez sur **MAN** pour passer à
-   **AUTO**. Écrivez 74.7 dans **TIC-301 SP** et mesurez l'échelon dans **Closed loop**. Le dépassement est plus grand que les 5 %
-   mesurés à 20 L/min. Remettez le curseur **Through-flow** à 20 L/min et refaites l'essai pour voir la différence.
+   **AUTO**. Écrivez 74.7 dans **TIC-301 SP** et mesurez l'échelon dans **Boucle fermée**. Le dépassement est plus grand que les 5 %
+   mesurés à 20 L/min. Remettez le curseur **Débit traversant** à 20 L/min et refaites l'essai pour voir la différence.
 5. Chargez « Boucle de température TIC-301, entrée froide (perturbation) ». Le simulateur démarre en Auto à SP 56.4 °C, avec
    l'entrée à 15 °C et un débit traversant de 20 L/min.
-6. Dans **Closed loop**, **3. Test**, choisissez **Disturbance**. Placez C1 avant d'écrire la température d'entrée et C2 après le
+6. Dans **Boucle fermée**, **3. Essai**, choisissez **Perturbation**. Placez C1 avant d'écrire la température d'entrée et C2 après le
    retour de PV à SP.
-7. Dans Modbus Control, écrivez 5 dans l'étiquette **Inlet temperature** (la glissière **Inlet temperature** de la fenêtre fait la
+7. Dans Modbus Control, écrivez 5 dans l'étiquette **Inlet temperature** (la glissière **Température d'entrée** de la fenêtre fait la
    même chose). Une perturbation est acceptée en Auto. L'entrée plus froide fait baisser PV, et le régulateur ouvre TV-301 pour le
-   ramener. Lisez **Max deviation**, **Time of max deviation**, **Settling time** et le mouvement de OUT dans le tableau.
+   ramener. Lisez **Écart maximal**, **Temps de l'écart maximal**, **Temps de stabilisation** et le mouvement de OUT dans le tableau.
 8. Réécrivez 15 dans **Inlet temperature** pour terminer la perturbation, et mesurez le retour avec le même test.
 

@@ -29,10 +29,12 @@ WriteLogEntry sampleEntry()
     return e;
 }
 
-// "+hh:mm" / "-hh:mm" offset of the local time zone at `t`, as the CSV shows it.
+// "+hh:mm" / "-hh:mm" offset of the local time zone at `t`, as the CSV shows it ("Z" in UTC).
 QString offsetText(const QDateTime &t)
 {
     const int seconds = t.offsetFromUtc();
+    if (seconds == 0)
+        return QStringLiteral("Z");
     const int minutes = qAbs(seconds) / 60;
     return QStringLiteral("%1%2:%3")
         .arg(seconds < 0 ? QStringLiteral("-") : QStringLiteral("+"))
@@ -141,10 +143,7 @@ void TstWriteLog::timeHasOffsetAndMilliseconds()
     const QString stamp = line.section(QLatin1Char(','), 0, 0);
 
     QVERIFY(stamp.startsWith(QStringLiteral("2026-10-31T14:03:12.250")));
-    // Offset as [+-]hh:mm at the end, matching the machine's local zone.
-    const QString offset = stamp.right(6);
-    QVERIFY(offset.at(0) == QLatin1Char('+') || offset.at(0) == QLatin1Char('-'));
-    QCOMPARE(offset.at(3), QLatin1Char(':'));
+    // Offset as [+-]hh:mm (or Z) at the end, matching the machine's local zone.
     QCOMPARE(stamp, QStringLiteral("2026-10-31T14:03:12.250") + offsetText(sampleEntry().time));
 }
 

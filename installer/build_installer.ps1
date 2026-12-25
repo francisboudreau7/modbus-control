@@ -153,6 +153,7 @@ Copy-Extra (Join-Path $repo 'examples') '*.mbproj' (Join-Path $portableStage 'ex
 Copy-Extra (Join-Path $repo 'examples') '*.mbloop' (Join-Path $portableStage 'examples')
 Copy-Extra (Join-Path $repo 'docs') '*.md' (Join-Path $portableStage 'docs')
 Copy-Extra (Join-Path $repo 'docs\fr') '*.md' (Join-Path $portableStage 'docs\fr')
+Copy-Item -LiteralPath (Join-Path $repo 'docs\images') -Destination (Join-Path $portableStage 'docs') -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $repo 'README.md') -Destination $portableStage -Force
 Copy-Item -LiteralPath $portableMarker -Destination (Join-Path $portableStage 'bin\portable.txt') -Force
 

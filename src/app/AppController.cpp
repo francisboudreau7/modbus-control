@@ -18,9 +18,12 @@
 #include "ModbusConnection.h"
 #include "PlotCursors.h"
 #include "PollWorker.h"
+#include "RecentList.h"
 #include "QuickWritePanel.h"
+#include "RecoveryStore.h"
 #include "RichText.h"
 #include "SessionIO.h"
+#include "StepAssistant.h"
 #include "TagTableModel.h"
 #include "TagTableWidget.h"
 #include "TrendPlot.h"
@@ -33,11 +36,16 @@
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDateTime>
+#include <QDialogButtonBox>
+#include <QLabel>
 #include <QPushButton>
+#include <QStyle>
+#include <QVBoxLayout>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QLocale>
 #include <QMessageBox>
+#include <QMenu>
 #include <QMetaObject>
 #include <QPointer>
 #include <QDialog>
@@ -147,6 +155,32 @@ AppController::AppController(MainWindow *window, QObject *parent) : QObject(pare
     };
     m_prompts.exec = [](QDialog &dialog) { dialog.exec(); };
     m_prompts.openUrl = [](const QUrl &url) { return QDesktopServices::openUrl(url); };
+    m_prompts.recovery = [this](const QString &title, const QString &text) {
+        // Not a QMessageBox: with only Yes and No it takes Esc as No, which would delete the file.
+        constexpr int kDiscard = 2; // apart from QDialog::Rejected (closed) and Accepted
+        QDialog box(m_window);
+        box.setWindowTitle(title);
+        auto *layout = new QVBoxLayout(&box);
+        auto *label = new QLabel(text, &box);
+        label->setTextFormat(Qt::PlainText);
+        layout->addWidget(label);
+        auto *buttons = new QDialogButtonBox(&box);
+        QPushButton *restore = buttons->addButton(tr("Restore"), QDialogButtonBox::YesRole);
+        QPushButton *discard = buttons->addButton(tr("Discard"), QDialogButtonBox::NoRole);
+        restore->setDefault(true);
+        QObject::connect(restore, &QPushButton::clicked, &box, &QDialog::accept);
+        QObject::connect(discard, &QPushButton::clicked, &box, [&box] { box.done(kDiscard); });
+        layout->addWidget(buttons);
+        const int result = box.exec();
+        if (result == QDialog::Accepted)
+            return RecoveryChoice::Restore;
+        return result == kDiscard ? RecoveryChoice::Discard : RecoveryChoice::Dismiss;
+    };
+
+    m_recoveryTimer = new QTimer(this);
+    m_recoveryTimer->setInterval(kAutosaveIntervalMs);
+    connect(m_recoveryTimer, &QTimer::timeout, this, &AppController::autosaveRecovery);
+    setRecoveryFolder(RecoveryStore::defaultFolder()); // touches no file yet
 
     wireConnection();
     wireData();
@@ -156,16 +190,26 @@ AppController::AppController(MainWindow *window, QObject *parent) : QObject(pare
     wireQuickWrites();
     wireClassroomSafety();
 
-    m_window->setCloseHandler([this] { return maybeSave(); });
+    m_window->setCloseHandler([this] {
+        if (!maybeSave())
+            return false;
+        // A normal close: saved or given up, so nothing to offer at the next start.
+        m_recoveryTimer->stop();
+        m_recovery->discard();
+        return true;
+    });
 
     // Every start: an empty Untitled project (unmodified) with the last connection settings.
     m_window->connectionBar()->setSettings(lastConnection());
+    m_window->connectionBar()->setRecentHosts(recentHosts(QSettings()));
     m_window->tagModel()->setTags({}, 1);
     m_encoding->onTagsReplaced();
     pushTags();
     m_window->analysisPanel()->setSettings(AnalysisSettings{});
     m_window->tagTable()->setHiddenColumns(compactHiddenColumns());
+    updateRecentMenu();
     m_refreshTimer->start();
+    m_recoveryTimer->start();
     updateTitle();
 }
 
@@ -194,6 +238,8 @@ void AppController::connectWith(const ConnectionSettings &s)
     if (!prepareConnect())
         return;
     storeLastConnection(s);
+    m_connectingWith = s;
+    m_rememberHost = true;
     m_writes->setServer(QStringLiteral("%1:%2 unit %3").arg(s.host).arg(s.port).arg(s.unitId));
     QMetaObject::invokeMethod(m_worker, [w = m_worker, s] { w->connectTo(s); }, Qt::QueuedConnection);
 }
@@ -241,6 +287,11 @@ void AppController::wireConnection()
         QMetaObject::invokeMethod(m_worker, &PollWorker::disconnectFrom, Qt::QueuedConnection);
     });
     connect(bar, &ConnectionBar::settingsEdited, this, [this] { setModified(true); });
+    connect(bar, &ConnectionBar::recentHostsCleared, this, [this] {
+        QSettings settings;
+        clearRecentHosts(settings);
+        m_window->connectionBar()->setRecentHosts({});
+    });
 
     connect(m_worker, &PollWorker::stateChanged, this, [this](ConnectionState state, const QString &detail) {
         const bool wasConnected = m_state == ConnectionState::Connected;
@@ -248,12 +299,22 @@ void AppController::wireConnection()
         updateRegisterLocks();
         m_window->connectionBar()->setState(state, detail);
         m_window->setConnectionStatus(state, detail);
+        // Before the writes: they are given up on a disconnect, and the step test must end first.
+        m_window->analysisPanel()->stepAssistant()->setConnected(state == ConnectionState::Connected);
         m_writes->setConnected(state == ConnectionState::Connected);
         if (QuickWritePanel *panel = m_window->quickWritePanel())
             panel->setConnected(state == ConnectionState::Connected);
         if (state == ConnectionState::Disconnected) {
             m_dropSamples = false;
+            m_rememberHost = false; // a failed attempt is not a server the app connected to
             m_window->tagModel()->clearLiveValues();
+        }
+        if (state == ConnectionState::Connected && m_rememberHost) {
+            m_rememberHost = false;
+            QSettings settings;
+            addRecentHost(settings, RecentHost{m_connectingWith.host, m_connectingWith.port,
+                                               m_connectingWith.unitId});
+            m_window->connectionBar()->setRecentHosts(recentHosts(settings));
         }
         if (state == ConnectionState::Connected)
             m_encoding->onConnected();
@@ -271,14 +332,25 @@ void AppController::wireData()
             return; // in flight while a session is being loaded
         SampleBatch shifted = batch;
         shifted.t += m_timeOffset; // continuing a loaded recording
+        const quint64 rowsBefore = m_recorder.evictedCount() + quint64(m_recorder.size());
         m_recorder.append(shifted);
+        // Rows without any reading (the server does not answer) are nothing to save.
+        const bool hasData = std::any_of(shifted.samples.cbegin(), shifted.samples.cend(),
+                                         [](const TagSample &s) { return s.quality == Quality::Good; });
+        if (hasData && m_recorder.evictedCount() + quint64(m_recorder.size()) != rowsBefore) {
+            if (!m_unsavedFrom)
+                m_unsavedFrom = shifted.t;
+            m_unsavedTo = shifted.t;
+            m_recoveryStale = true;
+            // Only on a change: the title must not be set again for every sample.
+            if (recordingDirty() != m_titleRecordingDirty)
+                updateTitle();
+        }
         // A batch decoded with the previous tag configuration must not refresh the table's
         // live values (they vouch for 32-bit writes): wait until the worker has the new tags.
         const bool accepted = m_tagsApplied == m_tagsGeneration;
         if (accepted)
             m_window->tagModel()->updateSamples(shifted);
-        if (m_sessionLoaded)
-            m_sessionDirty = true;
         m_newData = true;
         // Last: it may open a modal dialog (the event loop then keeps delivering samples).
         if (accepted)
@@ -353,6 +425,13 @@ void AppController::wireWrites()
             Qt::QueuedConnection);
     connect(m_worker, &PollWorker::writeFinished, m_writes, &WriteController::onWriteFinished);
     connect(m_writes, &WriteController::message, this,
+            [this](const QString &text) { m_window->showStatusMessage(text); });
+    StepAssistant *assistant = m_window->analysisPanel()->stepAssistant();
+    assistant->setWriter([writes = QPointer<WriteController>(m_writes)](TagId id, double value) {
+        return writes ? writes->startWrite(id, value) : quint64(0);
+    });
+    connect(m_writes, &WriteController::writeOutcome, assistant, &StepAssistant::onWriteOutcome);
+    connect(assistant, &StepAssistant::message, this,
             [this](const QString &text) { m_window->showStatusMessage(text); });
     connect(m_window->tagTable(), &TagTableWidget::detectEncodingRequested, m_encoding,
             &EncodingMonitor::detectNow);
@@ -587,19 +666,46 @@ void AppController::updateTitle()
         name = QFileInfo(m_projectPath).completeBaseName();
     else if (!m_sessionPath.isEmpty())
         name = QFileInfo(m_sessionPath).fileName();
-    m_window->setDocumentTitle(name, m_modified || recordingDirty());
+    m_titleRecordingDirty = recordingDirty();
+    m_window->setDocumentTitle(name, m_modified || m_titleRecordingDirty);
+}
+
+double AppController::unsavedSeconds() const
+{
+    if (!m_unsavedFrom || m_recorder.size() == 0)
+        return 0.0;
+    // The first unsaved row may have been evicted from a full recorder.
+    return std::max(0.0, m_unsavedTo - std::max(*m_unsavedFrom, m_recorder.timeAt(0)));
 }
 
 bool AppController::recordingDirty() const
 {
-    return m_sessionLoaded && m_sessionDirty;
+    if (!m_unsavedFrom || m_recorder.size() == 0)
+        return false;
+    // Anything added to a session counts; the tolerance absorbs rounding of the row times.
+    return m_sessionLoaded || unsavedSeconds() >= kUnsavedSeconds - 1e-6;
+}
+
+QString AppController::durationText(double seconds)
+{
+    const qint64 s = std::max<qint64>(1, qRound64(seconds));
+    if (s < 60)
+        return tr("%1 s").arg(s);
+    if (s < 3600)
+        return tr("%1 min").arg(s / 60);
+    return tr("%1 h %2 min").arg(s / 3600).arg((s % 3600) / 60, 2, 10, QLatin1Char('0'));
 }
 
 bool AppController::maybeSave()
 {
     if (recordingDirty()) {
-        const auto answer = ask(tr("Unsaved changes"),
-            tr("The recording has changed. Save the session?"),
+        // One question only: a saved session also contains the project.
+        QString text = tr("The recording of the last %1 is not saved. Save it as a session?")
+                           .arg(durationText(unsavedSeconds()));
+        if (m_modified)
+            text += QStringLiteral("\n\n")
+                    + tr("The project has unsaved changes too. The session includes them.");
+        const auto answer = ask(tr("Unsaved recording"), text,
             QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
         if (answer == QMessageBox::Save)
             return saveSessionDialog();
@@ -634,6 +740,8 @@ void AppController::disconnectForProjectChange()
 {
     if (m_state == ConnectionState::Disconnected)
         return;
+    // Samples already queued by the worker belong to the old tags.
+    m_dropSamples = true;
     // Same path as the Disconnect button.
     QMetaObject::invokeMethod(m_worker, &PollWorker::disconnectFrom, Qt::QueuedConnection);
     m_window->showStatusMessage(tr("Disconnected to load project"));
@@ -678,6 +786,7 @@ bool AppController::saveTo(const QString &path)
     m_sessionPath.clear();
     QSettings().setValue(QStringLiteral("project/dir"), QFileInfo(path).absolutePath());
     setModified(false);
+    rememberRecentFile(path);
     m_window->showStatusMessage(tr("Saved %1").arg(QFileInfo(path).fileName()));
     return true;
 }
@@ -718,7 +827,7 @@ void AppController::newProject()
     m_window->trendPlot()->setAxisRange(QwtAxis::YRight, std::nullopt);
     applyLocked(false);
     m_projectPath.clear();
-    discardLoadedRecording();
+    discardRecording();
     setModified(false);
 }
 
@@ -729,8 +838,88 @@ void AppController::openDialog()
     const QString dir = QSettings().value(QStringLiteral("project/dir")).toString();
     const QString path = openFileName(tr("Open project"), dir,
                                                       tr("Modbus Control project (*.mbproj)"));
-    if (!path.isEmpty())
-        loadFrom(path);
+    if (!path.isEmpty() && loadFrom(path))
+        rememberRecentFile(path);
+}
+
+void AppController::rememberRecentFile(const QString &path)
+{
+    QSettings settings;
+    addRecentFile(settings, path);
+    updateRecentMenu();
+}
+
+void AppController::updateRecentMenu()
+{
+    QMenu *menu = m_window->actions().recentMenu;
+    if (!menu)
+        return;
+    // Old entries go with deleteLater(): one of them may be the action that is emitting now.
+    for (QAction *old : menu->actions()) {
+        menu->removeAction(old);
+        old->deleteLater();
+    }
+
+    const QStringList files = recentFiles(QSettings());
+    menu->setEnabled(!files.isEmpty());
+    if (files.isEmpty())
+        return;
+
+    // Two files with the same name are told apart by their folder.
+    auto sameName = [&files](const QString &path) {
+        const QString name = QFileInfo(path).fileName();
+        return std::count_if(files.cbegin(), files.cend(), [&name](const QString &other) {
+            return QFileInfo(other).fileName().compare(name, Qt::CaseInsensitive) == 0;
+        });
+    };
+
+    for (int i = 0; i < files.size(); ++i) {
+        const QString &path = files.at(i);
+        const QFileInfo info(path);
+        QString label = info.fileName();
+        if (sameName(path) > 1) {
+            const QString folder = info.dir().dirName();
+            label += QStringLiteral(" (%1)").arg(folder.isEmpty() ? info.absolutePath() : folder);
+        }
+        // An '&' in a file name is a literal character in a menu: doubled.
+        label.replace(QLatin1Char('&'), QStringLiteral("&&"));
+        const QString native = QDir::toNativeSeparators(path);
+        QAction *action = menu->addAction(QStringLiteral("&%1 %2").arg(i + 1).arg(label));
+        action->setToolTip(native);
+        action->setStatusTip(native);
+        connect(action, &QAction::triggered, this, [this, path] { openRecent(path); });
+    }
+
+    menu->addSeparator();
+    QAction *clear = menu->addAction(tr("&Clear list"));
+    connect(clear, &QAction::triggered, this, [this] {
+        QSettings settings;
+        clearRecentFiles(settings);
+        updateRecentMenu();
+    });
+}
+
+void AppController::openRecent(const QString &path)
+{
+    if (!QFileInfo::exists(path)) {
+        QSettings settings;
+        removeRecentFile(settings, path);
+        updateRecentMenu();
+        warn(tr("Open recent"),
+             tr("Could not find \"%1\". It was removed from the list.")
+                 .arg(QDir::toNativeSeparators(path)));
+        return;
+    }
+    if (QFileInfo(path).suffix().compare(QStringLiteral("mbsession"), Qt::CaseInsensitive) == 0) {
+        if (!maybeSave())
+            return;
+        loadSessionFile(path);
+        return;
+    }
+    if (!maybeSave())
+        return;
+    if (loadFrom(path))
+        rememberRecentFile(path);
 }
 
 QString AppController::examplesDir()
@@ -836,7 +1025,7 @@ bool AppController::loadFrom(const QString &path)
     applyProject(*project);
     m_projectPath = path;
     m_projectIsExample = false;
-    discardLoadedRecording();
+    discardRecording();
     QSettings().setValue(QStringLiteral("project/dir"), QFileInfo(path).absolutePath());
     setModified(false);
     return true;
@@ -846,23 +1035,57 @@ void AppController::clearSessionState()
 {
     m_sessionPath.clear();
     m_sessionLoaded = false;
-    m_sessionDirty = false;
     m_continuePending = false;
     m_timeOffset = 0.0;
 }
 
-void AppController::discardLoadedRecording()
+void AppController::discardRecording()
 {
-    // A loaded session's times do not come from the worker clock; live samples would be
-    // older than its last row and silently ignored. Start over with the default capacity.
-    if (m_sessionLoaded) {
-        m_recorder.setCapacity(kDefaultRecorderRows); // also clears
-        m_window->trendPlot()->resetData();
-        m_window->analysisPanel()->resetData();
-        m_window->cursorPanel()->refresh();
-        QMetaObject::invokeMethod(m_worker, &PollWorker::resetTimeBase, Qt::QueuedConnection);
+    // Its columns belong to the tags of the project that is being replaced.
+    if (m_sessionLoaded || m_recorder.size() > 0) {
+        clearRecording();
+        m_window->trendPlot()->cursors()->clear();
     }
     clearSessionState();
+}
+
+void AppController::clearRecording()
+{
+    m_recorder.setCapacity(kDefaultRecorderRows); // also clears
+    m_window->trendPlot()->resetData();
+    m_window->analysisPanel()->resetData();
+    m_window->cursorPanel()->refresh();
+    QMetaObject::invokeMethod(m_worker, &PollWorker::resetTimeBase, Qt::QueuedConnection);
+    onRecordingReplaced();
+}
+
+void AppController::onRecordingReplaced()
+{
+    m_unsavedFrom.reset();
+    m_recoveryStale = false;
+    m_recovery->discard();
+    updateTitle();
+}
+
+void AppController::setRecoveryFolder(const QString &folder)
+{
+    delete m_recovery;
+    m_recovery = new RecoveryStore(folder, this);
+    connect(m_recovery, &RecoveryStore::failed, this, [this](const QString &error) {
+        m_recoveryStale = true; // try again at the next tick
+        if (m_recoveryErrorShown)
+            return;
+        m_recoveryErrorShown = true;
+        m_window->showStatusMessage(tr("Recovery file not saved: %1").arg(error));
+    });
+}
+
+void AppController::autosaveRecovery()
+{
+    if (!m_recoveryStale || !recordingDirty())
+        return;
+    if (m_recovery->save(currentProject(), m_recorder, currentCursors()))
+        m_recoveryStale = false;
 }
 
 std::optional<double> AppController::lastRowTime() const
@@ -888,6 +1111,25 @@ bool AppController::saveSessionDialog()
     if (QFileInfo(path).suffix().compare(QStringLiteral("mbsession"), Qt::CaseInsensitive) != 0)
         path += QStringLiteral(".mbsession");
 
+    QString error;
+    if (!saveSession(path, currentProject(), m_recorder, currentCursors(), &error)) {
+        warn(tr("Save session"),
+                             tr("Could not save \"%1\":\n%2").arg(path, error));
+        return false;
+    }
+    settings.setValue(QStringLiteral("session/dir"), QFileInfo(path).absolutePath());
+    m_sessionPath = path; // title (when no project file) and next default name
+    rememberRecentFile(path);
+    m_unsavedFrom.reset();
+    m_recoveryStale = false;
+    m_recovery->discard();
+    updateTitle();
+    m_window->showStatusMessage(tr("Session saved to %1").arg(QFileInfo(path).fileName()));
+    return true;
+}
+
+SessionCursors AppController::currentCursors() const
+{
     SessionCursors cursors;
     const PlotCursors *tc = m_window->trendPlot()->cursors();
     if (tc->hasC1())
@@ -902,33 +1144,13 @@ bool AppController::saveSessionDialog()
         if (const auto t = tc->cursor(n))
             cursors.trendExtra.insert(n, *t);
     }
-
-    QString error;
-    if (!saveSession(path, currentProject(), m_recorder, cursors, &error)) {
-        warn(tr("Save session"),
-                             tr("Could not save \"%1\":\n%2").arg(path, error));
-        return false;
-    }
-    settings.setValue(QStringLiteral("session/dir"), QFileInfo(path).absolutePath());
-    m_sessionPath = path; // title (when no project file) and next default name
-    if (m_sessionLoaded)
-        m_sessionDirty = false;
-    updateTitle();
-    m_window->showStatusMessage(tr("Session saved to %1").arg(QFileInfo(path).fileName()));
-    return true;
+    return cursors;
 }
 
 void AppController::openSessionDialog()
 {
     if (!maybeSave())
         return;
-    if (!m_sessionLoaded && m_recorder.size() > 0) {
-        const auto answer = ask(tr("Open session"),
-            tr("Opening a session replaces the current recording. Save it as a session first?"),
-            QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
-        if (answer == QMessageBox::Cancel || (answer == QMessageBox::Save && !saveSessionDialog()))
-            return;
-    }
     const QString dir = QSettings().value(QStringLiteral("session/dir")).toString();
     const QString path = openFileName(tr("Open session"), dir,
         tr("Modbus Control sessions (*.mbsession)") + QStringLiteral(";;") + tr("All files (*)"));
@@ -948,19 +1170,25 @@ bool AppController::loadSessionFile(const QString &path)
         return false;
     }
     QSettings().setValue(QStringLiteral("session/dir"), QFileInfo(path).absolutePath());
+    showSession(project, std::move(recording), cursors, path);
+    rememberRecentFile(path);
+    m_window->showStatusMessage(
+        tr("Session loaded: %n row(s) (offline)", nullptr, static_cast<int>(m_recorder.size())));
+    return true;
+}
 
+void AppController::showSession(const Project &project, Recorder &&recording,
+                                const SessionCursors &cursors, const QString &path)
+{
     m_connectPending = false;
-    // Samples already queued by the worker must not land in the loaded recording.
-    if (m_state != ConnectionState::Disconnected)
-        m_dropSamples = true;
-    applyProject(project); // also disconnects
+    applyProject(project); // also disconnects and drops samples still on their way
     m_recorder = std::move(recording);
     m_continuePending = false;
     m_timeOffset = 0.0;
     m_sessionLoaded = true;
-    m_sessionDirty = false;
     m_sessionPath = path;
     m_projectPath.clear();
+    onRecordingReplaced();
 
     TrendPlot *trend = m_window->trendPlot();
     trend->resetData();
@@ -987,9 +1215,6 @@ bool AppController::loadSessionFile(const QString &path)
         trend->cursors()->setCursor(it.key(), it.value());
 
     setModified(false);
-    m_window->showStatusMessage(
-        tr("Session loaded: %n row(s) (offline)", nullptr, static_cast<int>(m_recorder.size())));
-    return true;
 }
 
 bool AppController::prepareConnect()
@@ -1021,10 +1246,9 @@ bool AppController::prepareConnect()
         m_continuePending = true;
     } else {
         m_sessionLoaded = false;
-        m_sessionDirty = false;
         m_sessionPath.clear();
         m_timeOffset = 0.0;
-        updateTitle();
+        onRecordingReplaced();
     }
     // Make sure a time base reset (with its wall-clock time) follows even if the worker
     // already has a running clock; it is queued ahead of the connect request.
@@ -1047,8 +1271,7 @@ void AppController::onTimeBaseReset(const QDateTime &wall)
         // One all-NaN row breaks the trace between the old and the new samples.
         SampleBatch gap;
         gap.t = last + kGap;
-        m_recorder.append(gap);
-        m_sessionDirty = true;
+        m_recorder.append(gap); // not data: the session stays as saved until a sample arrives
         m_newData = true;
         updateTitle();
         return;
@@ -1057,7 +1280,6 @@ void AppController::onTimeBaseReset(const QDateTime &wall)
     m_timeOffset = 0.0;
     if (m_sessionLoaded) { // the loaded recording is being discarded (Clear data)
         m_sessionLoaded = false;
-        m_sessionDirty = false;
         m_sessionPath.clear();
         updateTitle();
     }
@@ -1069,6 +1291,7 @@ void AppController::onTimeBaseReset(const QDateTime &wall)
     m_window->analysisPanel()->resetData();
     m_window->cursorPanel()->refresh();
     m_newData = false;
+    onRecordingReplaced();
 }
 
 QMessageBox::StandardButton AppController::ask(const QString &title, const QString &text,
@@ -1098,9 +1321,66 @@ void AppController::runDialog(QDialog &dialog)
     m_prompts.exec(dialog);
 }
 
+void AppController::offerRecovery()
+{
+    QList<RecoveryStore::Abandoned> found = m_recovery->findAbandoned();
+    while (!found.isEmpty()) {
+        const RecoveryStore::Abandoned newest = found.takeFirst();
+        if (!QFile(newest.path).open(QIODevice::ReadOnly))
+            continue; // in use by a virus scanner or a backup: offered at the next start
+        Project project;
+        Recorder recording;
+        SessionCursors cursors;
+        QString error;
+        if (!loadSession(newest.path, project, recording, cursors, &error) || recording.size() == 0) {
+            if (error.isEmpty()) {
+                if (m_recovery->removeAbandoned(newest.path))
+                    m_window->showStatusMessage(tr("An empty recovery file was deleted"));
+                continue;
+            }
+            // It may be the only copy, e.g. written by a newer version: never deleted.
+            const QString kept = m_recovery->setAside(newest.path);
+            if (!kept.isEmpty()) { // empty: another copy took it meanwhile
+                warn(tr("Recover recording"),
+                     tr("A recovered recording could not be read:\n%1\n\nThe file was kept as \"%2\".")
+                         .arg(error, QDir::toNativeSeparators(kept)));
+            }
+            continue;
+        }
+
+        const QDateTime saved = newest.savedAt.toLocalTime();
+        const QString when = saved.date() == QDate::currentDate()
+                                 ? QLocale().toString(saved.time(), QLocale::ShortFormat)
+                                 : QLocale().toString(saved, QLocale::ShortFormat);
+        const double seconds = recording.timeAt(recording.size() - 1) - recording.timeAt(0);
+        const RecoveryChoice choice = m_prompts.recovery(
+            tr("Recover recording"),
+            tr("Modbus Control did not close normally. Restore the recording of %1 (%2)?")
+                .arg(when, durationText(seconds)));
+        if (choice == RecoveryChoice::Dismiss)
+            return;
+
+        if (choice == RecoveryChoice::Restore) {
+            showSession(project, std::move(recording), cursors, QString());
+            // Taken over after showSession(), which discards this copy's own recovery file. If
+            // another copy was faster the recording is restored all the same, from memory.
+            m_recoveryStale = !m_recovery->adopt(newest.path);
+            m_unsavedFrom = m_recorder.timeAt(0);
+            m_unsavedTo = *lastRowTime();
+            updateTitle();
+            m_window->showStatusMessage(tr("Recording restored (offline)"));
+            return; // recordings of other copies are offered at the next start
+        }
+        m_recovery->removeAbandoned(newest.path);
+    }
+}
+
 bool AppController::openProject(const QString &path)
 {
-    return loadFrom(path);
+    if (!loadFrom(path))
+        return false;
+    rememberRecentFile(path);
+    return true;
 }
 
 void AppController::exportImage()

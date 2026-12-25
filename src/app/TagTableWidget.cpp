@@ -343,7 +343,7 @@ TagTableWidget::TagTableWidget(TagTableModel *model, QWidget *parent)
     const int widths[TagTableModel::ColumnCount] = {140, 70, 70, 80, 70, 60, 60, 60, 70, 50,
                                                     60, 100, 90, 90, 70, 70, 70, 70, 90};
     for (int c = 0; c < TagTableModel::ColumnCount; ++c)
-        m_view->setColumnWidth(c, widths[c]);
+        m_view->setColumnWidth(c, std::max(widths[c], m_view->horizontalHeader()->sectionSizeHint(c)));
 
     m_view->setItemDelegateForColumn(TagTableModel::Area, new AreaDelegate(this));
     m_view->setItemDelegateForColumn(TagTableModel::Type, new TypeDelegate(this));

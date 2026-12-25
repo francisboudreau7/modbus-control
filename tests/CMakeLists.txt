@@ -14,7 +14,9 @@ endfunction()
 set(MC_TEST_PATH
   "PATH=path_list_prepend:${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS}"
   "PATH=path_list_prepend:${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/$<$<CONFIG:Debug>:debug/>bin"
-  "PATH=path_list_prepend:${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+  "PATH=path_list_prepend:${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+  # Otherwise QtTest sends its report to the debugger on Windows, and a failure shows no reason.
+  "QT_FORCE_STDERR_LOGGING=set:1")
 
 mc_add_qtest(tst_smoke LIBS mbcore)
 # Qt6Test is not pulled in by the app's deployment, so deploy it for the test binaries.
@@ -46,6 +48,9 @@ mc_add_qtest(tst_ultimate LIBS mbcore)
 mc_add_qtest(tst_writelog LIBS mbcore)
 mc_add_qtest(tst_language LIBS mbcore)
 mc_add_qtest(tst_portable LIBS mbcore)
+mc_add_qtest(tst_recentlist LIBS mbcore)
+mc_add_qtest(tst_recoverystore LIBS mbcore)
+mc_add_qtest(tst_stepwatch LIBS mbcore mbloop)
 target_compile_definitions(tst_language PRIVATE MC_TRANSLATIONS_DIR="${PROJECT_SOURCE_DIR}/translations")
 mc_add_qtest(tst_pollbits LIBS mbcore $<$<BOOL:${WIN32}>:ws2_32>)
 mc_add_qtest(tst_docslinks LIBS mbui)
@@ -73,7 +78,8 @@ foreach(name tst_tagtablemodel tst_cursorpanel tst_exportimage
              tst_exportcsvdialog tst_plotcursors tst_encodingdialog tst_encodingmonitor
              tst_richtext tst_addtagdialog tst_analysispanel tst_writelogpanel
              tst_numbertext tst_simulationdialog tst_closedlooppage
-             tst_labreport tst_ultimatepage tst_openlooppage)
+             tst_labreport tst_ultimatepage tst_openlooppage
+             tst_stepassistant tst_connectionbar)
   mc_add_qtest(${name} LIBS mbui)
   set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT_MODIFICATION
     "QT_QPA_PLATFORM=set:offscreen"
@@ -89,7 +95,19 @@ set_property(TEST tst_appcontroller APPEND PROPERTY ENVIRONMENT_MODIFICATION
   "QT_PLUGIN_PATH=set:${QT6_INSTALL_PREFIX}/${QT6_INSTALL_PLUGINS}")
 target_compile_definitions(tst_appcontroller PRIVATE
   MC_TEST_SERVER_PATH="$<TARGET_FILE:modbus_test_server>"
+  MC_LOOP_SIM_PATH="$<TARGET_FILE:modbus_loop_sim>"
   MC_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples")
+# About 100 s in a debug build: ctest runs it as three parts that can overlap.
+set(appcontroller_parts tst_appcontroller)
+foreach(part 2 3)
+  add_test(NAME tst_appcontroller_part${part} COMMAND tst_appcontroller)
+  get_test_property(tst_appcontroller ENVIRONMENT_MODIFICATION environment)
+  set_tests_properties(tst_appcontroller_part${part} PROPERTIES
+    ENVIRONMENT_MODIFICATION "${environment};MC_TEST_SHARD=set:${part}/3")
+  list(APPEND appcontroller_parts tst_appcontroller_part${part})
+endforeach()
+set_property(TEST tst_appcontroller APPEND PROPERTY ENVIRONMENT_MODIFICATION "MC_TEST_SHARD=set:1/3")
+set_tests_properties(${appcontroller_parts} PROPERTIES TIMEOUT 300)
 add_dependencies(tst_appcontroller modbus_test_server modbus_loop_sim)
 
 # SimulatorLauncher: starts the real Loop Simulator (headless, --port 0).

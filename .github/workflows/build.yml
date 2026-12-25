@@ -1,0 +1,130 @@
+name: Build and test
+
+# Builds Modbus Control on Windows and runs the tests. It publishes nothing.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - "mkdocs.yml"
+      - ".github/workflows/docs.yml"
+  pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - "mkdocs.yml"
+      - ".github/workflows/docs.yml"
+  schedule:
+    - cron: "17 5 * * 1" # every Monday: all the tests, stress tests included
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  QT_VERSION: "6.10.3"
+
+jobs:
+  build:
+    name: ${{ matrix.preset }}
+    runs-on: windows-2022
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [msvc-debug, msvc-release]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Cache Qt
+        id: qt
+        uses: actions/cache@v5
+        with:
+          path: C:\Qt
+          key: qt-${{ env.QT_VERSION }}-win64_msvc2022_64
+      - name: Install Qt
+        if: steps.qt.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          pip install aqtinstall
+          aqt install-qt windows desktop $env:QT_VERSION win64_msvc2022_64 -O C:\Qt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Cache libmodbus
+        uses: actions/cache@v5
+        with:
+          path: C:\vcpkg-cache
+          key: vcpkg-${{ hashFiles('vcpkg.json') }}
+      - name: Prepare vcpkg
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force C:\vcpkg-cache | Out-Null
+          # The runner's copy of vcpkg may be older than the version pinned in vcpkg.json.
+          $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
+          git -C $env:VCPKG_INSTALLATION_ROOT cat-file -e "$baseline^{commit}" 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            git -C $env:VCPKG_INSTALLATION_ROOT fetch --quiet origin
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
+          "VCPKG_DEFAULT_BINARY_CACHE=C:\vcpkg-cache" >> $env:GITHUB_ENV
+          exit 0
+
+      - name: Cache Qwt sources
+        id: qwt
+        uses: actions/cache@v5
+        with:
+          path: C:\qwt
+          key: qwt-${{ hashFiles('cmake/Qwt.cmake') }}
+      - name: Download Qwt sources
+        if: steps.qwt.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $text = Get-Content cmake/Qwt.cmake -Raw
+          $url = [regex]::Match($text, 'URL (https\S+)').Groups[1].Value
+          $sha = [regex]::Match($text, 'SHA256=([0-9a-f]{64})').Groups[1].Value
+          curl.exe --location --fail --silent --show-error --retry 5 --retry-all-errors -o qwt.zip $url
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash qwt.zip -Algorithm SHA256).Hash -ne $sha) { throw 'The Qwt archive does not match its checksum.' }
+          Expand-Archive qwt.zip -DestinationPath C:\qwt
+          Remove-Item qwt.zip
+
+      - name: Build
+        shell: pwsh
+        run: |
+          $qwt = (Get-ChildItem C:\qwt -Directory | Select-Object -First 1).FullName -replace '\\', '/'
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -version '[17.0,18.0)' -property installationPath -latest
+          "VCVARS=$vs\VC\Auxiliary\Build\vcvars64.bat" >> $env:GITHUB_ENV
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set VCPKG_ROOT=$env:VCPKG_ROOT&& cmake --preset ${{ matrix.preset }} -DFETCHCONTENT_SOURCE_DIR_QWT_SRC=$qwt && cmake --build --preset ${{ matrix.preset }}" | Tee-Object build.log
+          exit $LASTEXITCODE
+      - name: No compiler warnings in our code
+        shell: pwsh
+        run: |
+          # C5055 comes from a Qwt source file.
+          $warnings = @(Select-String -Path build.log -Pattern 'warning C\d+' | Where-Object { $_.Line -notmatch 'C5055' })
+          $warnings | ForEach-Object { $_.Line } | Select-Object -Unique
+          if ($warnings.Count -gt 0) { exit 1 }
+          exit 0
+
+      - name: Test
+        shell: pwsh
+        run: |
+          $skip = if ('${{ github.event_name }}' -in 'schedule', 'workflow_dispatch') { '' } else { '-LE stress' }
+          cmd /c "`"$env:VCVARS`" >nul && ctest --preset ${{ matrix.preset }} --timeout 300 -j 2 $skip"
+          exit $LASTEXITCODE
+
+      - name: Keep the logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ matrix.preset }}
+          path: |
+            build.log
+            build/${{ matrix.preset }}/Testing/Temporary/*.log
+          if-no-files-found: ignore
+          retention-days: 14
