@@ -29,7 +29,9 @@ add_library(mbcore STATIC
 )
 target_include_directories(mbcore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(mbcore PRIVATE MBCORE_VERSION="${PROJECT_VERSION}")
-target_link_libraries(mbcore PUBLIC Qt6::Core modbus PRIVATE mc_warnings)
+# SessionIO inflates recording data itself (the zlib that comes with Qt).
+find_package(Qt6 REQUIRED COMPONENTS ZlibPrivate)
+target_link_libraries(mbcore PUBLIC Qt6::Core modbus PRIVATE Qt6::ZlibPrivate mc_warnings)
 
 # v1.3.4 interface translations (see the top-level CMakeLists for update_translations): our
 # catalogs plus Qt's own French catalog (standard buttons), embedded as ":/i18n/<name>.qm".

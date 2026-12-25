@@ -1418,7 +1418,8 @@ std::optional<Project> projectFromJson(const QByteArray &json, QString *error)
     project.addressBase = static_cast<int>(base);
 
     qint64 storedNextId = 1;
-    if (!readInt(root, QStringLiteral("nextTagId"), QString(), 1, kMaxTagId, storedNextId, error))
+    // One above the highest tag id, so that a file with a tag at kMaxTagId can be read back.
+    if (!readInt(root, QStringLiteral("nextTagId"), QString(), 1, kMaxTagId + 1, storedNextId, error))
         return std::nullopt;
 
     const QJsonValue tagsValue = root.value(QStringLiteral("tags"));
