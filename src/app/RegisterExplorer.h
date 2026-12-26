@@ -17,7 +17,7 @@ namespace mb {
 /// Children (object names, for tests):
 /// - "areaCombo" (the four areas with areaLabel() texts, holding registers first), "startEdit" (shown
 ///   with the numbering base), "countSpin" (1..2000 registers / 1..8000 bits; 100 at start),
-///   "budgetSpin" "At most ... requests" (1..1000; 200 at start).
+///   "budgetSpin" "At most ... requests" (1..10000; 500 at start).
 /// - "readButton" "Read" (enabled while connected, with a valid range and no scan running),
 ///   "stopButton" "Stop" (while a scan runs), "progressBar".
 /// - "resultTable" (QTableView over a model, read-only, extended row selection): "Address" ("HR 100"),

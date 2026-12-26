@@ -16,6 +16,7 @@
 #include "QuickWritePanel.h"
 #include "Recorder.h"
 #include "RecoveryStore.h"
+#include "RegisterExplorer.h"
 #include "SessionIO.h"
 #include "SimulationCatalog.h"
 #include "SimulationDialog.h"
@@ -729,6 +730,148 @@ private slots:
         QVERIFY2(d.warnings.first().contains(QStringLiteral("would overlap 'Other' (HR 699-700)")),
                  qPrintable(d.warnings.first()));
         d.warnings.clear();
+        noUnexpected();
+    }
+
+    // ---- Explore registers -------------------------------------------------------------------
+
+private:
+    RegisterExplorer *openExplorer()
+    {
+        win->actions().exploreRegisters->trigger();
+        return ctl->m_explorer;
+    }
+
+    template<typename T>
+    static T *child(RegisterExplorer *explorer, const char *name)
+    {
+        return explorer->findChild<T *>(QLatin1String(name));
+    }
+
+    /// Shows a scan of HR 300-302 without waiting for the worker.
+    static void showScan(RegisterExplorer *explorer)
+    {
+        ScanResult result;
+        result.start = 300;
+        result.cells = {{ScanCell::State::Value, 0x4248, 0}, {ScanCell::State::Value, 0, 0},
+                        {ScanCell::State::Value, 7, 0}};
+        result.complete = true;
+        explorer->setConnected(true);
+        child<QPushButton>(explorer, "readButton")->click();
+        explorer->onScanFinished(result);
+    }
+
+    static void selectRows(RegisterExplorer *explorer, int first, int last)
+    {
+        auto *table = child<QTableView>(explorer, "resultTable");
+        table->selectionModel()->select(
+            QItemSelection(table->model()->index(first, 0), table->model()->index(last, 0)),
+            QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    }
+
+private slots:
+    void exploreRegistersOpensOneWindowThatFollowsTheApplication()
+    {
+        QVERIFY(!ctl->m_explorer);
+        RegisterExplorer *explorer = openExplorer();
+        QVERIFY(explorer);
+        QVERIFY(explorer->isVisible());
+        QVERIFY(!explorer->isModal());
+        QCOMPARE(explorer->parentWidget(), win.get());
+        explorer->close();
+        QCOMPARE(openExplorer(), explorer);
+        QVERIFY(explorer->isVisible());
+
+        auto *read = child<QPushButton>(explorer, "readButton");
+        auto *start = child<QLineEdit>(explorer, "startEdit");
+        QVERIFY(!read->isEnabled()); // not connected
+        const QString shown = start->text();
+        const bool oneBased = win->actions().oneBasedAddresses->isChecked();
+        win->actions().oneBasedAddresses->trigger();
+        QCOMPARE(start->text().toInt(), shown.toInt() + (oneBased ? -1 : 1));
+        ctl->setAddressBase(oneBased ? 1 : 0); // as loading a project does
+        QCOMPARE(start->text(), shown);
+        noUnexpected();
+    }
+
+    void exploreRegistersScanGoesToTheWorkerAndBack()
+    {
+        RegisterExplorer *explorer = openExplorer();
+        auto *read = child<QPushButton>(explorer, "readButton");
+        auto *summary = child<QLabel>(explorer, "summaryLabel");
+        // Offline, as if the connection had just gone: the worker answers "not connected".
+        explorer->setConnected(true);
+        read->click();
+        QVERIFY(ctl->m_scanRequest != 0);
+        QTRY_VERIFY_WITH_TIMEOUT(summary->text().contains(QStringLiteral("Not connected")), 5000);
+        QCOMPARE(ctl->m_scanRequest, quint64(0));
+        explorer->setConnected(false);
+
+        connectLive();
+        QVERIFY(read->isEnabled());
+        child<QSpinBox>(explorer, "countSpin")->setValue(10);
+        read->click();
+        QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 8000);
+        QVERIFY2(summary->text().startsWith(QStringLiteral("10 address(es)")), qPrintable(summary->text()));
+        disconnectLive();
+        QVERIFY(!read->isEnabled());
+        noUnexpected();
+    }
+
+    void exploreRegistersCreatesATagThroughTheAddDialog()
+    {
+        const int rows = model()->rowCount();
+        RegisterExplorer *explorer = openExplorer();
+        showScan(explorer);
+        selectRows(explorer, 0, 1);
+        d.onExec = [explorer](QDialog &dialog) {
+            auto *dlg = qobject_cast<AddTagDialog *>(&dialog);
+            QVERIFY(dlg);
+            QCOMPARE(dlg->parentWidget(), explorer);
+            QCOMPARE(dlg->tag().address, quint16(300));
+            QVERIFY(dlg->tag().type == ValueType::Float32);
+            QVERIFY(!dlg->tag().writable);
+            dlg->accept();
+        };
+        child<QPushButton>(explorer, "createTagButton")->click();
+        QCOMPARE(d.execCount, 1);
+        QCOMPARE(model()->rowCount(), rows + 1);
+        const Tag &added = model()->tagAt(rows);
+        QCOMPARE(added.address, quint16(300));
+        QVERIFY(added.area == Area::HoldingRegister);
+        QVERIFY(added.type == ValueType::Float32);
+        QVERIFY(added.byteOrder == ByteOrder::ABCD);
+        QCOMPARE(win->tagTable()->selectedRows(), QList<int>{rows});
+        QVERIFY(modified());
+
+        // The same register again: the dialog shows the overlap and Cancel adds nothing.
+        d.onExec = [](QDialog &dialog) { dialog.reject(); };
+        child<QPushButton>(explorer, "createTagButton")->click();
+        QCOMPARE(model()->rowCount(), rows + 1);
+        noUnexpected();
+    }
+
+    void exploreRegistersRespectsTheTeacherLock()
+    {
+        const int rows = model()->rowCount();
+        win->actions().lockTags->trigger();
+        RegisterExplorer *explorer = openExplorer(); // created while locked
+        showScan(explorer);
+        selectRows(explorer, 2, 2);
+        auto *create = child<QPushButton>(explorer, "createTagButton");
+        QVERIFY(!create->isEnabled());
+        QVERIFY(create->toolTip().contains(QStringLiteral("locked")));
+        Tag prototype;
+        prototype.address = 302;
+        emit explorer->createTagRequested(prototype); // no dialog either
+        QCOMPARE(d.execCount, 0);
+        QCOMPARE(model()->rowCount(), rows);
+
+        d.answers << QMessageBox::Yes; // unlock
+        win->actions().lockTags->trigger();
+        QVERIFY(create->isEnabled());
+        win->actions().lockTags->trigger();
+        QVERIFY(!create->isEnabled());
         noUnexpected();
     }
 
