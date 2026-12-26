@@ -370,7 +370,6 @@ ModbusResult receiveReply(int fd, const QByteArray &request, int timeoutMs, Rece
 {
     const QDeadlineTimer replyDeadline(timeoutMs, Qt::PreciseTimer);
     const quint16 transactionId = word(request.constData());
-    const int unitId = static_cast<quint8>(request.at(6));
     char frame[kMaxFrame];
 
     for (int late = 0; late <= kMaxLateReplies; ++late) {
@@ -406,15 +405,10 @@ ModbusResult receiveReply(int fd, const QByteArray &request, int timeoutMs, Rece
 
         received.bytes = QByteArray(frame, need);
         received.complete = true;
-        const int replyUnit = static_cast<quint8>(frame[kLengthEnd]);
-        ModbusResult result;
-        // Gateways and simple devices answer the "any unit" ids 0 and 255 with their own.
-        if (replyUnit != unitId && unitId != 0 && unitId != 255) {
-            result = malformed(QCoreApplication::translate("mb::ModbusConnection", "wrong unit id"));
-        } else {
-            replyPdu = received.bytes.mid(kLengthEnd + 1);
-            result = checkPdu(request.mid(kLengthEnd + 1), replyPdu);
-        }
+        // The unit id is not checked: some devices always answer with their own, and the
+        // transaction id already tells which request this answers.
+        replyPdu = received.bytes.mid(kLengthEnd + 1);
+        const ModbusResult result = checkPdu(request.mid(kLengthEnd + 1), replyPdu);
         received.garbled = !result.ok() && result.error != ModbusError::Exception;
         return result;
     }

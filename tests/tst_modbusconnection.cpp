@@ -160,8 +160,8 @@ private slots:
     void pauseInsideAReply();
     void closeDuringAReply_data();
     void closeDuringAReply();
-    void unitIdRules_data();
-    void unitIdRules();
+    void anyUnitIdIsAccepted_data();
+    void anyUnitIdIsAccepted();
     void observerIsOptional();
     void refusedRequestsAreNotRecorded();
 };
@@ -280,7 +280,6 @@ void TstModbusConnection::malformedReply_data()
     row("length 255", Request::Read, "invalid length field", change(5, 255));
     row("length high byte", Request::Read, "invalid length field", change(4, 1));
     row("length too short", Request::Read, "wrong length", change(5, 6));
-    row("unit id", Request::Read, "wrong unit id", change(6, 2));
     row("function", Request::Read, "wrong function code", change(7, 4));
     row("exception of another function", Request::Read, "wrong function code", pdu("84 02"));
     row("long exception", Request::Read, "wrong length", pdu("83 02 00"));
@@ -562,37 +561,33 @@ void TstModbusConnection::closeDuringAReply()
     QVERIFY(rig.readsWell());
 }
 
-void TstModbusConnection::unitIdRules_data()
+void TstModbusConnection::anyUnitIdIsAccepted_data()
 {
     QTest::addColumn<int>("asked");
     QTest::addColumn<int>("answered");
-    QTest::addColumn<bool>("accepted");
-    QTest::newRow("same") << 17 << 17 << true;
-    QTest::newRow("another") << 17 << 18 << false;
-    QTest::newRow("0 for a normal one") << 17 << 0 << false;
-    QTest::newRow("255 for a normal one") << 17 << 255 << false;
-    QTest::newRow("asked 0, same") << 0 << 0 << true;
-    QTest::newRow("asked 0, own id") << 0 << 7 << true;
-    QTest::newRow("asked 255, same") << 255 << 255 << true;
-    QTest::newRow("asked 255, own id") << 255 << 1 << true;
+    QTest::newRow("same") << 17 << 17;
+    QTest::newRow("another") << 17 << 18;
+    QTest::newRow("0 for a normal one") << 17 << 0;
+    QTest::newRow("255 for a normal one") << 17 << 255;
+    QTest::newRow("asked 0, own id") << 0 << 7;
+    QTest::newRow("asked 255, own id") << 255 << 1;
 }
 
-void TstModbusConnection::unitIdRules()
+// Some devices always answer with their own unit id. The record shows what they sent.
+void TstModbusConnection::anyUnitIdIsAccepted()
 {
     QFETCH(int, asked);
     QFETCH(int, answered);
-    QFETCH(bool, accepted);
     Rig rig;
     QVERIFY(rig.start(asked));
     rig.answer([answered](const QByteArray &request) {
         return FakeReply{withByte(validReply(request), 6, answered)};
     });
     QList<quint16> out;
-    const ModbusResult r = rig.read(out);
+    QVERIFY(rig.read(out).ok());
+    QCOMPARE(out, (QList<quint16>{5, 6}));
     QCOMPARE(static_cast<quint8>(rig.records.last().request.at(6)), quint8(asked));
-    QCOMPARE(r.ok(), accepted);
-    if (!accepted)
-        QCOMPARE(r.message, QStringLiteral("Malformed reply: wrong unit id"));
+    QCOMPARE(static_cast<quint8>(rig.records.last().reply.at(6)), quint8(answered));
 }
 
 void TstModbusConnection::observerIsOptional()

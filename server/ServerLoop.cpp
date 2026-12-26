@@ -88,6 +88,185 @@ bool discardBytes(int fd, int count)
     return true;
 }
 
+unsigned be16(const unsigned char *p)
+{
+    return (unsigned(p[0]) << 8) | unsigned(p[1]);
+}
+
+/// Addresses first..first + count - 1 of one area, as touched by a request.
+struct Access
+{
+    RegisterArea area = RegisterArea::Holding;
+    unsigned first = 0;
+    unsigned count = 0;
+    bool write = false;
+};
+
+/// What a request that passed preflightException() reads and writes: up to two ranges.
+/// `pdu` points after the function code.
+int requestAccesses(unsigned fc, const unsigned char *pdu, int pduLen, Access (&out)[2])
+{
+    if (pduLen < 4) {
+        return 0; // no address (report slave id)
+    }
+    const unsigned first = be16(pdu);
+    const unsigned second = be16(pdu + 2);
+    switch (fc) {
+    case MODBUS_FC_READ_COILS:
+        out[0] = {RegisterArea::Coil, first, second, false};
+        return 1;
+    case MODBUS_FC_READ_DISCRETE_INPUTS:
+        out[0] = {RegisterArea::Discrete, first, second, false};
+        return 1;
+    case MODBUS_FC_READ_HOLDING_REGISTERS:
+        out[0] = {RegisterArea::Holding, first, second, false};
+        return 1;
+    case MODBUS_FC_READ_INPUT_REGISTERS:
+        out[0] = {RegisterArea::Input, first, second, false};
+        return 1;
+    case MODBUS_FC_WRITE_SINGLE_COIL:
+        out[0] = {RegisterArea::Coil, first, 1, true};
+        return 1;
+    case MODBUS_FC_WRITE_SINGLE_REGISTER:
+    case MODBUS_FC_MASK_WRITE_REGISTER:
+        out[0] = {RegisterArea::Holding, first, 1, true};
+        return 1;
+    case MODBUS_FC_WRITE_MULTIPLE_COILS:
+        out[0] = {RegisterArea::Coil, first, second, true};
+        return 1;
+    case MODBUS_FC_WRITE_MULTIPLE_REGISTERS:
+        out[0] = {RegisterArea::Holding, first, second, true};
+        return 1;
+    case MODBUS_FC_WRITE_AND_READ_REGISTERS:
+        if (pduLen < 8) {
+            return 0;
+        }
+        out[0] = {RegisterArea::Holding, first, second, false};
+        out[1] = {RegisterArea::Holding, be16(pdu + 4), be16(pdu + 6), true};
+        return 2;
+    default:
+        return 0;
+    }
+}
+
+unsigned areaSize(const ServerConfig &config, RegisterArea area)
+{
+    switch (area) {
+    case RegisterArea::Holding:
+        return unsigned(config.holdingCount);
+    case RegisterArea::Input:
+        return unsigned(config.inputCount);
+    case RegisterArea::Coil:
+        return unsigned(config.coilCount);
+    case RegisterArea::Discrete:
+        return unsigned(config.discreteCount);
+    }
+    return 0;
+}
+
+bool addressExists(const ServerConfig &config, RegisterArea area, unsigned address)
+{
+    return address < areaSize(config, area)
+        && std::none_of(config.holes.cbegin(), config.holes.cend(), [area, address](const AddressHole &hole) {
+               return hole.area == area && address >= hole.from && address <= hole.to;
+           });
+}
+
+/// Why a range does not exist as a whole, or an empty string when it does.
+QByteArray missingReason(const ServerConfig &config, const Access &access)
+{
+    const unsigned last = access.first + access.count - 1;
+    const AddressHole *lowest = nullptr;
+    for (const AddressHole &hole : config.holes) {
+        if (hole.area == access.area && access.first <= hole.to && last >= hole.from
+            && (!lowest || hole.from < lowest->from)) {
+            lowest = &hole;
+        }
+    }
+    if (lowest) {
+        return "touches missing addresses " + QByteArray::number(lowest->from) + '-' + QByteArray::number(lowest->to);
+    }
+    const unsigned size = areaSize(config, access.area);
+    if (last >= size) {
+        return "goes past the last address (" + QByteArray::number(size - 1) + ')';
+    }
+    return {};
+}
+
+/// Answers a request that touches missing addresses as if they held 0 / OFF: libmodbus replies
+/// from a temporary mapping of just the requested addresses, then what was written to existing
+/// addresses is copied back. `query` is changed. False when the reply could not be sent.
+bool replyWithZeros(modbus_t *ctx, unsigned char *query, int length, const Access *accesses, int count,
+                    const ServerConfig &config, modbus_mapping_t *real)
+{
+    const RegisterArea area = accesses[0].area;
+    unsigned lo = accesses[0].first;
+    unsigned hi = accesses[0].first + accesses[0].count; // one past the last
+    for (int i = 1; i < count; ++i) {
+        lo = std::min(lo, accesses[i].first);
+        hi = std::max(hi, accesses[i].first + accesses[i].count);
+    }
+    const unsigned size = hi - lo;
+    auto sizeIn = [area, size](RegisterArea a) { return a == area ? size : 0u; };
+    auto startIn = [area, lo](RegisterArea a) { return a == area ? lo : 0u; };
+    modbus_mapping_t *part = modbus_mapping_new_start_address(
+        startIn(RegisterArea::Coil), sizeIn(RegisterArea::Coil), startIn(RegisterArea::Discrete),
+        sizeIn(RegisterArea::Discrete), startIn(RegisterArea::Holding), sizeIn(RegisterArea::Holding),
+        startIn(RegisterArea::Input), sizeIn(RegisterArea::Input));
+    if (!part) {
+        return false;
+    }
+
+    auto copy = [area](modbus_mapping_t *from, unsigned fromIndex, modbus_mapping_t *to, unsigned toIndex) {
+        switch (area) {
+        case RegisterArea::Holding:
+            to->tab_registers[toIndex] = from->tab_registers[fromIndex];
+            break;
+        case RegisterArea::Input:
+            to->tab_input_registers[toIndex] = from->tab_input_registers[fromIndex];
+            break;
+        case RegisterArea::Coil:
+            to->tab_bits[toIndex] = from->tab_bits[fromIndex];
+            break;
+        case RegisterArea::Discrete:
+            to->tab_input_bits[toIndex] = from->tab_input_bits[fromIndex];
+            break;
+        }
+    };
+    for (unsigned address = lo; address < hi; ++address) {
+        if (addressExists(config, area, address)) {
+            copy(real, address, part, address - lo);
+        }
+    }
+
+    // FC23 writes before it reads: a value sent to a missing address must not be read back.
+    const int hl = modbus_get_header_length(ctx);
+    if (query[hl] == MODBUS_FC_WRITE_AND_READ_REGISTERS) {
+        const Access &write = accesses[1];
+        unsigned char *data = query + hl + 10;
+        for (unsigned i = 0; i < write.count; ++i) {
+            if (!addressExists(config, area, write.first + i)) {
+                data[2 * i] = 0;
+                data[2 * i + 1] = 0;
+            }
+        }
+    }
+
+    const bool sent = modbus_reply(ctx, query, length, part) != -1;
+    for (int i = 0; i < count; ++i) {
+        if (!accesses[i].write) {
+            continue;
+        }
+        for (unsigned address = accesses[i].first; address < accesses[i].first + accesses[i].count; ++address) {
+            if (addressExists(config, area, address)) {
+                copy(part, address - lo, real, address);
+            }
+        }
+    }
+    modbus_mapping_free(part);
+    return sent;
+}
+
 /// Exception that a request must get without libmodbus' help (0 = let libmodbus answer). For an
 /// illegal number of values and for an unknown function libmodbus replies only after sleeping its
 /// 500 ms response timeout and flushing the socket (it blocks this single-threaded server and
@@ -95,7 +274,6 @@ bool discardBytes(int fd, int count)
 /// code, `pduLen` bytes.
 int preflightException(unsigned fc, const unsigned char *pdu, int pduLen)
 {
-    auto be16 = [](const unsigned char *p) { return (unsigned(p[0]) << 8) | unsigned(p[1]); };
     switch (fc) {
     case MODBUS_FC_READ_COILS:
     case MODBUS_FC_READ_DISCRETE_INPUTS: {
@@ -156,7 +334,6 @@ bool splitsPair(const QSet<unsigned> &pairStarts, unsigned first, unsigned count
 bool splitsRequest(unsigned fc, const unsigned char *pdu, int pduLen, const QSet<unsigned> &holdingPairs,
                    const QSet<unsigned> &inputPairs)
 {
-    auto be16 = [](const unsigned char *p) { return (unsigned(p[0]) << 8) | unsigned(p[1]); };
     switch (fc) {
     case MODBUS_FC_READ_HOLDING_REGISTERS:
         return pduLen >= 4 && splitsPair(holdingPairs, be16(pdu), be16(pdu + 2));
@@ -262,6 +439,12 @@ bool ServerLoop::start(QString *error)
         if (registerCount(binding.format) == 2) {
             m_inputPairs.insert(binding.inputAddress);
         }
+    }
+    for (const quint16 address : std::as_const(m_config.holdingPairs)) {
+        m_holdingPairs.insert(address);
+    }
+    for (const quint16 address : std::as_const(m_config.inputPairs)) {
+        m_inputPairs.insert(address);
     }
 
 #ifdef _WIN32
@@ -526,6 +709,74 @@ int ServerLoop::run(const std::atomic<bool> &stop)
                 continue;
             }
             const int hl = modbus_get_header_length(m_ctx);
+            // Order of the checks: malformed request and count limits (exception 3), then addresses,
+            // then split 32-bit values.
+            Access accesses[2];
+            int accessCount = 0;
+            if (rc > hl) {
+                const unsigned fc = query[static_cast<size_t>(hl)];
+                const unsigned char *pdu = query.data() + hl + 1;
+                const int exception = preflightException(fc, pdu, rc - hl - 1);
+                if (exception != 0) {
+                    if (modbus_reply_exception(m_ctx, query.data(), static_cast<unsigned>(exception)) == -1) {
+                        closeClient(fd, "reply failed");
+                    }
+                    continue;
+                }
+                accessCount = requestAccesses(fc, pdu, rc - hl - 1, accesses);
+            }
+
+            // Reads longer than the device allows. Only the first range of a request is a read.
+            if (accessCount > 0 && !accesses[0].write) {
+                const bool bits = accesses[0].area == RegisterArea::Coil || accesses[0].area == RegisterArea::Discrete;
+                const int limit = bits ? m_config.maxReadBits : m_config.maxReadRegisters;
+                if (accesses[0].count > unsigned(limit)) {
+                    std::printf("[%d]   refused: illegal data value (exception 3), longer than %s (%d)\n", fd,
+                                bits ? "maxReadBits" : "maxReadRegisters", limit);
+                    std::fflush(stdout);
+                    if (modbus_reply_exception(m_ctx, query.data(), MODBUS_EXCEPTION_ILLEGAL_DATA_VALUE) == -1) {
+                        closeClient(fd, "reply failed");
+                    }
+                    continue;
+                }
+            }
+
+            // Missing addresses. Without holes and in exception mode libmodbus refuses what goes
+            // past the end of an area by itself.
+            bool zeros = false;
+            if (!m_config.holes.isEmpty() || m_config.badAddress != BadAddress::Exception) {
+                QByteArray reason;
+                for (int i = 0; i < accessCount && reason.isEmpty(); ++i) {
+                    reason = missingReason(m_config, accesses[i]);
+                }
+                if (!reason.isEmpty()) {
+                    // A coil value that is neither ON nor OFF is malformed, wherever it goes.
+                    if (query[static_cast<size_t>(hl)] == MODBUS_FC_WRITE_SINGLE_COIL
+                        && be16(query.data() + hl + 3) != 0xFF00u && be16(query.data() + hl + 3) != 0) {
+                        if (modbus_reply_exception(m_ctx, query.data(), MODBUS_EXCEPTION_ILLEGAL_DATA_VALUE) == -1) {
+                            closeClient(fd, "reply failed");
+                        }
+                        continue;
+                    }
+                    if (m_config.badAddress == BadAddress::Silent) {
+                        std::printf("[%d]   refused: silent: no reply, %s\n", fd, reason.constData());
+                        std::fflush(stdout);
+                        continue;
+                    }
+                    if (m_config.badAddress == BadAddress::Exception) {
+                        std::printf("[%d]   refused: illegal data address (exception 2), %s\n", fd,
+                                    reason.constData());
+                        std::fflush(stdout);
+                        if (modbus_reply_exception(m_ctx, query.data(), MODBUS_EXCEPTION_ILLEGAL_DATA_ADDRESS)
+                            == -1) {
+                            closeClient(fd, "reply failed");
+                        }
+                        continue;
+                    }
+                    zeros = true;
+                }
+            }
+
             if (m_config.strict32Bit && rc > hl
                 && splitsRequest(query[hl], query.data() + hl + 1, rc - hl - 1, m_holdingPairs, m_inputPairs)) {
                 // Refused requests are always noted, even without -v or --log-writes.
@@ -536,14 +787,11 @@ int ServerLoop::run(const std::atomic<bool> &stop)
                 }
                 continue;
             }
-            if (rc > hl) {
-                const int exception = preflightException(query[hl], query.data() + hl + 1, rc - hl - 1);
-                if (exception != 0) {
-                    if (modbus_reply_exception(m_ctx, query.data(), static_cast<unsigned>(exception)) == -1) {
-                        closeClient(fd, "reply failed");
-                    }
-                    continue;
+            if (zeros) {
+                if (!replyWithZeros(m_ctx, query.data(), rc, accesses, accessCount, m_config, m_mapping)) {
+                    closeClient(fd, "reply failed");
                 }
+                continue;
             }
             if (modbus_reply(m_ctx, query.data(), rc, m_mapping) == -1) {
                 closeClient(fd, "reply failed");

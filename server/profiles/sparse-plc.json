@@ -1,0 +1,50 @@
+{
+  "host": "127.0.0.1",
+  "port": 1502,
+  "unitId": 1,
+  "holdingCount": 200,
+  "inputCount": 120,
+  "coilCount": 64,
+  "discreteCount": 64,
+  "maxReadRegisters": 64,
+  "badAddress": "exception",
+  "holes": [
+    { "area": "holding",  "from": 10,  "to": 39 },
+    { "area": "holding",  "from": 46,  "to": 99 },
+    { "area": "holding",  "from": 180, "to": 199 },
+    { "area": "input",    "from": 8,   "to": 15 },
+    { "area": "input",    "from": 100, "to": 119 },
+    { "area": "coil",     "from": 8,   "to": 15 },
+    { "area": "coil",     "from": 24,  "to": 63 },
+    { "area": "discrete", "from": 4,   "to": 15 },
+    { "area": "discrete", "from": 24,  "to": 63 }
+  ],
+  "holding": [
+    { "address": 0,   "value": 450 },
+    { "address": 1,   "value": 120 },
+    { "address": 2,   "value": 30 },
+    { "address": 3,   "value": 800 },
+    { "address": 4,   "value": 200 },
+    { "address": 40,  "value": 12873, "format": "uint32" },
+    { "address": 42,  "value": 1,     "format": "uint16" },
+    { "address": 44,  "value": 21.5,  "format": "float32" },
+    { "address": 100, "value": 1000 }
+  ],
+  "signals": [
+    { "input": 0,  "kind": "lag",      "source": 0, "tauS": 8, "deadTimeS": 2 },
+    { "input": 1,  "kind": "noise",    "amplitude": 3,   "offset": 215 },
+    { "input": 2,  "kind": "sine",     "amplitude": 40,  "offset": 500, "periodS": 30 },
+    { "input": 3,  "kind": "counter" },
+    { "input": 16, "kind": "sine",     "amplitude": 0.4, "offset": 4.2,  "periodS": 20, "format": "float32" },
+    { "input": 18, "kind": "triangle", "amplitude": 2,   "offset": 12.5, "periodS": 45, "format": "float32" }
+  ],
+  "coils": [
+    { "address": 0, "value": true },
+    { "address": 16, "value": false }
+  ],
+  "bitSignals": [
+    { "discrete": 0,  "kind": "echo", "coil": 0 },
+    { "discrete": 1,  "kind": "echo", "coil": 1 },
+    { "discrete": 16, "kind": "square", "periodS": 6 }
+  ]
+}

@@ -48,9 +48,11 @@ struct ModbusResult {
 /// Thin RAII wrapper around one libmodbus TCP context. Not thread-safe: use from one
 /// thread only (PollWorker's thread). Protocol limits: read count 1..125, write
 /// multiple count 1..123; bits (v1.3.4): read count 1..2000, write multiple count 1..1968.
-/// A reply that is not a correct answer to the request (another transaction, unit or function, a
-/// wrong length or byte count, a write echoed with other values) gives ModbusError::Other with a
-/// message that starts with "Malformed reply: ", and never a value.
+/// A reply that is not a correct answer to the request (another function, a wrong length or byte
+/// count, a write echoed with other values) gives ModbusError::Other with a message that starts with
+/// "Malformed reply: ", and never a value. A reply with another transaction id is the late answer to
+/// an earlier request: it is skipped. A reply with another unit id is accepted (some devices always
+/// answer with their own).
 class ModbusConnection
 {
 public:

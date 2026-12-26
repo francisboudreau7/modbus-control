@@ -4,9 +4,9 @@
 // Checks: a bad reply gives an error and no data, a write with a bad reply is never reported OK,
 // and the next good request (or poll) recovers. A mutated reply can still be a valid reply (other
 // data, a flipped data bit): the test computes that from the bytes sent and then expects exactly
-// the values of those bytes. A valid reply has protocol id 0, the request's transaction id, unit
-// id and function code, an MBAP length that fits it exactly and the right byte count (or the echo
-// of a write). Well-formed replies with another transaction id before it are skipped.
+// the values of those bytes. A valid reply has protocol id 0, the request's transaction id and
+// function code, any unit id, an MBAP length that fits it exactly and the right byte count (or the
+// echo of a write). Well-formed replies with another transaction id before it are skipped.
 
 #include "FakeModbusDevice.h"
 #include "PollWorker.h"
@@ -225,7 +225,7 @@ Verdict judge(const QByteArray &request, const FakeReply &reply, int count)
         s.remove(0, 6 + be(s, 4));
     }
     s.truncate(6 + be(s, 4));
-    if (s.size() < 9 || s[6] != request[6])
+    if (s.size() < 9)
         return v;
     const int fc = static_cast<quint8>(request[7]);
     const int got = static_cast<quint8>(s[7]);

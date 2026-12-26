@@ -75,6 +75,8 @@ set_property(TEST tst_loopwindow tst_flowprocess tst_temperatureprocess APPEND P
 mc_add_qtest(tst_signalgen LIBS mbsim)
 mc_add_qtest(tst_serverconfig LIBS mbsim)
 mc_add_qtest(tst_requestlog LIBS mbsim)
+target_compile_definitions(tst_serverconfig PRIVATE
+  MC_SERVER_PROFILES_DIR="${PROJECT_SOURCE_DIR}/server/profiles")
 
 # UI tests run on the offscreen platform plugin from the Qt install.
 foreach(name tst_tagtablemodel tst_cursorpanel tst_exportimage
@@ -155,6 +157,7 @@ set_tests_properties(tst_physicsrules PROPERTIES LABELS rules)
 mc_add_qtest(tst_fuzz_servers LIBS mbloop mbsim mctestsupport)
 mc_add_qtest(tst_fuzz_client LIBS mbcore mctestsupport)
 mc_add_qtest(tst_modbusconnection LIBS mbcore mctestsupport)
+mc_add_qtest(tst_serverprofiles LIBS mbsim mctestsupport)
 mc_add_qtest(tst_fuzz_files LIBS mbcore mbloop mbsim mctestsupport)
 target_compile_definitions(tst_fuzz_files PRIVATE
   MC_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples"
