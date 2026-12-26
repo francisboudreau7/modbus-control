@@ -8,6 +8,7 @@
 #include <QJsonParseError>
 #include <QSaveFile>
 #include <QtEndian>
+#include <QtZlib/zlib.h>
 
 #include <algorithm>
 #include <cmath>
@@ -34,6 +35,35 @@ QByteArray encodeDoubles(const double *values, qsizetype count)
     return qCompress(raw).toBase64();
 }
 
+/// Inflates qCompress() data (4 bytes of size, then a zlib stream). Stops once more than `limit`
+/// bytes came out; nullopt when the stream is damaged or ends early. Used instead of
+/// qUncompress(), which aborts the process on a stream that ends early or asks for a preset
+/// dictionary.
+std::optional<QByteArray> inflateData(const QByteArray &packed, qsizetype limit)
+{
+    if (packed.size() <= 4)
+        return std::nullopt;
+    z_stream stream = {};
+    if (inflateInit(&stream) != Z_OK)
+        return std::nullopt;
+    stream.next_in = reinterpret_cast<Bytef *>(const_cast<char *>(packed.constData() + 4));
+    stream.avail_in = static_cast<uInt>(packed.size() - 4);
+
+    QByteArray out;
+    char chunk[16384];
+    int result = Z_OK;
+    while (result == Z_OK && out.size() <= limit) {
+        stream.next_out = reinterpret_cast<Bytef *>(chunk);
+        stream.avail_out = sizeof chunk;
+        result = inflate(&stream, Z_NO_FLUSH);
+        out.append(chunk, qsizetype(sizeof chunk - stream.avail_out));
+    }
+    inflateEnd(&stream);
+    if (result != Z_STREAM_END && out.size() <= limit)
+        return std::nullopt;
+    return out;
+}
+
 /// Decodes a <data> string into exactly `rows` doubles. Returns false on any problem.
 bool decodeDoubles(const QJsonValue &v, qsizetype rows, QList<double> &out, QString &err)
 {
@@ -50,12 +80,14 @@ bool decodeDoubles(const QJsonValue &v, qsizetype rows, QList<double> &out, QStr
     out.clear();
     if (rows == 0)
         return true;
-    const QByteArray raw = qUncompress(*b64);
-    if (raw.isEmpty()) {
+    const qsizetype bytes = rows * qsizetype(sizeof(double));
+    const std::optional<QByteArray> inflated = inflateData(*b64, bytes);
+    if (!inflated || inflated->isEmpty()) {
         err = QCoreApplication::translate("mb::SessionIO", "Invalid compressed data");
         return false;
     }
-    if (raw.size() != rows * qsizetype(sizeof(double))) {
+    const QByteArray &raw = *inflated;
+    if (raw.size() != bytes) {
         err = QCoreApplication::translate("mb::SessionIO", "Data size does not match the row count");
         return false;
     }

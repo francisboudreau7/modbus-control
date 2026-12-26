@@ -534,6 +534,17 @@ void LoopServer::run()
             if (rc <= hl) {
                 continue;
             }
+            // Only protocol id 0 is Modbus; libmodbus would echo any other id in its reply.
+            if (be16(query.data() + 2) != 0) {
+                closeClient(fd);
+                continue;
+            }
+            // A function code with the exception bit set is not a request, and libmodbus' exception
+            // reply for it would carry function (code + 0x80) & 0xFF, a normal-looking code: close.
+            if (query[static_cast<size_t>(hl)] >= 0x80) {
+                closeClient(fd);
+                continue;
+            }
             // libmodbus frames a request by its function code and ignores the MBAP length field,
             // so for an unknown/unframed function (FC43, FC08...) bytes of the request are left in
             // the socket and would be parsed as the next request. Drop them, or give up the client

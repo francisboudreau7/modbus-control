@@ -72,6 +72,15 @@ void clearErrors()
 #endif
 }
 
+/// Called before every request. Anything still unread on the socket belongs to an earlier request
+/// (a reply that came after its timeout, or extra bytes) and would be read as the answer to this
+/// one, which then leaves its own answer unread for the next: discard it first.
+void prepareRequest(modbus_t *ctx)
+{
+    modbus_flush(ctx);
+    clearErrors();
+}
+
 struct LastError
 {
     int err;
@@ -258,7 +267,7 @@ ModbusResult ModbusConnection::readRegisters(Area area, quint16 address, quint16
         return invalidArgument(QCoreApplication::translate("mb::ModbusConnection", "Invalid register count or address range"));
 
     QList<quint16> buf(count);
-    clearErrors();
+    prepareRequest(m_ctx);
     const int rc = area == Area::InputRegister
         ? modbus_read_input_registers(m_ctx, address, count, buf.data())
         : modbus_read_registers(m_ctx, address, count, buf.data());
@@ -281,7 +290,7 @@ ModbusResult ModbusConnection::readBits(Area area, quint16 address, quint16 coun
         return invalidArgument(QCoreApplication::translate("mb::ModbusConnection", "Invalid bit count or address range"));
 
     std::vector<uint8_t> bits(count);
-    clearErrors();
+    prepareRequest(m_ctx);
     const int rc = area == Area::DiscreteInput
         ? modbus_read_input_bits(m_ctx, address, count, bits.data())
         : modbus_read_bits(m_ctx, address, count, bits.data());
@@ -302,7 +311,7 @@ ModbusResult ModbusConnection::writeCoil(quint16 address, bool on)
 {
     if (!m_ctx)
         return notConnected();
-    clearErrors();
+    prepareRequest(m_ctx);
     if (modbus_write_bit(m_ctx, address, on ? 1 : 0) == -1)
         return mapError(captureError());
     return {};
@@ -319,7 +328,7 @@ ModbusResult ModbusConnection::writeCoils(quint16 address, const QList<quint16> 
     bits.reserve(values.size());
     for (const quint16 v : values)
         bits.push_back(v != 0 ? 1 : 0);
-    clearErrors();
+    prepareRequest(m_ctx);
     if (modbus_write_bits(m_ctx, address, n, bits.data()) == -1)
         return mapError(captureError());
     return {};
@@ -329,7 +338,7 @@ ModbusResult ModbusConnection::writeSingle(quint16 address, quint16 value)
 {
     if (!m_ctx)
         return notConnected();
-    clearErrors();
+    prepareRequest(m_ctx);
     if (modbus_write_register(m_ctx, address, value) == -1)
         return mapError(captureError());
     return {};
@@ -342,7 +351,7 @@ ModbusResult ModbusConnection::writeMultiple(quint16 address, const QList<quint1
     const int n = static_cast<int>(values.size());
     if (n < 1 || n > MODBUS_MAX_WRITE_REGISTERS || !rangeOk(address, n))
         return invalidArgument(QCoreApplication::translate("mb::ModbusConnection", "Invalid register count or address range"));
-    clearErrors();
+    prepareRequest(m_ctx);
     if (modbus_write_registers(m_ctx, address, n, values.constData()) == -1)
         return mapError(captureError());
     return {};
