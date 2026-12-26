@@ -166,6 +166,21 @@ private slots:
                  QColor(0xc6, 0x28, 0x28));
     }
 
+    void statusCountsWhatTheFilterShows()
+    {
+        Ui ui;
+        ui.panel.addFrames({readRecord(), writeRecord(), lostRecord()});
+        QVERIFY(!ui.status->text().contains(QStringLiteral("shown")));
+        ui.filter->setCurrentIndex(1);
+        QVERIFY2(ui.status->text().endsWith(QStringLiteral(" · 1 shown")), qPrintable(ui.status->text()));
+        ui.panel.addFrames({refusedRecord()});
+        QVERIFY(ui.status->text().endsWith(QStringLiteral(" · 2 shown")));
+        ui.filter->setCurrentIndex(4); // no tag is selected
+        QVERIFY(ui.status->text().endsWith(QStringLiteral(" · 0 shown")));
+        ui.panel.setSelectedTag(holdingTag(200));
+        QVERIFY(ui.status->text().endsWith(QStringLiteral(" · 1 shown")));
+    }
+
     void keepsTheLastRecords()
     {
         Ui ui;
@@ -512,12 +527,14 @@ private slots:
         };
 
         Ui ui;
-        ui.panel.addFrames({readRecord()});
+        ui.panel.addFrames({readRecord(), lostRecord()});
         ui.table->selectRow(0);
         QPalette palette = ui.panel.palette();
         palette.setColor(QPalette::Base, base);
         palette.setColor(QPalette::Text, text);
         ui.panel.setPalette(palette); // after selecting: the colours are made again
+        const auto failed = ui.table->model()->index(1, 2).data(Qt::ForegroundRole).value<QColor>();
+        QVERIFY2(contrast(failed, base) > 4.5, qPrintable(failed.name()));
         int checked = 0;
         for (int row = 0; row < ui.fields->rowCount(); ++row) {
             if (ui.fields->columnSpan(row, 0) > 1)

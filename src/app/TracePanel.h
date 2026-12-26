@@ -21,14 +21,14 @@ namespace mb {
 /// - "traceTable" (QTableView over a model, read-only, single row selection, no sorting), newest at the
 ///   bottom; columns "Time" (hh:mm:ss.zzz), "Origin", "Summary" (frameSummary), "Request" (hex),
 ///   "Reply" (hex, "-" when there is none), "ms" (reply time, one decimal). Failed exchanges are
-///   red (ForegroundRole #c62828). It follows new rows only while it is scrolled to the bottom.
+///   red (ForegroundRole #c62828, lighter on a dark theme). It follows new rows only while it is scrolled to the bottom.
 /// - "filterCombo": "All", "Errors only", "Writes only", "Without polling", "Selected tag"
 ///   (exchanges that touch the selected tag's registers; shows nothing when no tag is selected).
 ///   The filter hides rows; it never drops records.
 /// - "pauseButton" (checkable) "Pause": while paused the list does not change; the exchanges that
 ///   arrive are not kept, only counted.
 /// - "statusLabel": "123 exchanges"; paused: "Paused · 45 not shown"; it also says when older ones
-///   were dropped.
+///   were dropped, and with a filter how many are shown: "123 exchanges · 4 shown".
 /// - "clearButton" "Clear"; "saveButton" "Save...": writes the rows the filter shows to a UTF-8 text
 ///   file (a header with the date, then per exchange: time, origin, summary, "  > <hex>",
 ///   "  < <hex>").

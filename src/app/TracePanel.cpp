@@ -32,7 +32,6 @@ namespace mb {
 
 namespace {
 
-const QColor kFailureColor(0xc6, 0x28, 0x28);
 const QString kDirKey = QStringLiteral("export/traceDir");
 
 /// Items of the filter combo box, in this order.
@@ -59,6 +58,13 @@ QColor fieldColor(int index, const QPalette &palette)
     return QColor::fromHsl(kHues[index % std::size(kHues)], dark ? 110 : 170, dark ? 64 : 216);
 }
 
+/// Text colour of failed exchanges, readable on the palette's base colour.
+QColor failureColor(const QPalette &palette)
+{
+    return palette.color(QPalette::Base).lightness() < 128 ? QColor(0xef, 0x9a, 0x9a)
+                                                           : QColor(0xc6, 0x28, 0x28);
+}
+
 /// Consolas where there is one: clearer than the default fixed font of Windows.
 QFont fixedFont(const QFont &base)
 {
@@ -73,7 +79,8 @@ QFont fixedFont(const QFont &base)
 class TraceModel : public QAbstractTableModel
 {
 public:
-    using QAbstractTableModel::QAbstractTableModel;
+    /// `view` gives the palette.
+    explicit TraceModel(QWidget *view) : QAbstractTableModel(view), m_view(view) {}
 
     int rowCount(const QModelIndex &parent = {}) const override
     {
@@ -106,7 +113,7 @@ public:
             return {};
         const FrameRecord &record = at(index.row());
         if (role == Qt::ForegroundRole)
-            return record.result.ok() ? QVariant() : QVariant(kFailureColor);
+            return record.result.ok() ? QVariant() : QVariant(failureColor(m_view->palette()));
         if (role == Qt::TextAlignmentRole && index.column() == MsColumn)
             return QVariant::fromValue(Qt::Alignment(Qt::AlignRight | Qt::AlignVCenter));
         if (role == Qt::ToolTipRole && index.column() == SummaryColumn)
@@ -236,6 +243,7 @@ private:
         endResetModel();
     }
 
+    const QWidget *m_view;
     std::deque<FrameRecord> m_records;
     std::deque<quint64> m_visible; ///< serial numbers of the rows shown, ascending
     quint64 m_first = 0;           ///< serial number of m_records.front()
@@ -331,6 +339,8 @@ struct TracePanel::Private {
             if (model->dropped() > 0)
                 text += QStringLiteral(" · ") + TracePanel::tr("older ones dropped");
         }
+        if (model->filter() != AllFilter)
+            text += QStringLiteral(" · ") + TracePanel::tr("%n shown", nullptr, model->rowCount());
         status->setText(text);
     }
 
