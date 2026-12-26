@@ -240,6 +240,16 @@ private slots:
         QCOMPARE(w.table->model()->rowCount(), 1);
     }
 
+    void groupRefusalIsExplained()
+    {
+        Window w;
+        ScanCell cell;
+        cell.exceptionCode = 2;
+        w.show(makeResult({cell}));
+        QCOMPARE(w.cell(0, 1),
+                 QStringLiteral("not tried alone (its group was refused: 02 illegal data address)"));
+    }
+
     void columnsAndTextsForStates()
     {
         Window w;

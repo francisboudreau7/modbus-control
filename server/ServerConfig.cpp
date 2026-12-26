@@ -898,15 +898,24 @@ std::optional<ServerConfig> parseServerConfig(const QByteArray &json, QString *e
     if (!checkHoldingValues(config, error) || !checkBits(config, error) || !checkHoles(config, error))
         return std::nullopt;
 
-    // Defaults the file did not ask for make way for its holes.
+    // Defaults the file did not ask for make way for its holes and its pairs.
+    auto cutsPair = [&pairs](RegisterArea area, int start, int count) {
+        return count == 2 && std::any_of(pairs.cbegin(), pairs.cend(), [area, start](const PairEntry &pair) {
+                   return pair.area == area && std::abs(start - int(pair.address)) == 1;
+               });
+    };
     if (!document.object().contains(QStringLiteral("holding"))) {
-        config.holdingValues.removeIf([&config](const HoldingValue &entry) {
-            return holeUnder(config, RegisterArea::Holding, entry.address, registerCount(entry.format)) >= 0;
+        config.holdingValues.removeIf([&](const HoldingValue &entry) {
+            const int count = registerCount(entry.format);
+            return holeUnder(config, RegisterArea::Holding, entry.address, count) >= 0
+                || cutsPair(RegisterArea::Holding, entry.address, count);
         });
     }
     if (!document.object().contains(QStringLiteral("signals"))) {
-        config.signalBindings.removeIf([&config](const SignalBinding &binding) {
-            return holeUnder(config, RegisterArea::Input, binding.inputAddress, registerCount(binding.format)) >= 0;
+        config.signalBindings.removeIf([&](const SignalBinding &binding) {
+            const int count = registerCount(binding.format);
+            return holeUnder(config, RegisterArea::Input, binding.inputAddress, count) >= 0
+                || cutsPair(RegisterArea::Input, binding.inputAddress, count);
         });
     }
     if (!document.object().contains(QStringLiteral("bitSignals"))) {

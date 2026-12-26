@@ -149,6 +149,9 @@ private slots:
     void transactionIdWrapsAround();
     void malformedReply_data();
     void malformedReply();
+    void wrongLengthFieldIsAccepted_data();
+    void wrongLengthFieldIsAccepted();
+    void foreignRepliesOnly();
     void exceptionReply_data();
     void exceptionReply();
     void timeoutHasAnEmptyReply();
@@ -275,20 +278,14 @@ void TstModbusConnection::malformedReply_data()
     };
 
     row("protocol id", Request::Read, "wrong protocol id", change(3, 1));
-    row("length 0", Request::Read, "invalid length field", change(5, 0));
-    row("length 1", Request::Read, "invalid length field", change(5, 1));
-    row("length 255", Request::Read, "invalid length field", change(5, 255));
-    row("length high byte", Request::Read, "invalid length field", change(4, 1));
-    row("length too short", Request::Read, "wrong length", change(5, 6));
     row("function", Request::Read, "wrong function code", change(7, 4));
     row("exception of another function", Request::Read, "wrong function code", pdu("84 02"));
-    row("long exception", Request::Read, "wrong length", pdu("83 02 00"));
+    row("unknown function", Request::Read, "wrong function code", change(7, 0x2B));
     row("short exception", Request::Read, "wrong length", pdu("83"));
     row("byte count", Request::Read, "wrong byte count", change(8, 2));
     row("no byte count", Request::Read, "wrong length", pdu("03"));
     row("one register less", Request::Read, "wrong byte count", pdu("03 02 0005"));
     row("data missing", Request::Read, "wrong length", pdu("03 04 0005"));
-    row("data too long", Request::Read, "wrong length", pdu("03 04 0005 0006 00"));
     row("bit byte count", Request::ReadBits, "wrong byte count", pdu("01 01 ff"));
     row("bit data missing", Request::ReadBits, "wrong length", pdu("01 02 ff"));
     row("coil echo", Request::WriteCoil, "the echo does not match the request", change(10, 0));
@@ -336,11 +333,64 @@ void TstModbusConnection::malformedReply()
         std::lock_guard lock(mutex);
         QCOMPARE(record.reply.toHex(), sent.toHex());
     }
-    const bool header = reason == "wrong protocol id" || reason == "invalid length field";
-    QVERIFY(header ? record.replyMs == -1.0 : record.replyMs >= 0.0);
 
     // Nothing is left over for the next request.
     QVERIFY(rig.readsWell());
+}
+
+void TstModbusConnection::wrongLengthFieldIsAccepted_data()
+{
+    QTest::addColumn<int>("length");
+    for (const int length : {0, 1, 3, 5, 6, 8, 255, 256, 65535})
+        QTest::newRow(QByteArray::number(length).constData()) << length;
+}
+
+// Simple devices may, for example, copy the header of the request into the reply. The size of a
+// reply is known without its length field.
+void TstModbusConnection::wrongLengthFieldIsAccepted()
+{
+    QFETCH(int, length);
+    Rig rig;
+    QVERIFY(rig.start());
+    const auto withLength = [length](const QByteArray &frame) {
+        return FakeReply{withByte(withByte(frame, 4, length >> 8), 5, length & 0xFF)};
+    };
+    rig.answer([&](const QByteArray &request) { return withLength(validReply(request)); });
+    QElapsedTimer timer;
+    timer.start();
+    for (int i = 0; i < 3; ++i) {
+        QList<quint16> out;
+        QVERIFY(rig.read(out).ok());
+        QCOMPARE(out, (QList<quint16>{5, 6}));
+    }
+    QVERIFY(rig.connection.writeSingle(5, 7).ok());
+    QVERIFY(rig.connection.writeMultiple(5, {7, 8}).ok());
+    QCOMPARE(rig.records.first().reply.size(), 13);
+
+    rig.answer([&](const QByteArray &request) { return withLength(frameFor(request, hex("83 02"))); });
+    QList<quint16> out;
+    const ModbusResult refused = rig.read(out);
+    QVERIFY(refused.error == ModbusError::Exception);
+    QCOMPARE(refused.exceptionCode, 2);
+    QVERIFY(timer.elapsed() < 6 * kTimeoutMs); // nothing was waited for
+}
+
+// A device that always answers with transaction id 0: the reason is told apart from silence.
+void TstModbusConnection::foreignRepliesOnly()
+{
+    Rig rig;
+    QVERIFY(rig.start());
+    rig.answer([](const QByteArray &request) {
+        return FakeReply{withByte(withByte(validReply(request), 0, 0x55), 1, 0x55)};
+    });
+    QList<quint16> out;
+    const ModbusResult r = rig.read(out);
+    QVERIFY(r.error == ModbusError::Timeout);
+    QCOMPARE(r.message, QStringLiteral("Only replies with another transaction id came"));
+    QCOMPARE(rig.records.last().skippedReplies, 1);
+    QVERIFY(rig.records.last().reply.isEmpty());
+    QVERIFY(rig.readsWell());
+    QCOMPARE(rig.records.last().skippedReplies, 0);
 }
 
 void TstModbusConnection::exceptionReply_data()

@@ -155,9 +155,8 @@ ModbusResult mapError(LastError last)
 // (function code and data). The length counts the unit id and the PDU.
 
 constexpr int kLengthEnd = 6;      ///< bytes up to and including the length field
-constexpr int kMinLength = 2;      ///< unit id and function code
-constexpr int kMaxLength = 254;    ///< unit id and the largest PDU
-constexpr int kMaxFrame = kLengthEnd + kMaxLength;
+constexpr int kFunctionEnd = 8;    ///< bytes up to and including the function code
+constexpr int kMaxFrame = kFunctionEnd + 1 + 255; ///< a read reply with the largest byte count
 constexpr int kMaxLateReplies = 32; ///< replies to earlier requests skipped in one exchange
 constexpr int kMaxGarbage = 1024;  ///< bytes of a broken reply kept for the frame record
 
@@ -238,8 +237,14 @@ int waitForSocket(int fd, bool forWriting, const QDeadlineTimer &deadline)
         FD_ZERO(&set);
         FD_SET(nativeSocket(fd), &set);
         const int rc = ::select(fd + 1, forWriting ? nullptr : &set, forWriting ? &set : nullptr, nullptr, &tv);
-        if (rc >= 0)
-            return rc > 0 ? 1 : 0;
+        if (rc > 0)
+            return 1;
+        if (rc == 0) {
+            // select() can return some milliseconds early (the clock tick of Windows).
+            if (deadline.hasExpired())
+                return 0;
+            continue;
+        }
         if (!interrupted())
             return -1;
     }
@@ -313,6 +318,19 @@ ModbusResult malformed(const QString &reason)
                       QCoreApplication::translate("mb::ModbusConnection", "Malformed reply: %1").arg(reason));
 }
 
+ModbusResult wrongByteCount()
+{
+    return malformed(QCoreApplication::translate("mb::ModbusConnection", "wrong byte count"));
+}
+
+/// Byte count of the right reply to a read request (its PDU).
+int expectedByteCount(const QByteArray &request)
+{
+    const int count = word(request.constData() + 3);
+    const bool bits = static_cast<quint8>(request.at(0)) <= MODBUS_FC_READ_DISCRETE_INPUTS;
+    return bits ? (count + 7) / 8 : 2 * count;
+}
+
 /// Checks the reply PDU against the request PDU (both with the function code first). Ok, the
 /// device's exception, or a malformed reply.
 ModbusResult checkPdu(const QByteArray &request, const QByteArray &reply)
@@ -334,13 +352,11 @@ ModbusResult checkPdu(const QByteArray &request, const QByteArray &reply)
         return malformed(QCoreApplication::translate("mb::ModbusConnection", "wrong function code"));
 
     if (function <= MODBUS_FC_READ_INPUT_REGISTERS) {
-        const int count = word(request.constData() + 3);
-        const bool bits = function <= MODBUS_FC_READ_DISCRETE_INPUTS;
-        const int bytes = bits ? (count + 7) / 8 : 2 * count;
+        const int bytes = expectedByteCount(request);
         if (reply.size() < 2)
             return wrongLength();
         if (static_cast<quint8>(reply.at(1)) != bytes)
-            return malformed(QCoreApplication::translate("mb::ModbusConnection", "wrong byte count"));
+            return wrongByteCount();
         if (reply.size() != 2 + bytes)
             return wrongLength();
         return {};
@@ -361,7 +377,34 @@ struct Received {
     QByteArray bytes;       ///< what belongs to the request, or the broken bytes
     bool complete = false;  ///< a whole reply frame arrived
     bool garbled = false;   ///< a bad reply: take the rest of the input with it
+    int skipped = 0;        ///< replies with another transaction id that came meanwhile
 };
+
+/// Size of a reply frame, from its first `have` bytes: more than `have` while it is not all there
+/// (or not yet known), 0 for a function code this client never uses. The length field of the
+/// header is not used: some simple devices fill it in wrongly.
+int replySize(const char *frame, int have)
+{
+    if (have < kFunctionEnd)
+        return kFunctionEnd;
+    const int function = static_cast<quint8>(frame[kFunctionEnd - 1]);
+    if (function & 0x80)
+        return kFunctionEnd + 1; // the exception code
+    switch (function) {
+    case MODBUS_FC_READ_COILS:
+    case MODBUS_FC_READ_DISCRETE_INPUTS:
+    case MODBUS_FC_READ_HOLDING_REGISTERS:
+    case MODBUS_FC_READ_INPUT_REGISTERS:
+        return kFunctionEnd + 1 + (have > kFunctionEnd ? static_cast<quint8>(frame[kFunctionEnd]) : 0);
+    case MODBUS_FC_WRITE_SINGLE_COIL:
+    case MODBUS_FC_WRITE_SINGLE_REGISTER:
+    case MODBUS_FC_WRITE_MULTIPLE_COILS:
+    case MODBUS_FC_WRITE_MULTIPLE_REGISTERS:
+        return kFunctionEnd + 4; // address, and value or count
+    default:
+        return 0;
+    }
+}
 
 /// Receives and checks the reply to `request` (a whole frame). The first byte must come within
 /// `timeoutMs` from now, and then each further piece within `timeoutMs` of the one before.
@@ -370,35 +413,60 @@ ModbusResult receiveReply(int fd, const QByteArray &request, int timeoutMs, Rece
 {
     const QDeadlineTimer replyDeadline(timeoutMs, Qt::PreciseTimer);
     const quint16 transactionId = word(request.constData());
+    const QByteArray requestPart = request.mid(kLengthEnd + 1);
     char frame[kMaxFrame];
 
     for (int late = 0; late <= kMaxLateReplies; ++late) {
+        received.skipped = late;
         int have = 0;
         int need = kLengthEnd;
+        const auto broken = [&](const ModbusResult &why) {
+            received.bytes = QByteArray(frame, have);
+            received.garbled = true;
+            return why;
+        };
         while (have < need) {
             const QDeadlineTimer deadline =
                 have == 0 ? replyDeadline : QDeadlineTimer(timeoutMs, Qt::PreciseTimer);
             ModbusResult failure;
             const int n = receiveSome(fd, frame + have, need - have, deadline, failure);
             if (n == 0) {
+                const bool ours = have > 0 && (have < 2 || word(frame) == transactionId);
+                if (failure.error == ModbusError::Timeout) {
+                    // The whole announced frame is there, but it is too short for its function.
+                    if (ours && have > kLengthEnd && have == kLengthEnd + word(frame + 4)) {
+                        return broken(malformed(
+                            QCoreApplication::translate("mb::ModbusConnection", "wrong length")));
+                    }
+                    if (have == 0 && late > 0) {
+                        failure.message = QCoreApplication::translate(
+                            "mb::ModbusConnection", "Only replies with another transaction id came");
+                    }
+                }
                 // Keep a partial reply, unless it is seen to answer another request.
-                if (have > 0 && (have < 2 || word(frame) == transactionId))
+                if (ours)
                     received.bytes = QByteArray(frame, have);
                 return failure;
             }
             have += n;
-            if (need == kLengthEnd && have == kLengthEnd) {
-                const int protocol = word(frame + 2);
-                const int length = word(frame + 4);
-                if (protocol != 0 || length < kMinLength || length > kMaxLength) {
-                    received.bytes = QByteArray(frame, have);
-                    received.garbled = true;
-                    return malformed(protocol != 0
-                        ? QCoreApplication::translate("mb::ModbusConnection", "wrong protocol id")
-                        : QCoreApplication::translate("mb::ModbusConnection", "invalid length field"));
-                }
-                need = kLengthEnd + length;
+            if (have < need)
+                continue;
+            if (need == kLengthEnd && word(frame + 2) != 0) {
+                return broken(malformed(
+                    QCoreApplication::translate("mb::ModbusConnection", "wrong protocol id")));
             }
+            const int size = replySize(frame, have);
+            if (size == 0) {
+                return broken(malformed(
+                    QCoreApplication::translate("mb::ModbusConnection", "wrong function code")));
+            }
+            // Not worth waiting for data that is not what was asked for.
+            if (have == kFunctionEnd + 1 && word(frame) == transactionId
+                && frame[kFunctionEnd - 1] == requestPart.at(0) && size > have
+                && size - have != expectedByteCount(requestPart)) {
+                return broken(wrongByteCount());
+            }
+            need = std::max(need, size);
         }
         if (word(frame) != transactionId)
             continue; // the late answer to an earlier request
@@ -408,11 +476,14 @@ ModbusResult receiveReply(int fd, const QByteArray &request, int timeoutMs, Rece
         // The unit id is not checked: some devices always answer with their own, and the
         // transaction id already tells which request this answers.
         replyPdu = received.bytes.mid(kLengthEnd + 1);
-        const ModbusResult result = checkPdu(request.mid(kLengthEnd + 1), replyPdu);
+        const ModbusResult result = checkPdu(requestPart, replyPdu);
         received.garbled = !result.ok() && result.error != ModbusError::Exception;
         return result;
     }
-    return mapError({ETIMEDOUT, 0}); // nothing but answers to other requests
+    ModbusResult timeout = mapError({ETIMEDOUT, 0});
+    timeout.message = QCoreApplication::translate("mb::ModbusConnection",
+                                                  "Only replies with another transaction id came");
+    return timeout;
 }
 
 /// Parses a dotted-quad IPv4 literal; returns false if invalid.
@@ -573,6 +644,7 @@ ModbusResult ModbusConnection::exchange(const QByteArray &pdu, QByteArray &reply
         record.reply = received.bytes;
         record.replyMs = received.complete ? elapsedMs : -1.0;
         record.result = result;
+        record.skippedReplies = received.skipped;
         m_observer(record);
     }
     return result;

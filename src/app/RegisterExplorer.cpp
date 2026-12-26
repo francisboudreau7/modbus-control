@@ -77,7 +77,13 @@ QString reasonText(const ScanCell &cell)
             .arg(cell.exceptionCode, 2, 10, QLatin1Char('0'))
             .arg(exceptionText(cell.exceptionCode));
     case ScanCell::State::NoReply: return RegisterExplorer::tr("no reply");
-    case ScanCell::State::NotTried: return RegisterExplorer::tr("not tried");
+    case ScanCell::State::NotTried:
+        if (cell.exceptionCode == 0)
+            return RegisterExplorer::tr("not tried");
+        //: the address was not asked for on its own; %1 %2 = exception code and its meaning
+        return RegisterExplorer::tr("not tried alone (its group was refused: %1 %2)")
+            .arg(cell.exceptionCode, 2, 10, QLatin1Char('0'))
+            .arg(exceptionText(cell.exceptionCode));
     default: return {};
     }
 }
