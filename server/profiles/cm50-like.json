@@ -1,0 +1,36 @@
+{
+  "host": "127.0.0.1",
+  "port": 1502,
+  "unitId": 1,
+  "holdingCount": 6700,
+  "inputCount": 5100,
+  "coilCount": 4,
+  "discreteCount": 4,
+  "strict32Bit": true,
+  "badAddress": "exception",
+  "holes": [
+    { "area": "holding", "from": 0,    "to": 6589 },
+    { "area": "holding", "from": 6594, "to": 6637 },
+    { "area": "holding", "from": 6642, "to": 6699 },
+    { "area": "input",   "from": 4,    "to": 3999 },
+    { "area": "input",   "from": 4002, "to": 5007 },
+    { "area": "input",   "from": 5014, "to": 5099 }
+  ],
+  "holding": [
+    { "address": 6590, "value": 80.0, "format": "float32", "byteOrder": "CDAB" },
+    { "address": 6592, "value": 10.0, "format": "float32", "byteOrder": "CDAB" },
+    { "address": 6638, "value": 50.0, "format": "float32", "byteOrder": "CDAB" },
+    { "address": 6640, "value": 65.0, "format": "float32", "byteOrder": "CDAB" }
+  ],
+  "signals": [
+    { "input": 2,    "kind": "constant", "offset": 50 },
+    { "input": 4000, "kind": "counter",  "format": "int32",   "byteOrder": "CDAB" },
+    { "input": 5008, "kind": "sine",     "amplitude": 4,  "offset": 50, "periodS": 60, "format": "float32", "byteOrder": "CDAB" },
+    { "input": 5010, "kind": "constant", "offset": 50,                                 "format": "float32", "byteOrder": "CDAB" },
+    { "input": 5012, "kind": "triangle", "amplitude": 12, "offset": 42, "periodS": 60, "format": "float32", "byteOrder": "CDAB" }
+  ],
+  "bitSignals": [
+    { "discrete": 0, "kind": "square", "periodS": 20 },
+    { "discrete": 1, "kind": "echo", "coil": 0 }
+  ]
+}

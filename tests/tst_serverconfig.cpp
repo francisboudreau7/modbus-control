@@ -106,6 +106,12 @@ private slots:
     void bitCountsShrinkDefaultSignals();
     void bitRejects_data();
     void bitRejects();
+    void profileKeys();
+    void profileRejects_data();
+    void profileRejects();
+    void defaultsMakeWayForHoles();
+    void shippedProfiles_data();
+    void shippedProfiles();
 };
 
 void TstServerConfig::defaultsMatchSpec()
@@ -781,6 +787,156 @@ void TstServerConfig::bitRejects()
     const auto cfg = parseServerConfig(json, &error);
     QVERIFY(!cfg.has_value());
     QVERIFY2(error.contains(key), qPrintable(error));
+}
+
+void TstServerConfig::profileKeys()
+{
+    const ServerConfig def = ServerConfig::defaults();
+    QVERIFY(def.holes.isEmpty());
+    QCOMPARE(def.badAddress, BadAddress::Exception);
+    QCOMPARE(def.maxReadRegisters, 125);
+    QCOMPARE(def.maxReadBits, 2000);
+    QVERIFY(def.holdingPairs.isEmpty() && def.inputPairs.isEmpty());
+
+    QString error;
+    const auto cfg = parseServerConfig(R"JSON({
+        "holes": [ {"area": "holding", "from": 40, "to": 99}, {"area": "holding", "from": 100, "to": 100},
+                   {"area": "input", "from": 40, "to": 63}, {"area": "coil", "from": 8, "to": 15},
+                   {"area": "discrete", "from": 15, "to": 15} ],
+        "badAddress": "silent", "maxReadRegisters": 1, "maxReadBits": 1,
+        "pairs": [ {"area": "holding", "address": 0}, {"area": "input", "address": 30},
+                   {"area": "holding", "address": 110}, {"area": "input", "address": 20},
+                   {"area": "holding", "address": 0}, {"area": "holding", "address": 2},
+                   {"area": "holding", "address": 198} ] })JSON",
+                                       &error);
+    QVERIFY2(cfg.has_value(), qPrintable(error));
+    QCOMPARE(cfg->holes.size(), 5);
+    QCOMPARE(cfg->holes.first(), (AddressHole{RegisterArea::Holding, 40, 99}));
+    QCOMPARE(cfg->holes.last(), (AddressHole{RegisterArea::Discrete, 15, 15}));
+    QCOMPARE(cfg->badAddress, BadAddress::Silent);
+    QCOMPARE(cfg->maxReadRegisters, 1);
+    QCOMPARE(cfg->maxReadBits, 1);
+    // 110 and input 20 repeat existing 32-bit values, which is allowed.
+    QCOMPARE(cfg->holdingPairs, (QList<quint16>{0, 110, 0, 2, 198}));
+    QCOMPARE(cfg->inputPairs, (QList<quint16>{30, 20}));
+
+    for (const char *mode : {"exception", "zeros"}) {
+        const auto other = parseServerConfig(QByteArray("{\"badAddress\": \"") + mode + "\"}", &error);
+        QVERIFY2(other.has_value(), qPrintable(error));
+        QCOMPARE(other->badAddress, QByteArray(mode) == "zeros" ? BadAddress::Zeros : BadAddress::Exception);
+    }
+}
+
+void TstServerConfig::profileRejects_data()
+{
+    QTest::addColumn<QByteArray>("json");
+    QTest::addColumn<QString>("message");
+    auto row = [](const char *name, const char *json, const char *message) {
+        QTest::newRow(name) << QByteArray(json) << QString::fromLatin1(message);
+    };
+    row("holes not an array", R"({"holes":{}})", "\"holes\" must be an array");
+    row("hole not an object", R"({"holes":[1]})", "\"holes[0]\" must be an object");
+    row("hole unknown key", R"({"holes":[{"area":"coil","from":0,"to":1,"x":1}]})", "\"holes[0].x\" is not a known key");
+    row("hole without area", R"({"holes":[{"from":0,"to":1}]})", "\"holes[0].area\" is required");
+    row("hole area", R"({"holes":[{"area":"hr","from":0,"to":1}]})", "\"holes[0].area\" has unknown area \"hr\"");
+    row("hole area type", R"({"holes":[{"area":3,"from":0,"to":1}]})", "\"holes[0].area\" must be a string");
+    row("hole without from", R"({"holes":[{"area":"coil","to":1}]})", "\"holes[0].from\" is required");
+    row("hole without to", R"({"holes":[{"area":"coil","from":1}]})", "\"holes[0].to\" is required");
+    row("hole from negative", R"({"holes":[{"area":"coil","from":-1,"to":1}]})", "\"holes[0].from\" must be an integer");
+    row("hole to too large", R"({"holes":[{"area":"coil","from":1,"to":65536}]})", "\"holes[0].to\" must be an integer");
+    row("hole reversed", R"({"holes":[{"area":"coil","from":5,"to":4}]})", "\"holes[0].from\" is 5");
+    row("hole past holding", R"({"holes":[{"area":"holding","from":150,"to":200}]})", "below holdingCount (200)");
+    row("hole past input", R"({"holes":[{"area":"input","from":64,"to":64}]})", "below inputCount (64)");
+    row("hole past coils", R"({"holes":[{"area":"coil","from":16,"to":16}]})", "below coilCount (16)");
+    row("hole past discrete", R"({"holes":[{"area":"discrete","from":0,"to":16}]})", "below discreteCount (16)");
+    row("holes overlap", R"({"holes":[{"area":"coil","from":4,"to":8},{"area":"coil","from":8,"to":9}]})",
+        "\"holes[1]\" overlaps \"holes[0]\"");
+    row("holding value in hole",
+        R"({"holding":[{"address":9,"value":1,"format":"int32"}],"holes":[{"area":"holding","from":10,"to":11}]})",
+        "\"holding[0].address\" is 9, which is in a hole");
+    row("signal in hole", R"({"signals":[{"input":5,"kind":"sine"}],"holes":[{"area":"input","from":5,"to":5}]})",
+        "\"signals[0].input\" is 5, which is in a hole");
+    row("coil in hole", R"({"coils":[{"address":6,"value":true}],"holes":[{"area":"coil","from":6,"to":7}]})",
+        "\"coils[0].address\" is 6, which is in a hole");
+    row("coil off in hole",
+        R"({"coils":[{"address":1,"value":true},{"address":7,"value":false}],"holes":[{"area":"coil","from":6,"to":7}]})",
+        "\"coils[1].address\" is 7, which is in a hole");
+    row("bit signal in hole", R"({"bitSignals":[{"discrete":3}],"holes":[{"area":"discrete","from":3,"to":3}]})",
+        "\"bitSignals[0].discrete\" is 3, which is in a hole");
+    row("echo of a coil in a hole",
+        R"({"bitSignals":[{"discrete":3,"kind":"echo","coil":6}],"holes":[{"area":"coil","from":6,"to":6}]})",
+        "\"bitSignals[0].coil\" is 6, which is in a hole");
+    row("badAddress unknown", R"({"badAddress":"Silent"})", "\"badAddress\" has unknown value \"Silent\"");
+    row("badAddress type", R"({"badAddress":0})", "\"badAddress\" must be a string");
+    row("maxReadRegisters 0", R"({"maxReadRegisters":0})", "\"maxReadRegisters\" must be an integer from 1 to 125");
+    row("maxReadRegisters 126", R"({"maxReadRegisters":126})", "\"maxReadRegisters\"");
+    row("maxReadBits 0", R"({"maxReadBits":0})", "\"maxReadBits\" must be an integer from 1 to 2000");
+    row("maxReadBits 2001", R"({"maxReadBits":2001})", "\"maxReadBits\"");
+    row("pairs not an array", R"({"pairs":1})", "\"pairs\" must be an array");
+    row("pair not an object", R"({"pairs":[1]})", "\"pairs[0]\" must be an object");
+    row("pair unknown key", R"({"pairs":[{"area":"input","address":1,"x":1}]})", "\"pairs[0].x\" is not a known key");
+    row("pair without area", R"({"pairs":[{"address":1}]})", "\"pairs[0].area\" is required");
+    row("pair of coils", R"({"pairs":[{"area":"coil","address":1}]})", "has unknown area \"coil\"");
+    row("pair without address", R"({"pairs":[{"area":"input"}]})", "\"pairs[0].address\" is required");
+    row("pair past holding", R"({"pairs":[{"area":"holding","address":199}]})", "must fit below holdingCount (200)");
+    row("pair past input", R"({"pairs":[{"area":"input","address":63}]})", "must fit below inputCount (64)");
+    row("pair in hole", R"({"pairs":[{"area":"holding","address":9}],"holes":[{"area":"holding","from":10,"to":10}]})",
+        "\"pairs[0].address\" is 9, which is in a hole");
+    row("pair across a value", R"({"pairs":[{"area":"holding","address":111}]})", "which overlaps \"holding[0]\"");
+    row("pair across a signal", R"({"pairs":[{"area":"input","address":19}]})", "which overlaps \"signals[7]\"");
+    row("pair across a pair", R"({"pairs":[{"area":"input","address":41},{"area":"input","address":40}]})",
+        "which overlaps \"pairs[0]\"");
+}
+
+void TstServerConfig::profileRejects()
+{
+    QFETCH(QByteArray, json);
+    QFETCH(QString, message);
+    QString error;
+    QVERIFY(!parseServerConfig(json, &error).has_value());
+    QVERIFY2(error.contains(message), qPrintable(error));
+}
+
+void TstServerConfig::defaultsMakeWayForHoles()
+{
+    // A file with holes only: the default values and signals under them are left out.
+    QString error;
+    const auto cfg = parseServerConfig(R"JSON({"holes": [
+        {"area": "holding", "from": 111, "to": 111}, {"area": "input", "from": 0, "to": 20},
+        {"area": "coil", "from": 1, "to": 1}, {"area": "discrete", "from": 0, "to": 0} ]})JSON",
+                                       &error);
+    QVERIFY2(cfg.has_value(), qPrintable(error));
+    QCOMPARE(cfg->holdingValues.size(), 1);
+    QCOMPARE(cfg->holdingValues.first().address, quint16(120));
+    QCOMPARE(cfg->signalBindings.size(), 2);
+    QCOMPARE(cfg->signalBindings.first().inputAddress, quint16(22));
+    QCOMPARE(cfg->bitBindings.size(), 1);
+    QCOMPARE(cfg->bitBindings.first().discreteAddress, quint16(1));
+}
+
+void TstServerConfig::shippedProfiles_data()
+{
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<int>("mode");
+    QTest::newRow("cm50-like") << QStringLiteral("cm50-like.json") << int(BadAddress::Exception);
+    QTest::newRow("sparse-plc") << QStringLiteral("sparse-plc.json") << int(BadAddress::Exception);
+    QTest::newRow("silent-device") << QStringLiteral("silent-device.json") << int(BadAddress::Silent);
+    QTest::newRow("zeros-device") << QStringLiteral("zeros-device.json") << int(BadAddress::Zeros);
+}
+
+void TstServerConfig::shippedProfiles()
+{
+    QFETCH(QString, file);
+    QFETCH(int, mode);
+    QString error;
+    const auto cfg = loadServerConfig(QStringLiteral(MC_SERVER_PROFILES_DIR "/") + file, &error);
+    QVERIFY2(cfg.has_value(), qPrintable(error));
+    QCOMPARE(int(cfg->badAddress), mode);
+    QVERIFY(!cfg->holes.isEmpty());
+    QVERIFY(!cfg->holdingValues.isEmpty());
+    QVERIFY(!cfg->signalBindings.isEmpty());
+    QCOMPARE(cfg->strict32Bit, file.startsWith(QStringLiteral("cm50")));
+    QCOMPARE(cfg->maxReadRegisters, file.startsWith(QStringLiteral("sparse")) ? 64 : 125);
 }
 
 QTEST_GUILESS_MAIN(TstServerConfig)
