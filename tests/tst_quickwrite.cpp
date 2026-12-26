@@ -5,6 +5,7 @@
 #include "WriteController.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QLabel>
@@ -1433,6 +1434,75 @@ private slots:
         QVERIFY(shown.contains(QStringLiteral("<b>Write to 'X'?</b>")));
     }
 
+    // The real questions before a write (the other tests replace them): Enter and Escape never
+    // write, only the button that says so does.
+    void realQuestionsNeedADeliberateYes()
+    {
+        TagTableModel model;
+        WriteController wc(&model, nullptr);
+        // Acts on the message box that `ask` opens, then returns the answer of `ask`.
+        bool shown = false;
+        const auto during = [&shown](const std::function<void(QMessageBox *)> &act, const auto &ask) {
+            shown = false;
+            QTimer::singleShot(50, qApp, [&] {
+                QWidget *modal = QApplication::activeModalWidget();
+                if (auto *box = qobject_cast<QMessageBox *>(modal)) {
+                    shown = true;
+                    act(box);
+                    if (box->isVisible())
+                        box->close();
+                } else if (modal) {
+                    modal->close();
+                }
+            });
+            return ask(QStringLiteral("text"));
+        };
+        const auto key = [](Qt::Key k) {
+            return [k](QMessageBox *box) { QTest::keyClick(box, k); };
+        };
+        const auto press = [](const QString &text) {
+            return [text](QMessageBox *box) {
+                for (QAbstractButton *b : box->buttons()) {
+                    if (b->text().remove(QLatin1Char('&')) == text)
+                        b->click();
+                }
+            };
+        };
+
+        using Encoding = WriteController::EncodingAnswer;
+        for (const Qt::Key k : {Qt::Key_Return, Qt::Key_Escape}) {
+            QVERIFY(!during(key(k), wc.m_confirm));
+            QVERIFY(shown);
+            QVERIFY(!during(key(k), wc.m_quickConfirmPrompt).confirmed);
+            QVERIFY(shown);
+            QVERIFY(!during(key(k), wc.m_warnImplausible));
+            QVERIFY(shown);
+            QVERIFY(during(key(k), wc.m_confirmEncoding) == Encoding::Cancel);
+            QVERIFY(shown);
+        }
+
+        QVERIFY(during(press(QStringLiteral("Yes")), wc.m_confirm));
+        QVERIFY(during(press(QStringLiteral("Write anyway")), wc.m_warnImplausible));
+        QVERIFY(during(press(QStringLiteral("Confirm and continue")), wc.m_confirmEncoding)
+                == Encoding::Confirm);
+        QVERIFY(during(press(QStringLiteral("Detect encoding...")), wc.m_confirmEncoding)
+                == Encoding::Detect);
+
+        // "Don't ask again" counts only together with Yes.
+        const auto tickAnd = [press](const QString &text) {
+            return [press, text](QMessageBox *box) {
+                box->checkBox()->setChecked(true);
+                press(text)(box);
+            };
+        };
+        const auto yes = during(tickAnd(QStringLiteral("Yes")), wc.m_quickConfirmPrompt);
+        QVERIFY(yes.confirmed && yes.dontAskAgain);
+        const auto no = during(tickAnd(QStringLiteral("No")), wc.m_quickConfirmPrompt);
+        QVERIFY(!no.confirmed && !no.dontAskAgain);
+        const auto plain = during(press(QStringLiteral("Yes")), wc.m_quickConfirmPrompt);
+        QVERIFY(plain.confirmed && !plain.dontAskAgain);
+    }
+
     // v1.3.3: the multi-tag values dialog shows a point and accepts a comma or a point.
     void valuesDialogAcceptsCommaAndPoint()
     {
@@ -1542,6 +1612,35 @@ private slots:
         QCOMPARE(r2.coils->size(), 1);
         QCOMPARE(r2.coils->at(0).at(1).value<quint16>(), quint16(10)); // protocol address
         QCOMPARE(coilValues(*r2.coils, 0), QList<quint16>{0});
+    }
+
+    void coilRecheckAfterConfirmation()
+    {
+        // The connection was replaced while the question was open.
+        Rig r;
+        setupCoils(r);
+        feed(r, 1, 0.0);
+        r.wc->m_confirm = [&r](const QString &) {
+            r.wc->setConnected(false);
+            r.wc->setConnected(true);
+            return true;
+        };
+        r.wc->requestWrite(1, 1.0);
+        r.wc->requestQuickWrite(1, 1.0);
+        QCOMPARE(r.coils->size(), 0);
+
+        // The tag was edited while the question was open.
+        Rig r2;
+        setupCoils(r2);
+        feed(r2, 1, 0.0);
+        r2.wc->m_confirm = [&r2](const QString &) {
+            r2.model.setData(r2.model.index(r2.model.rowOf(1), TagTableModel::Unit),
+                             QStringLiteral("x"));
+            return true;
+        };
+        r2.wc->requestWrite(1, 1.0);
+        QCOMPARE(r2.coils->size(), 0);
+        QVERIFY(!r2.warns.isEmpty() && r2.warns.last().contains(QStringLiteral("changed")));
     }
 
     void coilDeclinedAndRefusals()

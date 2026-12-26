@@ -68,6 +68,7 @@ private slots:
     void otherDateGoesToOtherFile();
     void emptyExistingFileGetsHeader();
     void appendFailsWhenFolderIsAFile();
+    void appendFailsWhenTheFileCannotBeOpened();
 };
 
 void TstWriteLog::defaultFolderEndsWithWriteLogs()
@@ -271,6 +272,20 @@ void TstWriteLog::appendFailsWhenFolderIsAFile()
     QCOMPARE(readAll(blocker), QByteArrayLiteral("x"));
 
     // error is optional.
+    QVERIFY(!log.append(sampleEntry()));
+}
+
+void TstWriteLog::appendFailsWhenTheFileCannotBeOpened()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    WriteLogFile log(tmp.path());
+    // A folder with the name of the day's file.
+    const QString path = log.pathFor(sampleEntry().time.date());
+    QVERIFY(QDir().mkpath(path));
+    QString error;
+    QVERIFY(!log.append(sampleEntry(), &error));
+    QVERIFY2(error.contains(path), qPrintable(error));
     QVERIFY(!log.append(sampleEntry()));
 }
 
