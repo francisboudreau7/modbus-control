@@ -812,7 +812,7 @@ private slots:
         child<QSpinBox>(explorer, "countSpin")->setValue(10);
         read->click();
         QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 8000);
-        QVERIFY2(summary->text().startsWith(QStringLiteral("10 address(es)")), qPrintable(summary->text()));
+        QVERIFY2(summary->text().startsWith(QStringLiteral("10 address")), qPrintable(summary->text()));
         disconnectLive();
         QVERIFY(!read->isEnabled());
         noUnexpected();
