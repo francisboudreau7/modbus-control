@@ -23,6 +23,7 @@
 #include "TagTableModel.h"
 #include "TagTableWidget.h"
 #include "StepAssistant.h"
+#include "TracePanel.h"
 #include "TrendPlot.h"
 #include "WriteController.h"
 #include "WriteLogPanel.h"
@@ -1220,6 +1221,63 @@ private slots:
         QCOMPARE(recentHosts(QSettings()).size(), 1);
         emit ctl->m_worker->stateChanged(ConnectionState::Disconnected, QString());
         noUnexpected();
+    }
+
+    // ---- Communication trace -----------------------------------------------------------------
+
+    void traceDockGetsFramesNumberingAndSelectedTag()
+    {
+        TracePanel *trace = win->tracePanel();
+        auto *table = trace->findChild<QTableView *>(QStringLiteral("traceTable"));
+        auto *filter = trace->findChild<QComboBox *>(QStringLiteral("filterCombo"));
+        QVERIFY(table && filter);
+        const auto cell = [table](int column) {
+            return table->model()->index(0, column).data().toString();
+        };
+
+        FrameRecord record;
+        record.sentAt = QDateTime::currentDateTime();
+        record.request = QByteArray::fromHex("000100000006010300640002");
+        // Emitted on the worker's thread: the list crosses threads as it will when polling.
+        PollWorker *worker = ctl->m_worker;
+        QMetaObject::invokeMethod(worker, [worker, record] { emit worker->framesReady({record}); },
+                                  Qt::QueuedConnection);
+        QTRY_COMPARE(trace->records().size(), 1);
+
+        QCOMPARE(cell(2), frameSummary(record, 0));
+        win->actions().oneBasedAddresses->setChecked(true);
+        QCOMPARE(cell(2), frameSummary(record, 1));
+        ctl->setAddressBase(0); // as a loaded project does
+        QCOMPARE(cell(2), frameSummary(record, 0));
+
+        filter->setCurrentIndex(4); // Selected tag
+        QCOMPARE(table->model()->rowCount(), 0);
+        Tag tag;
+        tag.id = 1;
+        tag.name = QStringLiteral("T");
+        tag.address = 101;
+        model()->setTags({tag}, 2);
+        win->tagTable()->showRow(0);
+        QCOMPARE(table->model()->rowCount(), 1);
+        QVERIFY(model()->setData(model()->index(0, TagTableModel::Address), 500));
+        QCOMPARE(table->model()->rowCount(), 0);
+        QVERIFY(model()->setData(model()->index(0, TagTableModel::Address), 100));
+        QCOMPARE(table->model()->rowCount(), 1);
+        win->tagTable()->view()->clearSelection();
+        QCOMPARE(table->model()->rowCount(), 0);
+        win->tagTable()->showRow(0);
+        QCOMPARE(table->model()->rowCount(), 1);
+        model()->removeRows(0, 1);
+        QCOMPARE(table->model()->rowCount(), 0);
+        model()->setTags({tag}, 2);
+        win->tagTable()->showRow(0);
+        model()->setTags({}, 1); // as New and Open do
+        QCOMPARE(table->model()->rowCount(), 0);
+
+        // Nothing is cleared when the connection ends or restarts.
+        emit worker->stateChanged(ConnectionState::Connected, QString());
+        emit worker->stateChanged(ConnectionState::Disconnected, QString());
+        QCOMPARE(trace->records().size(), 1);
     }
 
     // v1.3.3: the program starts with an empty, unmodified Untitled project.

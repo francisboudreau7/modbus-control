@@ -39,6 +39,8 @@ class WriteController;
 /// - timeBaseReset -> Recorder clear + setStartTime, TrendPlot::resetData.
 /// - tag edits -> PollWorker::setTags, TrendPlot/CursorPanel::setTags, modified flag.
 /// - cursorsChanged -> CursorPanel::setCursors.
+/// - Communication dock: PollWorker::framesReady -> TracePanel::addFrames; it also gets the
+///   register numbering and the tag selected in the tag table.
 /// - File actions: New/Open/Save/Save As with "unsaved changes" prompts; last directory
 ///   and the last connection settings (used for New) are kept in QSettings.
 /// - Start (v1.3.3): an empty Untitled project (no tags, unmodified, default analysis
@@ -238,6 +240,8 @@ private:
     void onLockActionToggled(bool on);
     void onWriteLogged(const WriteLogEntry &entry);
     void wireClassroomSafety();
+    /// Feeds the Communication dock: exchanges and the selected tag.
+    void wireTrace();
     static QString lockedMessage();
 
     /// File > Open recent: rebuilds the menu from the stored list (see the class comment).
