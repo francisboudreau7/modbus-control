@@ -53,6 +53,10 @@ qt_add_resources(modbus_control "icons" PREFIX "/icons" BASE "${PROJECT_SOURCE_D
 # Make the exe runnable in place: deploy Qt DLLs and plugins next to it.
 find_program(WINDEPLOYQT_EXECUTABLE windeployqt HINTS "${QT_ROOT}/bin" "${Qt6_DIR}/../../../bin")
 if(WINDEPLOYQT_EXECUTABLE)
+  # windeployqt copies into the shared bin folder: targets that run it link one at a time, or two of
+  # them can write the same DLL at the same moment.
+  set_property(GLOBAL APPEND PROPERTY JOB_POOLS qt_deploy=1)
+  set_target_properties(modbus_control PROPERTIES JOB_POOL_LINK qt_deploy)
   add_custom_command(TARGET modbus_control POST_BUILD
     COMMAND "${WINDEPLOYQT_EXECUTABLE}"
             $<IF:$<CONFIG:Debug>,--debug,--release>

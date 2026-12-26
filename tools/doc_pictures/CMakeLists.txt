@@ -6,6 +6,7 @@ target_compile_definitions(mc_doc_pictures PRIVATE MC_EXAMPLES_DIR="${PROJECT_SO
 
 # Runnable in place, also when only this target is built.
 if(WINDEPLOYQT_EXECUTABLE)
+  set_target_properties(mc_doc_pictures PROPERTIES JOB_POOL_LINK qt_deploy) # see src/app
   add_custom_command(TARGET mc_doc_pictures POST_BUILD
     COMMAND "${WINDEPLOYQT_EXECUTABLE}"
             $<IF:$<CONFIG:Debug>,--debug,--release>
