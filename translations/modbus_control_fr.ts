@@ -3058,6 +3058,154 @@ Le fichier a été conservé sous «&#xa0;%2&#xa0;».</translation>
     </message>
 </context>
 <context>
+    <name>mb::Frame</name>
+    <message>
+        <source>read coils</source>
+        <translation>lire des bobines</translation>
+    </message>
+    <message>
+        <source>read discrete inputs</source>
+        <translation>lire des entrées discrètes</translation>
+    </message>
+    <message>
+        <source>read holding registers</source>
+        <translation>lire des registres de maintien</translation>
+    </message>
+    <message>
+        <source>read input registers</source>
+        <translation>lire des registres d&apos;entrée</translation>
+    </message>
+    <message>
+        <source>write single coil</source>
+        <translation>écrire une bobine</translation>
+    </message>
+    <message>
+        <source>write single register</source>
+        <translation>écrire un registre</translation>
+    </message>
+    <message>
+        <source>write multiple coils</source>
+        <translation>écrire plusieurs bobines</translation>
+    </message>
+    <message>
+        <source>write multiple registers</source>
+        <translation>écrire plusieurs registres</translation>
+    </message>
+    <message>
+        <source>unknown function</source>
+        <translation>fonction inconnue</translation>
+    </message>
+    <message>
+        <source>unknown exception code</source>
+        <translation>code d&apos;exception inconnu</translation>
+    </message>
+    <message>
+        <source>Transaction</source>
+        <translation>Transaction</translation>
+    </message>
+    <message>
+        <source>Protocol</source>
+        <translation>Protocole</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>Longueur</translation>
+    </message>
+    <message>
+        <source>Unit</source>
+        <translation>Unité</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Adresse</translation>
+    </message>
+    <message>
+        <source>Count</source>
+        <translation>Nombre</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Valeur</translation>
+    </message>
+    <message>
+        <source>Byte count</source>
+        <translation>Nombre d&apos;octets</translation>
+    </message>
+    <message>
+        <source>Register %1</source>
+        <translation>Registre %1</translation>
+    </message>
+    <message>
+        <source>Bits %1-%2</source>
+        <translation>Bits %1-%2</translation>
+    </message>
+    <message>
+        <source>Unexpected bytes</source>
+        <translation>Octets inattendus</translation>
+    </message>
+    <message>
+        <source>Function</source>
+        <translation>Fonction</translation>
+    </message>
+    <message>
+        <source>0x%1 (exception, %2)</source>
+        <extracomment>%1 = the function byte in hexadecimal, %2 = what the refused request asked for</extracomment>
+        <translation>0x%1 (exception, %2)</translation>
+    </message>
+    <message>
+        <source>Exception</source>
+        <translation>Exception</translation>
+    </message>
+    <message>
+        <source>Poll</source>
+        <translation>Scrutation</translation>
+    </message>
+    <message>
+        <source>Write</source>
+        <translation>Écriture</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Lecture</translation>
+    </message>
+    <message>
+        <source>Explore</source>
+        <translation>Exploration</translation>
+    </message>
+    <message>
+        <source>FC%1 read %2</source>
+        <translation>FC%1 lecture %2</translation>
+    </message>
+    <message>
+        <source>FC%1 write %2 = %3</source>
+        <translation>FC%1 écriture %2 = %3</translation>
+    </message>
+    <message>
+        <source>FC%1 write %2</source>
+        <translation>FC%1 écriture %2</translation>
+    </message>
+    <message>
+        <source>FC%1 request</source>
+        <translation>FC%1 requête</translation>
+    </message>
+    <message>
+        <source>Incomplete request</source>
+        <translation>Requête incomplète</translation>
+    </message>
+    <message>
+        <source>exception %1: %2</source>
+        <translation>exception %1&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>no reply</source>
+        <translation>aucune réponse</translation>
+    </message>
+    <message>
+        <source>failed</source>
+        <translation>échec</translation>
+    </message>
+</context>
+<context>
     <name>mb::LabReport</name>
     <message>
         <source>Lab report</source>
@@ -3223,6 +3371,10 @@ Le fichier a été conservé sous «&#xa0;%2&#xa0;».</translation>
         <translation>Journal des écritures</translation>
     </message>
     <message>
+        <source>Communication</source>
+        <translation>Communication</translation>
+    </message>
+    <message>
         <source>Cursors</source>
         <translation>Curseurs</translation>
     </message>
@@ -3309,6 +3461,14 @@ Le fichier a été conservé sous «&#xa0;%2&#xa0;».</translation>
     <message>
         <source>&amp;Load simulation...</source>
         <translation>&amp;Charger une simulation...</translation>
+    </message>
+    <message>
+        <source>&amp;Tools</source>
+        <translation>Ou&amp;tils</translation>
+    </message>
+    <message>
+        <source>&amp;Explore registers...</source>
+        <translation>&amp;Explorer les registres...</translation>
     </message>
     <message>
         <source>&amp;Options</source>
@@ -3479,6 +3639,35 @@ Le fichier a été conservé sous «&#xa0;%2&#xa0;».</translation>
         <translation>Exception Modbus %1&#xa0;: %2</translation>
     </message>
     <message>
+        <source>Malformed reply: %1</source>
+        <extracomment>%1 = what is wrong with the reply</extracomment>
+        <translation>Réponse mal formée&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>wrong length</source>
+        <translation>longueur incorrecte</translation>
+    </message>
+    <message>
+        <source>wrong function code</source>
+        <translation>code de fonction incorrect</translation>
+    </message>
+    <message>
+        <source>wrong byte count</source>
+        <translation>nombre d&apos;octets incorrect</translation>
+    </message>
+    <message>
+        <source>the echo does not match the request</source>
+        <translation>l&apos;écho ne correspond pas à la requête</translation>
+    </message>
+    <message>
+        <source>wrong protocol id</source>
+        <translation>numéro de protocole incorrect</translation>
+    </message>
+    <message>
+        <source>invalid length field</source>
+        <translation>champ de longueur invalide</translation>
+    </message>
+    <message>
         <source>Host must not be empty</source>
         <translation>L&apos;hôte ne doit pas être vide</translation>
     </message>
@@ -3501,10 +3690,6 @@ Le fichier a été conservé sous «&#xa0;%2&#xa0;».</translation>
     <message>
         <source>Invalid register count or address range</source>
         <translation>Nombre de registres ou plage d&apos;adresses invalide</translation>
-    </message>
-    <message>
-        <source>Connection closed</source>
-        <translation>Connexion fermée</translation>
     </message>
     <message>
         <source>Invalid bit count or address range</source>
@@ -3588,6 +3773,10 @@ Le fichier a été conservé sous «&#xa0;%2&#xa0;».</translation>
         <source>Read %1 %2..%3 failed: %4</source>
         <extracomment>%1 = area prefix (HR, IR, CO, DI), %2 and %3 = first and last address, %4 = error text</extracomment>
         <translation>Échec de la lecture %1 %2..%3&#xa0;: %4</translation>
+    </message>
+    <message>
+        <source>A scan is already running</source>
+        <translation>Une exploration est déjà en cours</translation>
     </message>
     <message>
         <source>Invalid read: %1 bits from %2 (1..%3 bits, within 0..65535)</source>
@@ -3958,6 +4147,238 @@ Le fichier a été conservé sous «&#xa0;%2&#xa0;».</translation>
     <message>
         <source>Unknown error</source>
         <translation>Erreur inconnue</translation>
+    </message>
+</context>
+<context>
+    <name>mb::RegisterExplorer</name>
+    <message>
+        <source>refused</source>
+        <translation>refusé</translation>
+    </message>
+    <message>
+        <source>refused (%1 %2)</source>
+        <translation>refusé (%1 %2)</translation>
+    </message>
+    <message>
+        <source>no reply</source>
+        <translation>aucune réponse</translation>
+    </message>
+    <message>
+        <source>not tried</source>
+        <translation>non essayé</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Adresse</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>État</translation>
+    </message>
+    <message>
+        <source>Unsigned</source>
+        <translation>Non signé</translation>
+    </message>
+    <message>
+        <source>Signed</source>
+        <translation>Signé</translation>
+    </message>
+    <message>
+        <source>Hex</source>
+        <translation>Hexa</translation>
+    </message>
+    <message>
+        <source>Binary</source>
+        <translation>Binaire</translation>
+    </message>
+    <message>
+        <source>32-bit</source>
+        <translation>32 bits</translation>
+    </message>
+    <message>
+        <source>Readable only together with its neighbour, as a 32-bit value</source>
+        <translation>Lisible seulement avec son voisin, comme valeur 32 bits</translation>
+    </message>
+    <message>
+        <source>The start must be a number from %1 to %2.</source>
+        <translation>Le début doit être un nombre de %1 à %2.</translation>
+    </message>
+    <message>
+        <source>The range goes past the last address, %1.</source>
+        <translation>La plage dépasse la dernière adresse, %1.</translation>
+    </message>
+    <message>
+        <source>Connect to read from the device.</source>
+        <translation>Connectez-vous pour lire l&apos;appareil.</translation>
+    </message>
+    <message>
+        <source>Reading...</source>
+        <translation>Lecture en cours...</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n readable</source>
+        <translation>
+            <numerusform>%n lisible</numerusform>
+            <numerusform>%n lisibles</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n only as 32-bit pairs</source>
+        <translation>
+            <numerusform>%n seulement en paire 32 bits</numerusform>
+            <numerusform>%n seulement en paires 32 bits</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n refused</source>
+        <translation>
+            <numerusform>%n refusée</numerusform>
+            <numerusform>%n refusées</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n with no reply</source>
+        <translation>
+            <numerusform>%n sans réponse</numerusform>
+            <numerusform>%n sans réponse</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n not tried</source>
+        <translation>
+            <numerusform>%n non essayée</numerusform>
+            <numerusform>%n non essayées</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n address(es)</source>
+        <translation>
+            <numerusform>%n adresse</numerusform>
+            <numerusform>%n adresses</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n request(s)</source>
+        <translation>
+            <numerusform>%n requête</numerusform>
+            <numerusform>%n requêtes</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n timeout(s)</source>
+        <translation>
+            <numerusform>%n délai dépassé</numerusform>
+            <numerusform>%n délais dépassés</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>at most %n bit(s) per request</source>
+        <translation>
+            <numerusform>au plus %n bit par requête</numerusform>
+            <numerusform>au plus %n bits par requête</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>at most %n register(s) per request</source>
+        <translation>
+            <numerusform>au plus %n registre par requête</numerusform>
+            <numerusform>au plus %n registres par requête</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Stopped before the end.</source>
+        <translation>Arrêtée avant la fin.</translation>
+    </message>
+    <message>
+        <source>The connection was lost before the end.</source>
+        <translation>La connexion a été perdue avant la fin.</translation>
+    </message>
+    <message>
+        <source>Not connected: the scan ended before the end.</source>
+        <translation>Non connecté&#xa0;: l&apos;exploration s&apos;est arrêtée avant la fin.</translation>
+    </message>
+    <message>
+        <source>The scan ended early: %1</source>
+        <translation>L&apos;exploration s&apos;est arrêtée avant la fin&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Ended early: too many requests got no reply.</source>
+        <translation>Arrêtée avant la fin&#xa0;: trop de requêtes sont restées sans réponse.</translation>
+    </message>
+    <message>
+        <source>Request limit reached: raise it or use a shorter range.</source>
+        <translation>Limite de requêtes atteinte&#xa0;: augmentez-la ou réduisez la plage.</translation>
+    </message>
+    <message>
+        <source>The scan ended before the end.</source>
+        <translation>L&apos;exploration s&apos;est arrêtée avant la fin.</translation>
+    </message>
+    <message>
+        <source>%1 read 0: possibly not used (some devices answer 0 for missing registers).</source>
+        <translation>%1 donnent 0&#xa0;: peut-être inutilisés (certains appareils répondent 0 pour les registres absents).</translation>
+    </message>
+    <message>
+        <source>The device does not answer for some addresses: try a shorter range. Those marked &quot;no reply&quot; may still exist.</source>
+        <translation>L&apos;appareil ne répond pas pour certaines adresses&#xa0;: essayez une plage plus courte. Celles marquées «&#xa0;aucune réponse&#xa0;» existent peut-être quand même.</translation>
+    </message>
+    <message>
+        <source>Select one readable address, or two consecutive registers for a 32-bit value.</source>
+        <translation>Sélectionnez une adresse lisible, ou deux registres consécutifs pour une valeur 32 bits.</translation>
+    </message>
+    <message>
+        <source>Explore registers</source>
+        <translation>Explorer les registres</translation>
+    </message>
+    <message>
+        <source>The scan stops after this many requests, so that a slow device is not flooded.</source>
+        <translation>L&apos;exploration s&apos;arrête après ce nombre de requêtes, pour ne pas surcharger un appareil lent.</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Lire</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Arrêter</translation>
+    </message>
+    <message>
+        <source>32-bit values as</source>
+        <translation>Valeurs 32 bits en</translation>
+    </message>
+    <message>
+        <source>Create tag from selection...</source>
+        <translation>Créer une étiquette avec la sélection...</translation>
+    </message>
+    <message>
+        <source>Copy selection</source>
+        <translation>Copier la sélection</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>Zone</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Début</translation>
+    </message>
+    <message>
+        <source>Count</source>
+        <translation>Nombre</translation>
+    </message>
+    <message>
+        <source>At most</source>
+        <translation>Au plus</translation>
+    </message>
+    <message>
+        <source>requests</source>
+        <translation>requêtes</translation>
+    </message>
+</context>
+<context>
+    <name>mb::RegisterScan</name>
+    <message>
+        <source>Invalid address range</source>
+        <translation>Plage d&apos;adresses invalide</translation>
     </message>
 </context>
 <context>
@@ -4672,6 +5093,145 @@ Le fichier a été conservé sous «&#xa0;%2&#xa0;».</translation>
     <message>
         <source>Not used by coils and discrete inputs</source>
         <translation>Non utilisé par les bobines et les entrées discrètes</translation>
+    </message>
+</context>
+<context>
+    <name>mb::TracePanel</name>
+    <message>
+        <source>Time</source>
+        <translation>Heure</translation>
+    </message>
+    <message>
+        <source>Origin</source>
+        <translation>Origine</translation>
+    </message>
+    <message>
+        <source>Summary</source>
+        <translation>Résumé</translation>
+    </message>
+    <message>
+        <source>Request</source>
+        <translation>Requête</translation>
+    </message>
+    <message>
+        <source>Reply</source>
+        <translation>Réponse</translation>
+    </message>
+    <message>
+        <source>ms</source>
+        <comment>reply time in milliseconds, column title</comment>
+        <translation>ms</translation>
+    </message>
+    <message numerus="yes">
+        <source>Paused · %n not shown</source>
+        <translation>
+            <numerusform>En pause · %n non affiché</numerusform>
+            <numerusform>En pause · %n non affichés</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n exchange(s)</source>
+        <translation>
+            <numerusform>%n échange</numerusform>
+            <numerusform>%n échanges</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>older ones dropped</source>
+        <translation>les plus anciens sont effacés</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n shown</source>
+        <translation>
+            <numerusform>%n affiché</numerusform>
+            <numerusform>%n affichés</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Select an exchange to see its bytes.</source>
+        <translation>Sélectionnez un échange pour voir ses octets.</translation>
+    </message>
+    <message>
+        <source>no reply</source>
+        <translation>aucune réponse</translation>
+    </message>
+    <message>
+        <source>Reply: no reply</source>
+        <translation>Réponse&#xa0;: aucune</translation>
+    </message>
+    <message>
+        <source>Save communication</source>
+        <translation>Enregistrer la communication</translation>
+    </message>
+    <message>
+        <source>Could not write &quot;%1&quot;:
+%2</source>
+        <translation>Impossible d&apos;écrire «&#xa0;%1&#xa0;»&#xa0;:
+%2</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Tout</translation>
+    </message>
+    <message>
+        <source>Errors only</source>
+        <translation>Erreurs seulement</translation>
+    </message>
+    <message>
+        <source>Writes only</source>
+        <translation>Écritures seulement</translation>
+    </message>
+    <message>
+        <source>Without polling</source>
+        <translation>Sans la scrutation</translation>
+    </message>
+    <message>
+        <source>Selected tag</source>
+        <translation>Étiquette sélectionnée</translation>
+    </message>
+    <message>
+        <source>&quot;Selected tag&quot; shows the exchanges that read or write the registers of the tag selected in the tag table.</source>
+        <translation>«&#xa0;Étiquette sélectionnée&#xa0;» montre les échanges qui lisent ou écrivent les registres de l&apos;étiquette sélectionnée dans le tableau des étiquettes.</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Pause</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Effacer</translation>
+    </message>
+    <message>
+        <source>Save...</source>
+        <translation>Enregistrer...</translation>
+    </message>
+    <message>
+        <source>Bytes</source>
+        <translation>Octets</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nom</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Valeur</translation>
+    </message>
+    <message>
+        <source>Show:</source>
+        <translation>Afficher :</translation>
+    </message>
+    <message>
+        <source>Text files (*.txt)</source>
+        <translation>Fichiers texte (*.txt)</translation>
+    </message>
+    <message>
+        <source>All files (*)</source>
+        <translation>Tous les fichiers (*)</translation>
+    </message>
+    <message>
+        <source>Modbus communication, %1</source>
+        <translation>Communication Modbus, %1</translation>
     </message>
 </context>
 <context>
