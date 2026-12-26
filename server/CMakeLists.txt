@@ -14,6 +14,10 @@ endif()
 add_executable(modbus_test_server main.cpp modbus_test_server.rc)
 target_link_libraries(modbus_test_server PRIVATE mbsim mc_warnings)
 
-# Install: the test server to bin/ and its example configuration to share/modbus-control/.
+# Install: the test server to bin/, its example configuration to share/modbus-control/ and the
+# device profiles to share/modbus-control/profiles/.
 install(TARGETS modbus_test_server RUNTIME DESTINATION bin)
 install(FILES server.example.json DESTINATION share/modbus-control)
+install(FILES profiles/cm50-like.json profiles/sparse-plc.json profiles/silent-device.json
+              profiles/zeros-device.json
+        DESTINATION share/modbus-control/profiles)

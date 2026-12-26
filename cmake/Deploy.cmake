@@ -1,7 +1,7 @@
 # Install rules for the runnable folder:
 #   cmake --install build/<preset> --prefix <dir>
 #     <dir>/bin                     executables, Qt DLLs and plugins, Qwt, libmodbus, MSVC runtime
-#     <dir>/share/modbus-control/   server.example.json (rule in server/CMakeLists.txt)
+#     <dir>/share/modbus-control/   server.example.json, profiles/ (server/CMakeLists.txt)
 #     <dir>/licenses/               third-party license texts
 # The executables and the Qwt DLL have their own install rules in src/app, server and cmake/Qwt.cmake.
 # Test executables and static libraries (mbcore, mbui, mbsim) and headers are not installed.

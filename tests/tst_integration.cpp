@@ -1161,7 +1161,7 @@ private slots:
         const CliRun r = runServerCli({QStringLiteral("--help")});
         QVERIFY(r.finished);
         QCOMPARE(r.exitCode, 0);
-        for (const char *opt : {"--log-writes", "--strict-32bit", "--config", "--delay", "--drop", "--verbose", "--port"})
+        for (const char *opt : {"--log-writes", "--strict-32bit", "--bad-address", "--config", "--delay", "--drop", "--verbose", "--port"})
             QVERIFY2(r.out.contains(QLatin1String(opt)), opt);
     }
 
@@ -1346,6 +1346,45 @@ private slots:
         QVERIFY(c.readRegisters(Area::HoldingRegister, 112, 1, v).ok());
         QCOMPARE(v, QList<quint16>{0});
         QTRY_VERIFY_WITH_TIMEOUT(m_server->log().contains(QStringLiteral("splits a 32-bit value")), 3000);
+    }
+
+    void server_badAddressOption()
+    {
+        // The option overrides the file; refused requests are noted without -v.
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("device.json"));
+        QVERIFY(writeTextFile(path, R"({"badAddress": "zeros", "maxReadRegisters": 64,
+            "holes": [ {"area": "holding", "from": 40, "to": 99} ]})"));
+        QVERIFY(m_server->start({QStringLiteral("--config"), path, QStringLiteral("--bad-address"),
+                                 QStringLiteral("exception")}));
+        ModbusConnection c;
+        QVERIFY(c.open(settingsFor(m_server->port())).ok());
+        QList<quint16> v;
+        QCOMPARE(c.readRegisters(Area::HoldingRegister, 39, 2, v).exceptionCode, 2);
+        QCOMPARE(c.readRegisters(Area::HoldingRegister, 199, 2, v).exceptionCode, 2);
+        QCOMPARE(c.readRegisters(Area::HoldingRegister, 100, 65, v).exceptionCode, 3);
+        QTRY_VERIFY_WITH_TIMEOUT(m_server->log().contains(QStringLiteral("longer than")), 3000);
+        const QString log = m_server->log();
+        QVERIFY2(log.contains(QStringLiteral("refused: illegal data address (exception 2), touches missing addresses 40-99")),
+                 qPrintable(log));
+        QVERIFY2(log.contains(QStringLiteral("goes past the last address (199)")), qPrintable(log));
+        QVERIFY2(log.contains(QStringLiteral("refused: illegal data value (exception 3), longer than maxReadRegisters (64)")),
+                 qPrintable(log));
+        c.close();
+
+        QVERIFY(m_server->start({QStringLiteral("--config"), path, QStringLiteral("--bad-address"),
+                                 QStringLiteral("silent")}));
+        QVERIFY(c.open(settingsFor(m_server->port(), 200)).ok());
+        QVERIFY(!c.readRegisters(Area::HoldingRegister, 40, 1, v).ok());
+        QTRY_VERIFY_WITH_TIMEOUT(
+            m_server->log().contains(QStringLiteral("refused: silent: no reply, touches missing addresses 40-99")), 3000);
+
+        const CliRun bad = runServerCli({QStringLiteral("--bad-address"), QStringLiteral("ignore")});
+        QVERIFY(bad.finished);
+        QCOMPARE(bad.exitCode, 2);
+        QVERIFY2(bad.err.contains(QStringLiteral("--bad-address must be exception, silent or zeros")),
+                 qPrintable(bad.err));
     }
 
     void server_strict32BitOffByDefault()

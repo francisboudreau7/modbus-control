@@ -8,6 +8,7 @@
 #include <QStringList>
 
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <optional>
 #include <type_traits>
@@ -355,7 +356,7 @@ bool readSignals(const ObjectReader &r, ServerConfig &cfg)
     return true;
 }
 
-bool readCoils(const ObjectReader &r, ServerConfig &cfg)
+bool readCoils(const ObjectReader &r, ServerConfig &cfg, QList<quint16> &listed)
 {
     const auto value = r.get("coils");
     if (!value)
@@ -384,6 +385,7 @@ bool readCoils(const ObjectReader &r, ServerConfig &cfg)
         bool state = false;
         if (!e.readInt<quint16>("address", 0, 65535, address) || !e.readBool("value", state))
             return false;
+        listed.append(address);
         // A coil listed twice: the last entry wins.
         on.removeAll(address);
         if (state)
@@ -438,7 +440,129 @@ bool readBitSignals(const ObjectReader &r, ServerConfig &cfg)
     return true;
 }
 
-bool readRoot(const QJsonObject &root, ServerConfig &cfg, QString *error)
+struct AreaName
+{
+    const char *name;
+    RegisterArea area;
+};
+constexpr AreaName kAreas[] = {
+    {"holding", RegisterArea::Holding},
+    {"input", RegisterArea::Input},
+    {"coil", RegisterArea::Coil},
+    {"discrete", RegisterArea::Discrete},
+};
+
+/// Reads the required "area" key; `words` limits it to 16-bit registers.
+bool readArea(const ObjectReader &r, RegisterArea &area, bool words)
+{
+    QString name;
+    if (!r.get("area"))
+        return r.fail("area", QStringLiteral("is required"));
+    if (!r.readString("area", name))
+        return false;
+    for (const AreaName &entry : kAreas) {
+        const bool word = entry.area == RegisterArea::Holding || entry.area == RegisterArea::Input;
+        if (name == QString::fromLatin1(entry.name) && (word || !words)) {
+            area = entry.area;
+            return true;
+        }
+    }
+    return r.fail("area", QStringLiteral("has unknown area \"%1\"").arg(name));
+}
+
+/// Calls read(reader, index) for every object of the array `key`, refusing keys not in `keys`.
+template <typename Read>
+bool readObjects(const ObjectReader &r, const char *key, const QStringList &keys, Read read)
+{
+    const auto value = r.get(key);
+    if (!value)
+        return true;
+    if (!value->isArray())
+        return r.fail(key, QStringLiteral("must be an array"));
+
+    const QJsonArray items = value->toArray();
+    for (qsizetype i = 0; i < items.size(); ++i) {
+        const QString name = QStringLiteral("%1[%2]").arg(QString::fromLatin1(key)).arg(i);
+        if (!items.at(i).isObject())
+            return r.failRaw(QStringLiteral("\"%1\" must be an object").arg(name));
+        const QJsonObject object = items.at(i).toObject();
+        for (const QString &member : object.keys()) {
+            if (!keys.contains(member))
+                return r.failRaw(QStringLiteral("\"%1.%2\" is not a known key").arg(name, member));
+        }
+        if (!read(ObjectReader(object, name + QLatin1Char('.'), r.error()), i))
+            return false;
+    }
+    return true;
+}
+
+bool readHoles(const ObjectReader &r, ServerConfig &cfg)
+{
+    static const QStringList kKeys = {QStringLiteral("area"), QStringLiteral("from"), QStringLiteral("to")};
+    return readObjects(r, "holes", kKeys, [&cfg](const ObjectReader &e, qsizetype) {
+        AddressHole hole;
+        if (!readArea(e, hole.area, false))
+            return false;
+        if (!e.get("from"))
+            return e.fail("from", QStringLiteral("is required"));
+        if (!e.get("to"))
+            return e.fail("to", QStringLiteral("is required"));
+        if (!e.readInt<quint16>("from", 0, 65535, hole.from) || !e.readInt<quint16>("to", 0, 65535, hole.to))
+            return false;
+        if (hole.from > hole.to) {
+            return e.fail("from",
+                          QStringLiteral("is %1, but must not be above \"to\" (%2)").arg(hole.from).arg(hole.to));
+        }
+        cfg.holes.append(hole);
+        return true;
+    });
+}
+
+/// One "pairs" entry, in file order.
+struct PairEntry
+{
+    RegisterArea area = RegisterArea::Holding;
+    quint16 address = 0;
+};
+
+bool readPairs(const ObjectReader &r, ServerConfig &cfg, QList<PairEntry> &pairs)
+{
+    static const QStringList kKeys = {QStringLiteral("area"), QStringLiteral("address")};
+    return readObjects(r, "pairs", kKeys, [&cfg, &pairs](const ObjectReader &e, qsizetype) {
+        PairEntry pair;
+        if (!readArea(e, pair.area, true))
+            return false;
+        if (!e.get("address"))
+            return e.fail("address", QStringLiteral("is required"));
+        if (!e.readInt<quint16>("address", 0, 65535, pair.address))
+            return false;
+        pairs.append(pair);
+        (pair.area == RegisterArea::Holding ? cfg.holdingPairs : cfg.inputPairs).append(pair.address);
+        return true;
+    });
+}
+
+bool readBadAddress(const ObjectReader &r, ServerConfig &cfg)
+{
+    if (!r.get("badAddress"))
+        return true;
+    QString name;
+    if (!r.readString("badAddress", name))
+        return false;
+    if (name == QStringLiteral("exception"))
+        cfg.badAddress = BadAddress::Exception;
+    else if (name == QStringLiteral("silent"))
+        cfg.badAddress = BadAddress::Silent;
+    else if (name == QStringLiteral("zeros"))
+        cfg.badAddress = BadAddress::Zeros;
+    else
+        return r.fail("badAddress",
+                      QStringLiteral("has unknown value \"%1\" (exception, silent or zeros)").arg(name));
+    return true;
+}
+
+bool readRoot(const QJsonObject &root, ServerConfig &cfg, QList<quint16> &listedCoils, QList<PairEntry> &pairs,
+              QString *error)
 {
     const ObjectReader r(root, QString(), error);
     const bool ok = r.readString("host", cfg.host)
@@ -456,8 +580,13 @@ bool readRoot(const QJsonObject &root, ServerConfig &cfg, QString *error)
         && r.readInt("discreteCount", 1, 65536, cfg.discreteCount)
         && readSignals(r, cfg)
         && readHolding(r, cfg)
-        && readCoils(r, cfg)
-        && readBitSignals(r, cfg);
+        && readCoils(r, cfg, listedCoils)
+        && readBitSignals(r, cfg)
+        && readHoles(r, cfg)
+        && readBadAddress(r, cfg)
+        && r.readInt("maxReadRegisters", 1, 125, cfg.maxReadRegisters)
+        && r.readInt("maxReadBits", 1, 2000, cfg.maxReadBits)
+        && readPairs(r, cfg, pairs);
     if (!ok)
         return false;
     if (cfg.host.isEmpty())
@@ -557,6 +686,154 @@ bool checkBits(const ServerConfig &cfg, QString *error)
     return true;
 }
 
+int areaSize(const ServerConfig &cfg, RegisterArea area)
+{
+    switch (area) {
+    case RegisterArea::Holding:
+        return cfg.holdingCount;
+    case RegisterArea::Input:
+        return cfg.inputCount;
+    case RegisterArea::Coil:
+        return cfg.coilCount;
+    case RegisterArea::Discrete:
+        return cfg.discreteCount;
+    }
+    return 0;
+}
+
+QString areaCountName(RegisterArea area)
+{
+    switch (area) {
+    case RegisterArea::Holding:
+        return QStringLiteral("holdingCount");
+    case RegisterArea::Input:
+        return QStringLiteral("inputCount");
+    case RegisterArea::Coil:
+        return QStringLiteral("coilCount");
+    case RegisterArea::Discrete:
+        return QStringLiteral("discreteCount");
+    }
+    return QString();
+}
+
+/// Index of the first hole of `area` under addresses [first, first + count), or -1.
+qsizetype holeUnder(const ServerConfig &cfg, RegisterArea area, int first, int count)
+{
+    for (qsizetype i = 0; i < cfg.holes.size(); ++i) {
+        const AddressHole &hole = cfg.holes.at(i);
+        if (hole.area == area && first <= hole.to && first + count > hole.from)
+            return i;
+    }
+    return -1;
+}
+
+/// Holes against the final counts and against each other.
+bool checkHoles(const ServerConfig &cfg, QString *error)
+{
+    for (qsizetype i = 0; i < cfg.holes.size(); ++i) {
+        const AddressHole &hole = cfg.holes.at(i);
+        if (hole.to >= areaSize(cfg, hole.area)) {
+            setError(error, QStringLiteral("\"holes[%1].to\" is %2, but must be below %3 (%4)")
+                                .arg(i)
+                                .arg(hole.to)
+                                .arg(areaCountName(hole.area))
+                                .arg(areaSize(cfg, hole.area)));
+            return false;
+        }
+        for (qsizetype j = 0; j < i; ++j) {
+            const AddressHole &other = cfg.holes.at(j);
+            if (hole.area == other.area && hole.from <= other.to && other.from <= hole.to) {
+                setError(error, QStringLiteral("\"holes[%1]\" overlaps \"holes[%2]\"").arg(i).arg(j));
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+/// Nothing configured may sit on an address that does not exist.
+bool checkHoleUse(const ServerConfig &cfg, const QList<quint16> &listedCoils, QString *error)
+{
+    auto free = [&cfg, error](const char *name, qsizetype index, const char *key, RegisterArea area, int first,
+                              int count) {
+        const qsizetype hole = holeUnder(cfg, area, first, count);
+        if (hole < 0)
+            return true;
+        setError(error, QStringLiteral("\"%1[%2].%3\" is %4, which is in a hole (\"holes[%5]\")")
+                            .arg(QString::fromLatin1(name))
+                            .arg(index)
+                            .arg(QString::fromLatin1(key))
+                            .arg(first)
+                            .arg(hole));
+        return false;
+    };
+    for (qsizetype i = 0; i < cfg.holdingValues.size(); ++i) {
+        const HoldingValue &entry = cfg.holdingValues.at(i);
+        if (!free("holding", i, "address", RegisterArea::Holding, entry.address, registerCount(entry.format)))
+            return false;
+    }
+    for (qsizetype i = 0; i < cfg.signalBindings.size(); ++i) {
+        const SignalBinding &binding = cfg.signalBindings.at(i);
+        if (!free("signals", i, "input", RegisterArea::Input, binding.inputAddress, registerCount(binding.format)))
+            return false;
+    }
+    for (qsizetype i = 0; i < listedCoils.size(); ++i) {
+        if (!free("coils", i, "address", RegisterArea::Coil, listedCoils.at(i), 1))
+            return false;
+    }
+    for (qsizetype i = 0; i < cfg.bitBindings.size(); ++i) {
+        const BitBinding &binding = cfg.bitBindings.at(i);
+        if (!free("bitSignals", i, "discrete", RegisterArea::Discrete, binding.discreteAddress, 1))
+            return false;
+        if (binding.kind == BitBinding::Kind::Echo
+            && !free("bitSignals", i, "coil", RegisterArea::Coil, binding.coil, 1)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// "pairs" must fit their area, avoid the holes and not cut across another 32-bit value.
+bool checkPairs(const ServerConfig &cfg, const QList<PairEntry> &pairs, QString *error)
+{
+    for (qsizetype i = 0; i < pairs.size(); ++i) {
+        const PairEntry &pair = pairs.at(i);
+        auto fail = [error, i, &pair](const QString &reason) {
+            setError(error, QStringLiteral("\"pairs[%1].address\" is %2, %3").arg(i).arg(pair.address).arg(reason));
+            return false;
+        };
+        // Two pairs cut across each other when they share one register but not both.
+        auto crosses = [&pair](int start) { return std::abs(start - int(pair.address)) == 1; };
+
+        if (pair.address + 2 > areaSize(cfg, pair.area)) {
+            return fail(QStringLiteral("but 2 register(s) from there must fit below %1 (%2)")
+                            .arg(areaCountName(pair.area))
+                            .arg(areaSize(cfg, pair.area)));
+        }
+        const qsizetype hole = holeUnder(cfg, pair.area, pair.address, 2);
+        if (hole >= 0)
+            return fail(QStringLiteral("which is in a hole (\"holes[%1]\")").arg(hole));
+        if (pair.area == RegisterArea::Holding) {
+            for (qsizetype j = 0; j < cfg.holdingValues.size(); ++j) {
+                const HoldingValue &entry = cfg.holdingValues.at(j);
+                if (registerCount(entry.format) == 2 && crosses(entry.address))
+                    return fail(QStringLiteral("which overlaps \"holding[%1]\"").arg(j));
+            }
+        } else {
+            for (qsizetype j = 0; j < cfg.signalBindings.size(); ++j) {
+                const SignalBinding &binding = cfg.signalBindings.at(j);
+                if (registerCount(binding.format) == 2 && crosses(binding.inputAddress))
+                    return fail(QStringLiteral("which overlaps \"signals[%1]\"").arg(j));
+            }
+        }
+        for (qsizetype j = 0; j < i; ++j) {
+            if (pairs.at(j).area == pair.area && crosses(pairs.at(j).address))
+                return fail(QStringLiteral("which overlaps \"pairs[%1]\"").arg(j));
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 ServerConfig ServerConfig::defaults()
@@ -600,7 +877,9 @@ std::optional<ServerConfig> parseServerConfig(const QByteArray &json, QString *e
     }
 
     ServerConfig config = ServerConfig::defaults();
-    if (!readRoot(document.object(), config, error) || !checkBindings(config, error))
+    QList<quint16> listedCoils;
+    QList<PairEntry> pairs;
+    if (!readRoot(document.object(), config, listedCoils, pairs, error) || !checkBindings(config, error))
         return std::nullopt;
     if (!document.object().contains(QStringLiteral("holding"))) {
         // Files written before "holding" existed may set a small holdingCount; the default
@@ -616,7 +895,28 @@ std::optional<ServerConfig> parseServerConfig(const QByteArray &json, QString *e
                 || (binding.kind == BitBinding::Kind::Echo && binding.coil >= config.coilCount);
         });
     }
-    if (!checkHoldingValues(config, error) || !checkBits(config, error))
+    if (!checkHoldingValues(config, error) || !checkBits(config, error) || !checkHoles(config, error))
+        return std::nullopt;
+
+    // Defaults the file did not ask for make way for its holes.
+    if (!document.object().contains(QStringLiteral("holding"))) {
+        config.holdingValues.removeIf([&config](const HoldingValue &entry) {
+            return holeUnder(config, RegisterArea::Holding, entry.address, registerCount(entry.format)) >= 0;
+        });
+    }
+    if (!document.object().contains(QStringLiteral("signals"))) {
+        config.signalBindings.removeIf([&config](const SignalBinding &binding) {
+            return holeUnder(config, RegisterArea::Input, binding.inputAddress, registerCount(binding.format)) >= 0;
+        });
+    }
+    if (!document.object().contains(QStringLiteral("bitSignals"))) {
+        config.bitBindings.removeIf([&config](const BitBinding &binding) {
+            return holeUnder(config, RegisterArea::Discrete, binding.discreteAddress, 1) >= 0
+                || (binding.kind == BitBinding::Kind::Echo
+                    && holeUnder(config, RegisterArea::Coil, binding.coil, 1) >= 0);
+        });
+    }
+    if (!checkHoleUse(config, listedCoils, error) || !checkPairs(config, pairs, error))
         return std::nullopt;
     return config;
 }

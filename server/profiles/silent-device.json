@@ -1,0 +1,35 @@
+{
+  "host": "127.0.0.1",
+  "port": 1502,
+  "unitId": 1,
+  "holdingCount": 64,
+  "inputCount": 32,
+  "coilCount": 16,
+  "discreteCount": 16,
+  "badAddress": "silent",
+  "holes": [
+    { "area": "holding",  "from": 6,  "to": 31 },
+    { "area": "holding",  "from": 36, "to": 63 },
+    { "area": "input",    "from": 4,  "to": 15 },
+    { "area": "input",    "from": 20, "to": 31 },
+    { "area": "coil",     "from": 4,  "to": 15 },
+    { "area": "discrete", "from": 4,  "to": 15 }
+  ],
+  "holding": [
+    { "address": 0,  "value": 600 },
+    { "address": 1,  "value": 2 },
+    { "address": 2,  "value": 100 },
+    { "address": 32, "value": 37.5, "format": "float32" },
+    { "address": 34, "value": 3600, "format": "uint32" }
+  ],
+  "signals": [
+    { "input": 0,  "kind": "lag",    "source": 0, "tauS": 5 },
+    { "input": 1,  "kind": "sine",   "amplitude": 25, "offset": 320, "periodS": 20 },
+    { "input": 2,  "kind": "square", "amplitude": 50, "offset": 50,  "periodS": 12 },
+    { "input": 16, "kind": "sine",   "amplitude": 1.5, "offset": 24, "periodS": 40, "format": "float32" }
+  ],
+  "bitSignals": [
+    { "discrete": 0, "kind": "echo", "coil": 0 },
+    { "discrete": 1, "kind": "square", "periodS": 8 }
+  ]
+}
