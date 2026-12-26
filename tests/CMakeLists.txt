@@ -21,6 +21,7 @@ set(MC_TEST_PATH
 mc_add_qtest(tst_smoke LIBS mbcore)
 # Qt6Test is not pulled in by the app's deployment, so deploy it for the test binaries.
 if(WINDEPLOYQT_EXECUTABLE)
+  set_target_properties(tst_smoke PROPERTIES JOB_POOL_LINK qt_deploy) # see src/app
   add_custom_command(TARGET tst_smoke POST_BUILD
     COMMAND "${WINDEPLOYQT_EXECUTABLE}"
             $<IF:$<CONFIG:Debug>,--debug,--release>
@@ -156,6 +157,7 @@ set_tests_properties(tst_physicsrules PROPERTIES LABELS rules)
 
 mc_add_qtest(tst_fuzz_servers LIBS mbloop mbsim mctestsupport)
 mc_add_qtest(tst_fuzz_client LIBS mbcore mctestsupport)
+mc_add_qtest(tst_modbusconnection LIBS mbcore mctestsupport)
 mc_add_qtest(tst_serverprofiles LIBS mbsim mctestsupport)
 mc_add_qtest(tst_fuzz_files LIBS mbcore mbloop mbsim mctestsupport)
 target_compile_definitions(tst_fuzz_files PRIVATE
