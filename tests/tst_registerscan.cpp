@@ -87,6 +87,35 @@ class TstRegisterScan : public QObject
 {
     Q_OBJECT
 private slots:
+    void notCompleteWhilePairsAreLeft()
+    {
+        const auto refuseSingles = [](Area, quint16, int count, QList<quint16> &out) {
+            ModbusResult r;
+            if (count == 2) {
+                out = {1, 2};
+                return r;
+            }
+            r.error = ModbusError::Exception;
+            r.exceptionCode = 2;
+            return r;
+        };
+        const ScanResult one = scanRange(Area::HoldingRegister, 0, 1, refuseSingles, {1, 2});
+        QVERIFY(one.complete); // no neighbour inside the range: nothing left to try
+
+        // 0-2: refused as a block, then as 0-1, 2, 0 and 1; the pair 1-2 is still to try.
+        RegisterScan scan(Area::HoldingRegister, 0, 3, {5, 2});
+        ModbusResult refused;
+        refused.error = ModbusError::Exception;
+        refused.exceptionCode = 2;
+        for (int i = 0; i < 5; ++i) {
+            QVERIFY(scan.next());
+            scan.answer(refused, {});
+        }
+        QVERIFY(!scan.next()); // the budget is spent
+        QCOMPARE(scan.decided(), 3);
+        QCOMPARE(scan.result().complete, false);
+    }
+
     void cancelled()
     {
         RegisterScan scan(Area::HoldingRegister, 0, 10, {});
@@ -184,9 +213,9 @@ private slots:
         device.holes = {4};
         const ScanResult result = device.scan(0, 5);
         QCOMPARE(states(result), QStringLiteral("VVPPR"));
-        // The last one: register 4 is tried with 3, which is not readable alone.
+        // The pair 3-4 is not asked for again: it was refused as a block.
         QCOMPARE(device.log, (QList<std::pair<int, int>>{{0, 5}, {0, 3}, {3, 2}, {0, 2}, {2, 1},
-                                                          {3, 1}, {2, 2}, {4, 1}, {3, 2}}));
+                                                          {3, 1}, {2, 2}, {4, 1}}));
     }
 
     // (c) holes that never answer.
@@ -349,7 +378,7 @@ private slots:
                                        + states(result).toLatin1();
             QVERIFY2(result.requests <= budget.maxRequests && result.requests == device.log.size(), context);
             QVERIFY2(result.timeouts <= budget.maxTimeouts, context);
-            QCOMPARE(result.complete, countOf(result, State::NotTried) == 0);
+            QVERIFY2(!result.complete || countOf(result, State::NotTried) == 0, context);
             QVERIFY2(!large || result.complete, context);
             for (int i = 0; i < count; ++i) {
                 const ScanCell &cell = result.cells.at(i);

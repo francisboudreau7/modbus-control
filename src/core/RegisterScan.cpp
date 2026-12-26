@@ -160,6 +160,8 @@ struct RegisterScan::Private {
         if (isPair)
             return;
         if (segment.count > 1) {
+            if (segment.count == 2)
+                pairTried[size_t(segment.first)] = true; // this pair is refused: no need to ask again
             const int half = (segment.count + 1) / 2;
             halves.push_back({segment.first, half});
             halves.push_back({segment.first + half, segment.count - half});
@@ -235,7 +237,8 @@ int RegisterScan::decided() const
 ScanResult RegisterScan::result() const
 {
     ScanResult result = d->result;
-    result.complete = d->valid && d->decided == int(result.cells.size());
+    // Also with every address decided, pairs may be left to try when the budget ends.
+    result.complete = d->valid && d->decided == int(result.cells.size()) && !d->outstanding && !d->pick();
     if (d->smallestTooLong != std::numeric_limits<int>::max() && d->largestAccepted < d->smallestTooLong)
         result.learnedMaxCount = d->largestAccepted;
     return result;
