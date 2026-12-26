@@ -17,6 +17,7 @@
 #include <optional>
 
 class QDialog;
+class QWidget;
 class QThread;
 class QTimer;
 
@@ -28,6 +29,7 @@ namespace mb {
 class EncodingMonitor;
 class MainWindow;
 class RecoveryStore;
+class RegisterExplorer;
 class SimulatorLauncher;
 class WriteController;
 
@@ -41,6 +43,10 @@ class WriteController;
 /// - cursorsChanged -> CursorPanel::setCursors.
 /// - Communication dock: PollWorker::framesReady -> TracePanel::addFrames; it also gets the
 ///   register numbering and the tag selected in the tag table.
+/// - Tools > Explore registers...: a RegisterExplorer, created on first use (not modal, child of
+///   the main window); it follows the connection state, the register numbering and the teacher
+///   lock. Its scans go to PollWorker::scanRegisters / cancelScan with their own request ids;
+///   createTagRequested opens the Add tag dialog prefilled (see Add tag).
 /// - File actions: New/Open/Save/Save As with "unsaved changes" prompts; last directory
 ///   and the last connection settings (used for New) are kept in QSettings.
 /// - Start (v1.3.3): an empty Untitled project (no tags, unmodified, default analysis
@@ -244,6 +250,11 @@ private:
     void wireTrace();
     static QString lockedMessage();
 
+    /// Connects the Explore registers action and the worker's scan signals.
+    void wireExplorer();
+    /// Creates the register explorer on first use and brings it to the front.
+    void showExplorer();
+
     /// File > Open recent: rebuilds the menu from the stored list (see the class comment).
     void updateRecentMenu();
     /// Opens an entry of Open recent: the prompts of Open / Open session. A missing file gets a
@@ -317,11 +328,15 @@ private:
     static constexpr qsizetype kDefaultRecorderRows = 72000; ///< 2 h at 100 ms
     /// First request id used for the Add tag dialog's reads.
     static constexpr quint64 kAddTagRequestBase = quint64(1) << 62;
-    /// Opens the Add tag dialog (see the class comment).
-    void addTagDialog();
+    /// Opens the Add tag dialog (see the class comment), filled from `initial` when given.
+    /// parent: the window it opens over (the main window by default).
+    void addTagDialog(const Tag *initial = nullptr, QWidget *parent = nullptr);
     /// The "Make writable" question (TagTableModel::setConfirmWritable and the Add tag dialog).
     bool confirmWritable(const TagTableModel::WritableAsk &request);
     void onAddTagReadFinished(quint64 requestId, const ModbusResult &result, const QList<quint16> &values);
+    RegisterExplorer *m_explorer = nullptr; ///< child of the main window; null until first used
+    quint64 m_scanRequest = 0;              ///< id of the scan running, 0 = none
+    quint64 m_nextScanRequest = 1;
     quint64 m_nextAddTagRequest = kAddTagRequestBase;
     QHash<quint64, std::function<void(const ModbusResult &, const QList<quint16> &)>> m_addTagReads;
     bool recordingDirty() const;
