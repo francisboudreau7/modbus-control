@@ -26,6 +26,7 @@
 #include "StepAssistant.h"
 #include "TagTableModel.h"
 #include "TagTableWidget.h"
+#include "TracePanel.h"
 #include "TrendPlot.h"
 #include "WriteController.h"
 #include "WriteLogPanel.h"
@@ -43,6 +44,7 @@
 #include <QVBoxLayout>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QItemSelectionModel>
 #include <QLocale>
 #include <QMessageBox>
 #include <QMenu>
@@ -57,6 +59,7 @@
 #include <QSignalBlocker>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QTableView>
 #include <QTimer>
 #include <QUrl>
 
@@ -189,6 +192,7 @@ AppController::AppController(MainWindow *window, QObject *parent) : QObject(pare
     wireActions();
     wireQuickWrites();
     wireClassroomSafety();
+    wireTrace();
 
     m_window->setCloseHandler([this] {
         if (!maybeSave())
@@ -470,10 +474,39 @@ void AppController::wireActions()
         m_window->tagModel()->setAddressBase(on ? 1 : 0);
         QMetaObject::invokeMethod(m_worker, [w = m_worker, on] { w->setAddressBase(on ? 1 : 0); },
                                   Qt::QueuedConnection);
+        m_window->tracePanel()->setAddressBase(on ? 1 : 0);
         setModified(true);
     });
     connect(a.quickStart, &QAction::triggered, this, [this] { openDocumentation(false); });
     connect(a.userGuide, &QAction::triggered, this, [this] { openDocumentation(true); });
+}
+
+void AppController::wireTrace()
+{
+    // The trace is kept across disconnections; only its Clear button empties it.
+    connect(m_worker, &PollWorker::framesReady, m_window->tracePanel(), &TracePanel::addFrames);
+
+    // Its "Selected tag" filter follows the tag table: the current row if it is selected, else the
+    // first selected one. Edits, removals and a loaded project change the tag too.
+    TagTableWidget *table = m_window->tagTable();
+    TagTableModel *model = m_window->tagModel();
+    const auto update = [this, table, model] {
+        const QList<int> rows = table->selectedRows();
+        std::optional<Tag> tag;
+        if (!rows.isEmpty()) {
+            const int current = table->view()->currentIndex().row();
+            const int row = rows.contains(current) ? current : rows.first();
+            if (row < model->rowCount())
+                tag = model->tagAt(row);
+        }
+        m_window->tracePanel()->setSelectedTag(tag);
+    };
+    const QItemSelectionModel *selection = table->view()->selectionModel();
+    connect(selection, &QItemSelectionModel::selectionChanged, this, update);
+    connect(selection, &QItemSelectionModel::currentRowChanged, this, update);
+    connect(model, &TagTableModel::tagsEdited, this, update);
+    connect(model, &QAbstractItemModel::rowsRemoved, this, update);
+    connect(model, &QAbstractItemModel::modelReset, this, update);
 }
 
 void AppController::wireQuickWrites()
@@ -769,6 +802,7 @@ void AppController::setAddressBase(int base)
     const QSignalBlocker blocker(action);
     action->setChecked(base == 1);
     m_window->tagModel()->setAddressBase(base);
+    m_window->tracePanel()->setAddressBase(base);
     QMetaObject::invokeMethod(m_worker, [w = m_worker, base] { w->setAddressBase(base); },
                               Qt::QueuedConnection);
 }
