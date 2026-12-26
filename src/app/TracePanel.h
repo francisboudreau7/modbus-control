@@ -59,6 +59,7 @@ public:
 
 private:
     friend class ::TstTracePanel;
+    bool event(QEvent *event) override;
     /// Test seam: asks for the file name; empty = cancelled. Default: QFileDialog.
     std::function<QString()> m_askFileName;
 
