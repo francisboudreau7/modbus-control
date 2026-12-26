@@ -45,6 +45,11 @@ General rules:
 | Half of a 32-bit value | moitié d'une valeur 32 bits | |
 | Encoding (detect encoding) | codage (*Détecter le codage*) | not *encodage* |
 | Floating point | virgule flottante | |
+| Communication (dock) | communication | the list of exchanges with the device |
+| Exchange / request / reply | échange / requête / réponse | |
+| Malformed reply | réponse mal formée | |
+| Explore registers / scan | explorer les registres / exploration | |
+| Refused / no reply / not tried | refusé / aucune réponse / non essayé | |
 
 ## Tags and table
 

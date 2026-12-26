@@ -43,12 +43,109 @@
     </message>
 </context>
 <context>
+    <name>mb::RegisterExplorer</name>
+    <message numerus="yes">
+        <source>%n readable</source>
+        <translation>
+            <numerusform>%n readable</numerusform>
+            <numerusform>%n readable</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n only as 32-bit pairs</source>
+        <translation>
+            <numerusform>%n only as 32-bit pair</numerusform>
+            <numerusform>%n only as 32-bit pairs</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n refused</source>
+        <translation>
+            <numerusform>%n refused</numerusform>
+            <numerusform>%n refused</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n with no reply</source>
+        <translation>
+            <numerusform>%n with no reply</numerusform>
+            <numerusform>%n with no reply</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n not tried</source>
+        <translation>
+            <numerusform>%n not tried</numerusform>
+            <numerusform>%n not tried</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n address(es)</source>
+        <translation>
+            <numerusform>%n address</numerusform>
+            <numerusform>%n addresses</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n request(s)</source>
+        <translation>
+            <numerusform>%n request</numerusform>
+            <numerusform>%n requests</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n timeout(s)</source>
+        <translation>
+            <numerusform>%n timeout</numerusform>
+            <numerusform>%n timeouts</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>at most %n bit(s) per request</source>
+        <translation>
+            <numerusform>at most %n bit per request</numerusform>
+            <numerusform>at most %n bits per request</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>at most %n register(s) per request</source>
+        <translation>
+            <numerusform>at most %n register per request</numerusform>
+            <numerusform>at most %n registers per request</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>mb::TagTableWidget</name>
     <message numerus="yes">
         <source>Remove %n selected tag(s)?</source>
         <translation>
             <numerusform>Remove %n selected tag?</numerusform>
             <numerusform>Remove %n selected tags?</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mb::TracePanel</name>
+    <message numerus="yes">
+        <source>Paused · %n not shown</source>
+        <translation>
+            <numerusform>Paused · %n not shown</numerusform>
+            <numerusform>Paused · %n not shown</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n exchange(s)</source>
+        <translation>
+            <numerusform>%n exchange</numerusform>
+            <numerusform>%n exchanges</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n shown</source>
+        <translation>
+            <numerusform>%n shown</numerusform>
+            <numerusform>%n shown</numerusform>
         </translation>
     </message>
 </context>
