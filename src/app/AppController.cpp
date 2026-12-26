@@ -21,6 +21,7 @@
 #include "RecentList.h"
 #include "QuickWritePanel.h"
 #include "RecoveryStore.h"
+#include "RegisterExplorer.h"
 #include "RichText.h"
 #include "SessionIO.h"
 #include "StepAssistant.h"
@@ -193,6 +194,7 @@ AppController::AppController(MainWindow *window, QObject *parent) : QObject(pare
     wireQuickWrites();
     wireClassroomSafety();
     wireTrace();
+    wireExplorer();
 
     m_window->setCloseHandler([this] {
         if (!maybeSave())
@@ -308,6 +310,8 @@ void AppController::wireConnection()
         m_writes->setConnected(state == ConnectionState::Connected);
         if (QuickWritePanel *panel = m_window->quickWritePanel())
             panel->setConnected(state == ConnectionState::Connected);
+        if (m_explorer)
+            m_explorer->setConnected(state == ConnectionState::Connected);
         if (state == ConnectionState::Disconnected) {
             m_dropSamples = false;
             m_rememberHost = false; // a failed attempt is not a server the app connected to
@@ -475,6 +479,8 @@ void AppController::wireActions()
         QMetaObject::invokeMethod(m_worker, [w = m_worker, on] { w->setAddressBase(on ? 1 : 0); },
                                   Qt::QueuedConnection);
         m_window->tracePanel()->setAddressBase(on ? 1 : 0);
+        if (m_explorer)
+            m_explorer->setAddressBase(on ? 1 : 0);
         setModified(true);
     });
     connect(a.quickStart, &QAction::triggered, this, [this] { openDocumentation(false); });
@@ -507,6 +513,58 @@ void AppController::wireTrace()
     connect(model, &TagTableModel::tagsEdited, this, update);
     connect(model, &QAbstractItemModel::rowsRemoved, this, update);
     connect(model, &QAbstractItemModel::modelReset, this, update);
+}
+
+void AppController::wireExplorer()
+{
+    connect(m_window->actions().exploreRegisters, &QAction::triggered, this, [this] { showExplorer(); });
+    connect(m_worker, &PollWorker::scanProgress, this, [this](quint64 id, int decided, int total) {
+        if (m_explorer && id == m_scanRequest)
+            m_explorer->onScanProgress(decided, total);
+    });
+    connect(m_worker, &PollWorker::scanFinished, this, [this](quint64 id, const ScanResult &result) {
+        if (!m_explorer || id != m_scanRequest)
+            return;
+        m_scanRequest = 0;
+        m_explorer->onScanFinished(result);
+    });
+    // Creating a tag follows the same condition as the tag table's Add button.
+    connect(m_window->tagModel(), &TagTableModel::lockedChanged, this, [this](bool locked) {
+        if (m_explorer)
+            m_explorer->setCreateTagAllowed(!locked, locked ? lockedMessage() : QString());
+    });
+}
+
+void AppController::showExplorer()
+{
+    if (!m_explorer) {
+        m_explorer = new RegisterExplorer(m_window);
+        m_explorer->setAddressBase(m_window->tagModel()->addressBase());
+        m_explorer->setConnected(m_state == ConnectionState::Connected);
+        const bool locked = m_window->tagModel()->isLocked();
+        m_explorer->setCreateTagAllowed(!locked, locked ? lockedMessage() : QString());
+        connect(m_explorer, &RegisterExplorer::scanRequested, this,
+                [this](Area area, quint16 start, int count, const ScanBudget &budget) {
+                    const quint64 id = m_nextScanRequest++;
+                    m_scanRequest = id;
+                    QMetaObject::invokeMethod(
+                        m_worker,
+                        [w = m_worker, id, area, start, count, budget] {
+                            w->scanRegisters(id, area, start, count, budget);
+                        },
+                        Qt::QueuedConnection);
+                });
+        connect(m_explorer, &RegisterExplorer::cancelRequested, this, [this] {
+            QMetaObject::invokeMethod(m_worker, [w = m_worker, id = m_scanRequest] { w->cancelScan(id); },
+                                      Qt::QueuedConnection);
+        });
+        connect(m_explorer, &RegisterExplorer::createTagRequested, this,
+                [this](const Tag &prototype) { addTagDialog(&prototype, m_explorer); });
+    }
+    m_explorer->show();
+    m_explorer->setWindowState(m_explorer->windowState() & ~Qt::WindowMinimized);
+    m_explorer->raise();
+    m_explorer->activateWindow();
 }
 
 void AppController::wireQuickWrites()
@@ -803,6 +861,8 @@ void AppController::setAddressBase(int base)
     action->setChecked(base == 1);
     m_window->tagModel()->setAddressBase(base);
     m_window->tracePanel()->setAddressBase(base);
+    if (m_explorer)
+        m_explorer->setAddressBase(base);
     QMetaObject::invokeMethod(m_worker, [w = m_worker, base] { w->setAddressBase(base); },
                               Qt::QueuedConnection);
 }
@@ -1580,14 +1640,17 @@ void AppController::exportAnalysisResults()
                          tr("Could not write \"%1\":\n%2").arg(path, error));
 }
 
-void AppController::addTagDialog()
+void AppController::addTagDialog(const Tag *initial, QWidget *parent)
 {
     if (m_window->tagModel()->isLocked()) {
         m_window->showStatusMessage(lockedMessage());
         return;
     }
     TagTableModel *model = m_window->tagModel();
-    AddTagDialog dialog(model->tags(), model->addressBase(), m_encoding->deviceOrder(), m_window);
+    AddTagDialog dialog(model->tags(), model->addressBase(), m_encoding->deviceOrder(),
+                        parent ? parent : m_window);
+    if (initial)
+        dialog.setInitial(*initial);
     dialog.setReadFunction([this](Area area, quint16 address, int count, AddTagDialog::ReadDone done) {
         const quint64 id = m_nextAddTagRequest++;
         m_addTagReads.insert(id, std::move(done));
