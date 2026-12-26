@@ -17,17 +17,17 @@
     { "area": "input",   "from": 5014, "to": 5099 }
   ],
   "holding": [
-    { "address": 6590, "value": 80.0, "format": "float32", "byteOrder": "CDAB" },
-    { "address": 6592, "value": 10.0, "format": "float32", "byteOrder": "CDAB" },
-    { "address": 6638, "value": 50.0, "format": "float32", "byteOrder": "CDAB" },
-    { "address": 6640, "value": 65.0, "format": "float32", "byteOrder": "CDAB" }
+    { "address": 6590, "value": 80.0, "format": "float32", "byteOrder": "ABCD" },
+    { "address": 6592, "value": 10.0, "format": "float32", "byteOrder": "ABCD" },
+    { "address": 6638, "value": 50.0, "format": "float32", "byteOrder": "ABCD" },
+    { "address": 6640, "value": 65.0, "format": "float32", "byteOrder": "ABCD" }
   ],
   "signals": [
     { "input": 2,    "kind": "constant", "offset": 50 },
-    { "input": 4000, "kind": "counter",  "format": "int32",   "byteOrder": "CDAB" },
-    { "input": 5008, "kind": "sine",     "amplitude": 4,  "offset": 50, "periodS": 60, "format": "float32", "byteOrder": "CDAB" },
-    { "input": 5010, "kind": "constant", "offset": 50,                                 "format": "float32", "byteOrder": "CDAB" },
-    { "input": 5012, "kind": "triangle", "amplitude": 12, "offset": 42, "periodS": 60, "format": "float32", "byteOrder": "CDAB" }
+    { "input": 4000, "kind": "counter",  "format": "int32",   "byteOrder": "ABCD" },
+    { "input": 5008, "kind": "sine",     "amplitude": 4,  "offset": 50, "periodS": 60, "format": "float32", "byteOrder": "ABCD" },
+    { "input": 5010, "kind": "constant", "offset": 50,                                 "format": "float32", "byteOrder": "ABCD" },
+    { "input": 5012, "kind": "triangle", "amplitude": 12, "offset": 42, "periodS": 60, "format": "float32", "byteOrder": "ABCD" }
   ],
   "bitSignals": [
     { "discrete": 0, "kind": "square", "periodS": 20 },
