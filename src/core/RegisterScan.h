@@ -13,7 +13,7 @@ namespace mb {
 
 /// Limits of a scan, so that exploring never floods a slow device.
 struct ScanBudget {
-    int maxRequests = 50;
+    int maxRequests = 200;
     int maxTimeouts = 2; ///< after this many timeouts nothing more is read
 
     friend bool operator==(const ScanBudget &, const ScanBudget &) = default;
@@ -44,7 +44,8 @@ struct ScanResult {
     /// Largest count of one request the device accepted, when it refused a longer one with
     /// exception 3 (illegal data value); 0 = no such limit was met.
     int learnedMaxCount = 0;
-    /// Every address was tried (no NotTried cell).
+    /// Nothing was left to try: no NotTried cell, and every refused register was also tried as
+    /// part of a pair.
     bool complete = false;
     bool cancelled = false;
     /// Why the scan ended early, when an error ended it (ConnectionLost, NotConnected,
@@ -64,8 +65,9 @@ struct ScanResult {
 ///   refused with exception 3 halves the chunk size for the rest of the scan (not below 1).
 /// - A chunk refused with another exception is split in halves, down to single addresses. A
 ///   register refused alone is tried again as a pair with the next one, then with the previous
-///   one (inside the range, and not when that neighbour is known to be readable alone); when a pair
-///   is read, both its registers that were refused alone are PairOnly. No pairs in bit areas.
+///   one (inside the range, unless that neighbour is known to be readable alone or that very pair was
+///   refused before); when a pair is read, both its registers that were refused alone are PairOnly.
+///   No pairs in bit areas.
 /// - A timeout marks the whole request NoReply without splitting it, and the scan goes on behind it;
 ///   at budget.maxTimeouts it ends.
 /// - Chunks are read in address order before any refused one is split, so a small budget still gives
