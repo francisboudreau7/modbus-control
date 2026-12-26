@@ -17,6 +17,10 @@ constexpr int kBackoffMs[] = {500, 1000, 2000, 4000, 8000, 10000};
 constexpr int kBackoffSteps = static_cast<int>(std::size(kBackoffMs));
 constexpr int kMinPollMs = 100;
 constexpr qint64 kMessageRepeatMs = 10000;
+constexpr int kProgressMs = 100;
+constexpr int kFramesMs = 100;
+constexpr qsizetype kMaxPendingFrames = 2000;
+constexpr double kScanMarginMs = 2.0; ///< kept free before a poll cycle, beyond the reply time
 
 Quality qualityFor(ModbusError e)
 {
@@ -55,6 +59,8 @@ PollWorker::PollWorker(QObject *parent)
     , m_conn(std::make_unique<ModbusConnection>())
     , m_timer(new QTimer(this))
     , m_reconnectTimer(new QTimer(this))
+    , m_scanTimer(new QTimer(this))
+    , m_frameTimer(new QTimer(this))
 {
     m_timer->setSingleShot(true);
     m_timer->setTimerType(Qt::PreciseTimer);
@@ -62,6 +68,12 @@ PollWorker::PollWorker(QObject *parent)
     m_reconnectTimer->setTimerType(Qt::PreciseTimer);
     connect(m_timer, &QTimer::timeout, this, &PollWorker::onPollTimer);
     connect(m_reconnectTimer, &QTimer::timeout, this, &PollWorker::onReconnectTimer);
+    m_scanTimer->setSingleShot(true);
+    connect(m_scanTimer, &QTimer::timeout, this, &PollWorker::scanStep);
+    m_frameTimer->setSingleShot(true);
+    m_frameTimer->setTimerType(Qt::PreciseTimer);
+    connect(m_frameTimer, &QTimer::timeout, this, &PollWorker::flushFrames);
+    m_conn->setFrameObserver([this](const FrameRecord &record) { collectFrame(record); });
 }
 
 PollWorker::~PollWorker()
@@ -125,6 +137,8 @@ void PollWorker::connectTo(const ConnectionSettings &settings)
     m_settings = settings;
     stopTimers();
     closeConnection();
+    flushFrames();
+    finishScan(notConnectedResult());
     m_backoffStep = 0;
     m_blockMessageTimes.clear();
     m_perTagBlocks.clear();
@@ -152,6 +166,7 @@ void PollWorker::attemptConnect(bool firstAttempt)
     if (r.ok()) {
         m_backoffStep = 0;
         m_perTagBlocks.clear();
+        m_replyTimes.fill(0.0);
         m_reconnectTimer->stop();
         setState(ConnectionState::Connected,
                  tr("Connected to %1 (unit %2)").arg(endpoint()).arg(m_settings.unitId));
@@ -176,6 +191,11 @@ void PollWorker::enterReconnecting(const QString &reason)
     closeConnection();
     const int ms = nextBackoffMs();
     const QString detail = tr("%1 (retry in %2 s)").arg(reason).arg(ms / 1000.0);
+    flushFrames();
+    ModbusResult lost;
+    lost.error = ModbusError::ConnectionLost;
+    lost.message = reason;
+    finishScan(lost);
     // Fail queued writes before the state change: listeners drop pending requests on it.
     failAllWrites(notConnectedResult());
     failAllReads(notConnectedResult());
@@ -197,6 +217,8 @@ void PollWorker::disconnectFrom()
     stopTimers();
     closeConnection();
     m_writePassQueued = false;
+    flushFrames();
+    finishScan(notConnectedResult());
     failAllWrites(notConnectedResult());
     failAllReads(notConnectedResult());
     setState(ConnectionState::Disconnected, QString()); // the UI shows its translated state name
@@ -264,6 +286,7 @@ void PollWorker::serveWrites()
     while (!m_writes.isEmpty()) {
         const PendingWrite w = m_writes.takeFirst();
         ModbusResult r;
+        m_conn->setOrigin(FrameOrigin::Write);
         if (m_state != ConnectionState::Connected || !m_conn->isOpen())
             r = notConnectedResult();
         else if (w.coils && w.values.size() == 1)
@@ -319,6 +342,14 @@ void PollWorker::scheduleNextPoll(double cycleStartMs)
 
 void PollWorker::onPollTimer()
 {
+    // The request that follows each cycle has not had its turn since the last one: it goes now,
+    // so that overrunning cycles cannot hold up a scan for ever.
+    if (m_scanOwed && m_scan && !m_blocks.isEmpty() && m_state == ConnectionState::Connected) {
+        servePending();
+        if (m_scan && m_state == ConnectionState::Connected)
+            sendScanRequest();
+    }
+
     const double startMs = nowMs();
     const double t = startMs / 1000.0;
     if (m_state == ConnectionState::Reconnecting) {
@@ -336,8 +367,13 @@ void PollWorker::onPollTimer()
         emitDisconnectedBatch(t); // a write hit ConnectionLost: this cycle is a gap
 
     // enterReconnecting() arms its own timer; only a healthy cycle re-arms here.
-    if (m_state == ConnectionState::Connected)
+    if (m_state == ConnectionState::Connected) {
+        if (m_scan) {
+            m_scanOwed = true;
+            m_scanTimer->start(0); // before the poll timer, to come first when both are due
+        }
         scheduleNextPoll(startMs);
+    }
 }
 
 void PollWorker::pollCycle(double t)
@@ -407,7 +443,7 @@ void PollWorker::pollCycle(double t)
             const int regs = registerCount(m_tags.at(idx).type);
             const int start = block.start + block.offsets.at(k);
             QList<quint16> data;
-            const ModbusResult r = readArea(block.area, static_cast<quint16>(start),
+            const ModbusResult r = readArea(FrameOrigin::Poll, block.area, static_cast<quint16>(start),
                                             static_cast<quint16>(regs), data);
             if (r.ok()) {
                 decodeInto(idx, data, 0);
@@ -429,7 +465,7 @@ void PollWorker::pollCycle(double t)
         }
 
         QList<quint16> data;
-        const ModbusResult r = readArea(block.area, block.start, block.count, data);
+        const ModbusResult r = readArea(FrameOrigin::Poll, block.area, block.start, block.count, data);
         if (r.ok()) {
             for (int k = 0; k < block.tagIds.size(); ++k) {
                 const int idx = m_tagIndex.value(block.tagIds.at(k), -1);
@@ -464,8 +500,10 @@ void PollWorker::pollCycle(double t)
         enterReconnecting(lostReason);
 }
 
-ModbusResult PollWorker::readArea(Area area, quint16 address, quint16 count, QList<quint16> &out)
+ModbusResult PollWorker::readArea(FrameOrigin origin, Area area, quint16 address, quint16 count,
+                                  QList<quint16> &out)
 {
+    m_conn->setOrigin(origin);
     return isBitArea(area) ? m_conn->readBits(area, address, count, out)
                            : m_conn->readRegisters(area, address, count, out);
 }
@@ -477,15 +515,127 @@ void PollWorker::failAllReads(const ModbusResult &result)
         emit readFinished(rd.id, result, {});
 }
 
-void PollWorker::scanRegisters(quint64 requestId, Area area, quint16 start, int count, const ScanBudget &budget)
+void PollWorker::scanRegisters(quint64 requestId, Area area, quint16 start, int count,
+                               const ScanBudget &budget)
 {
-    RegisterScan scan(area, start, count, budget);
-    ScanResult result = scan.result();
-    result.error = notConnectedResult();
-    emit scanFinished(requestId, result);
+    auto scan = std::make_unique<ActiveScan>(
+        ActiveScan{requestId, RegisterScan(area, start, count, budget), {}});
+    ModbusResult refused;
+    if (m_state != ConnectionState::Connected || !m_conn->isOpen()) {
+        refused = notConnectedResult();
+    } else if (m_scan) {
+        refused.error = ModbusError::InvalidArgument;
+        refused.message = tr("A scan is already running");
+    }
+    // A refused scan, a bad range and an empty budget end at once, without touching another one.
+    if (!refused.ok() || !scan->scan.next()) {
+        ScanResult result = scan->scan.result();
+        if (!refused.ok())
+            result.error = refused;
+        emit scanFinished(requestId, result);
+        return;
+    }
+    m_scan = std::move(scan);
+    m_scanOwed = false;
+    m_scanTimer->start(0);
 }
 
-void PollWorker::cancelScan(quint64) {}
+void PollWorker::cancelScan(quint64 requestId)
+{
+    // No request is in progress when a slot runs: the scan can end right away.
+    if (!m_scan || m_scan->id != requestId)
+        return;
+    m_scan->scan.cancel();
+    finishScan();
+}
+
+void PollWorker::finishScan(const ModbusResult &error)
+{
+    if (!m_scan)
+        return;
+    // Taken out first: a receiver of scanFinished may start the next scan.
+    const std::unique_ptr<ActiveScan> scan = std::move(m_scan);
+    m_scanTimer->stop();
+    m_scanOwed = false;
+    ScanResult result = scan->scan.result();
+    if (result.error.ok())
+        result.error = error;
+    emit scanFinished(scan->id, result);
+}
+
+bool PollWorker::fitsBeforeNextCycle() const
+{
+    const double slowest = *std::max_element(m_replyTimes.begin(), m_replyTimes.end());
+    return m_timer->remainingTime() > slowest + kScanMarginMs;
+}
+
+// One step of a scan: at most one scan request, then back to the event loop. Queued writes and
+// reads go first. While tags are polled, a request that does not fit before the next cycle waits
+// for it, except the first one after each cycle.
+void PollWorker::scanStep()
+{
+    if (!m_scan || m_state != ConnectionState::Connected)
+        return;
+    servePending();
+    if (!m_scan || m_state != ConnectionState::Connected)
+        return;
+    if (!m_blocks.isEmpty() && !m_scanOwed && !fitsBeforeNextCycle())
+        return; // the next cycle starts the steps again
+    sendScanRequest();
+    if (m_scan && m_state == ConnectionState::Connected)
+        m_scanTimer->start(0);
+}
+
+void PollWorker::sendScanRequest()
+{
+    const std::optional<RegisterScan::Request> request = m_scan->scan.next();
+    if (!request) {
+        finishScan();
+        return;
+    }
+    m_scanOwed = false;
+    QList<quint16> values;
+    const ModbusResult r = readArea(FrameOrigin::Explore, m_scan->scan.result().area, request->address,
+                                    static_cast<quint16>(request->count), values);
+    // Discard anything left in the socket so a late reply is not read as the next answer.
+    if (!r.ok() && r.error != ModbusError::Exception)
+        m_conn->flush();
+    m_scan->scan.answer(r, values);
+
+    if (r.error == ModbusError::ConnectionLost) {
+        enterReconnecting(r.message); // also ends the scan
+        return;
+    }
+    if (!m_scan->scan.next()) {
+        finishScan();
+        return;
+    }
+    if (!m_scan->progressShown.isValid() || m_scan->progressShown.hasExpired(kProgressMs)) {
+        m_scan->progressShown.start();
+        const int total = static_cast<int>(m_scan->scan.result().cells.size());
+        emit scanProgress(m_scan->id, m_scan->scan.decided(), total);
+    }
+}
+
+void PollWorker::collectFrame(const FrameRecord &record)
+{
+    if (record.replyMs >= 0.0) {
+        m_replyTimes[m_replyTimeIndex] = record.replyMs;
+        m_replyTimeIndex = (m_replyTimeIndex + 1) % m_replyTimes.size();
+    }
+    if (m_frames.size() >= kMaxPendingFrames)
+        m_frames.removeFirst(); // the event loop is held up: keep the newest
+    m_frames.append(record);
+    if (!m_frameTimer->isActive())
+        m_frameTimer->start(kFramesMs);
+}
+
+void PollWorker::flushFrames()
+{
+    m_frameTimer->stop();
+    if (!m_frames.isEmpty())
+        emit framesReady(std::exchange(m_frames, {}));
+}
 
 void PollWorker::readRegisters(quint64 requestId, Area area, quint16 address, int count)
 {
@@ -526,7 +676,7 @@ void PollWorker::serveReads()
         if (m_state != ConnectionState::Connected || !m_conn->isOpen())
             r = notConnectedResult();
         else
-            r = readArea(rd.area, rd.address, static_cast<quint16>(rd.count), data);
+            r = readArea(FrameOrigin::Read, rd.area, rd.address, static_cast<quint16>(rd.count), data);
 
         if (!r.ok()) {
             data.clear();

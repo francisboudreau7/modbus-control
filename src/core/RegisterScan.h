@@ -13,7 +13,7 @@ namespace mb {
 
 /// Limits of a scan, so that exploring never floods a slow device.
 struct ScanBudget {
-    int maxRequests = 200;
+    int maxRequests = 500;
     int maxTimeouts = 2; ///< after this many timeouts nothing more is read
 
     friend bool operator==(const ScanBudget &, const ScanBudget &) = default;

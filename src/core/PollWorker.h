@@ -13,6 +13,7 @@
 #include <QObject>
 #include <QSet>
 
+#include <array>
 #include <memory>
 
 class QTimer;
@@ -132,6 +133,13 @@ private:
         int count = 0;
     };
 
+    /// The scan in progress.
+    struct ActiveScan {
+        quint64 id = 0;
+        RegisterScan scan;
+        QElapsedTimer progressShown; ///< since the last scanProgress; invalid before the first
+    };
+
     void setState(ConnectionState state, const QString &detail);
     int nextBackoffMs();
     void attemptConnect(bool firstAttempt);
@@ -143,7 +151,18 @@ private:
     void scheduleNextPoll(double cycleStartMs);
     void serveWrites();
     static ModbusResult withFc15Hint(ModbusResult result);
-    ModbusResult readArea(Area area, quint16 address, quint16 count, QList<quint16> &out);
+    ModbusResult readArea(FrameOrigin origin, Area area, quint16 address, quint16 count,
+                          QList<quint16> &out);
+    void scanStep();
+    /// Sends the scan's next request and hands the answer to it.
+    void sendScanRequest();
+    /// True when a request that takes as long as the slowest recent reply would be done before
+    /// the next poll cycle.
+    bool fitsBeforeNextCycle() const;
+    /// Ends the scan, if any, with scanFinished; `error` is reported unless the scan has its own.
+    void finishScan(const ModbusResult &error = {});
+    void collectFrame(const FrameRecord &record);
+    void flushFrames();
     void drainWrites();
     void serveReads();
     void servePending(); ///< queued writes, then queued reads
@@ -174,6 +193,16 @@ private:
     /// When each block/tag error text was last shown (several failing tags each repeat at most
     /// every kMessageRepeatMs).
     QHash<QString, QElapsedTimer> m_blockMessageTimes;
+
+    std::unique_ptr<ActiveScan> m_scan;
+    QTimer *m_scanTimer = nullptr; ///< next scan step, single shot
+    /// A poll cycle has run and no scan request has followed it yet: the next one is sent even
+    /// if there is no free time for it.
+    bool m_scanOwed = false;
+    std::array<double, 8> m_replyTimes{}; ///< ms, the last replies; 0 = none yet
+    size_t m_replyTimeIndex = 0;
+    QList<FrameRecord> m_frames;    ///< not yet given to framesReady
+    QTimer *m_frameTimer = nullptr; ///< sends m_frames, single shot
 };
 } // namespace mb
 

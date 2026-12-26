@@ -159,6 +159,9 @@ mc_add_qtest(tst_fuzz_servers LIBS mbloop mbsim mctestsupport)
 mc_add_qtest(tst_fuzz_client LIBS mbcore mctestsupport)
 mc_add_qtest(tst_modbusconnection LIBS mbcore mctestsupport)
 mc_add_qtest(tst_serverprofiles LIBS mbsim mctestsupport)
+mc_add_qtest(tst_pollscan LIBS mbcore mbsim mctestsupport)
+target_compile_definitions(tst_pollscan PRIVATE
+  MC_SERVER_PROFILES_DIR="${PROJECT_SOURCE_DIR}/server/profiles")
 mc_add_qtest(tst_fuzz_files LIBS mbcore mbloop mbsim mctestsupport)
 target_compile_definitions(tst_fuzz_files PRIVATE
   MC_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples"
