@@ -31,6 +31,7 @@ struct FrameRecord {
     QByteArray reply;   ///< everything received for this request; empty = no reply
     double replyMs = -1.0; ///< time from the request to the complete reply; -1 without a reply
     ModbusResult result;   ///< what the caller was told
+    int skippedReplies = 0; ///< replies with another transaction id that came meanwhile, not kept
 };
 
 /// A labelled run of bytes of a frame.

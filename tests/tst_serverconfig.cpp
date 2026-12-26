@@ -820,6 +820,17 @@ void TstServerConfig::profileKeys()
     QCOMPARE(cfg->holdingPairs, (QList<quint16>{0, 110, 0, 2, 198}));
     QCOMPARE(cfg->inputPairs, (QList<quint16>{30, 20}));
 
+    // Defaults the file does not mention make way for its pairs.
+    const auto across = parseServerConfig(
+        R"({"pairs":[{"area":"holding","address":111},{"area":"input","address":19}]})", &error);
+    QVERIFY2(across.has_value(), qPrintable(error));
+    QVERIFY(std::none_of(across->holdingValues.cbegin(), across->holdingValues.cend(),
+                         [](const HoldingValue &v) { return v.address == 110; }));
+    QVERIFY(std::any_of(across->holdingValues.cbegin(), across->holdingValues.cend(),
+                        [](const HoldingValue &v) { return v.address == 120; }));
+    QVERIFY(std::none_of(across->signalBindings.cbegin(), across->signalBindings.cend(),
+                         [](const SignalBinding &b) { return b.inputAddress == 20; }));
+
     for (const char *mode : {"exception", "zeros"}) {
         const auto other = parseServerConfig(QByteArray("{\"badAddress\": \"") + mode + "\"}", &error);
         QVERIFY2(other.has_value(), qPrintable(error));
@@ -882,8 +893,8 @@ void TstServerConfig::profileRejects_data()
     row("pair past input", R"({"pairs":[{"area":"input","address":63}]})", "must fit below inputCount (64)");
     row("pair in hole", R"({"pairs":[{"area":"holding","address":9}],"holes":[{"area":"holding","from":10,"to":10}]})",
         "\"pairs[0].address\" is 9, which is in a hole");
-    row("pair across a value", R"({"pairs":[{"area":"holding","address":111}]})", "which overlaps \"holding[0]\"");
-    row("pair across a signal", R"({"pairs":[{"area":"input","address":19}]})", "which overlaps \"signals[7]\"");
+    row("pair across a value", R"({"pairs":[{"area":"holding","address":111}],"holding":[{"address":110,"value":1,"format":"int32"}]})", "which overlaps \"holding[0]\"");
+    row("pair across a signal", R"({"pairs":[{"area":"input","address":19}],"signals":[{"input":20,"kind":"sine","format":"float32"}]})", "which overlaps \"signals[0]\"");
     row("pair across a pair", R"({"pairs":[{"area":"input","address":41},{"area":"input","address":40}]})",
         "which overlaps \"pairs[0]\"");
 }

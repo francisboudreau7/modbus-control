@@ -26,7 +26,7 @@ namespace mb {
 ///   value of this register and the next one, empty when the next one was not read. Bit areas show
 ///   "Address" and "State" (ON/OFF) only.
 ///   Cells that are not values say why: "refused (02 illegal data address)", "no reply", "not
-///   tried"; each state has its background colour, readable in light and dark palettes. PairOnly
+///   tried" (or "not tried alone (its group was refused: ...)"); each state has its background colour, readable in light and dark palettes. PairOnly
 ///   rows show their value and the tooltip "Readable only together with its neighbour, as a 32-bit
 ///   value".
 /// - "summaryLabel": e.g. "100 addresses: 60 readable, 40 refused · 14 requests · at most 64

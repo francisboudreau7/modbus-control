@@ -94,7 +94,8 @@ enum class BadAddress : quint8 {
 /// accept remote clients.
 /// If "signals" is present it replaces the default bindings entirely. If "holding" is present
 /// it replaces the default initial values; without it, default values that do not fit below
-/// holdingCount are dropped (so files written before "holding" existed still load).
+/// holdingCount are dropped (so files written before "holding" existed still load). Defaults the
+/// file does not mention are also dropped where they meet its "holes" or cut across its "pairs".
 struct ServerConfig {
     QString host = QStringLiteral("127.0.0.1");
     quint16 port = 1502;

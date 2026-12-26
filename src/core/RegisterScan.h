@@ -30,7 +30,8 @@ struct ScanCell {
     };
     State state = State::NotTried;
     quint16 value = 0;     ///< Value and PairOnly; 0/1 in bit areas
-    int exceptionCode = 0; ///< Refused
+    /// Refused; also NotTried when a longer request that included this address was refused.
+    int exceptionCode = 0;
 
     friend bool operator==(const ScanCell &, const ScanCell &) = default;
 };
@@ -40,7 +41,7 @@ struct ScanResult {
     quint16 start = 0;
     QList<ScanCell> cells; ///< cells[i] = address start + i
     int requests = 0;
-    int timeouts = 0;
+    int timeouts = 0; ///< requests without a reply from the device (gateway exceptions included)
     /// Largest count of one request the device accepted, when it refused a longer one with
     /// exception 3 (illegal data value); 0 = no such limit was met.
     int learnedMaxCount = 0;
@@ -62,7 +63,10 @@ struct ScanResult {
 ///     use(scan.result());
 ///
 /// - The range is read in chunks of the protocol maximum (125 registers, 2000 bits). A chunk
-///   refused with exception 3 halves the chunk size for the rest of the scan (not below 1).
+///   refused with exception 3 halves the chunk size for the rest of the scan (not below 1). When a
+///   single address is refused with 3 too, 3 is taken as "missing address" from then on.
+/// - Exception 1 (illegal function) before anything was read, and the gateway exceptions 10 and 11,
+///   refuse the whole request without splitting it; 10 and 11 count as timeouts.
 /// - A chunk refused with another exception is split in halves, down to single addresses. A
 ///   register refused alone is tried again as a pair with the next one, then with the previous
 ///   one (inside the range, unless that neighbour is known to be readable alone or that very pair was

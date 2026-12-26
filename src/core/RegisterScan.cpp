@@ -13,7 +13,14 @@ namespace {
 
 constexpr int kRegisterChunk = 125; // protocol maximum of one read
 constexpr int kBitChunk = 2000;
+constexpr int kIllegalFunction = 1;
 constexpr int kIllegalDataValue = 3;
+
+/// Exceptions of a gateway: no path to the device, or the device behind it does not answer.
+bool isGatewayException(int code)
+{
+    return code == 10 || code == 11;
+}
 
 /// A run of addresses still to read, as offsets from the start of the range.
 struct Segment {
@@ -45,6 +52,8 @@ struct RegisterScan::Private {
     int decided = 0;
     int largestAccepted = 0;
     int smallestTooLong = std::numeric_limits<int>::max(); ///< count refused with exception 3
+    bool accepted = false;         ///< at least one request was accepted
+    bool lengthIsAddress = false;  ///< exception 3 is this device's answer to a missing address
     bool valid = true;
     bool ended = false;
 
@@ -124,8 +133,14 @@ struct RegisterScan::Private {
             return;
         }
 
-        const bool tooLong = reply.error == ModbusError::Exception
-                             && reply.exceptionCode == kIllegalDataValue && segment.count > 1;
+        const int code = reply.error == ModbusError::Exception ? reply.exceptionCode : 0;
+        if (code == kIllegalDataValue && segment.count == 1 && !lengthIsAddress) {
+            // One address is never too long: this device says 3 for a missing address.
+            lengthIsAddress = true;
+            chunkSize = isBitArea(result.area) ? kBitChunk : kRegisterChunk;
+            smallestTooLong = std::numeric_limits<int>::max();
+        }
+        const bool tooLong = code == kIllegalDataValue && segment.count > 1 && !lengthIsAddress;
         if (tooLong)
             smallestTooLong = std::min(smallestTooLong, segment.count);
         if (tooLong && !isPair) {
@@ -148,6 +163,7 @@ struct RegisterScan::Private {
         }
 
         if (reply.ok() && values.size() >= segment.count) {
+            accepted = true;
             largestAccepted = std::max(largestAccepted, segment.count);
             const ScanCell::State state = isPair ? ScanCell::State::PairOnly : ScanCell::State::Value;
             for (int i = 0; i < segment.count; ++i) {
@@ -159,7 +175,17 @@ struct RegisterScan::Private {
 
         if (isPair)
             return;
+        // Not about the addresses: asking for fewer of them would not help.
+        if ((code == kIllegalFunction && !accepted) || isGatewayException(code)) {
+            for (int i = 0; i < segment.count; ++i)
+                set(segment.first + i, ScanCell::State::Refused, 0, code);
+            if (isGatewayException(code) && ++result.timeouts >= budget.maxTimeouts)
+                ended = true;
+            return;
+        }
         if (segment.count > 1) {
+            for (int i = 0; i < segment.count; ++i)
+                result.cells[segment.first + i].exceptionCode = code; // still NotTried
             if (segment.count == 2)
                 pairTried[size_t(segment.first)] = true; // this pair is refused: no need to ask again
             const int half = (segment.count + 1) / 2;
@@ -167,7 +193,6 @@ struct RegisterScan::Private {
             halves.push_back({segment.first + half, segment.count - half});
             return;
         }
-        const int code = reply.error == ModbusError::Exception ? reply.exceptionCode : 0;
         set(segment.first, ScanCell::State::Refused, 0, code);
         if (!isBitArea(result.area))
             pairs.push_back(segment.first);

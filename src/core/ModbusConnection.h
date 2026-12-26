@@ -51,8 +51,9 @@ struct ModbusResult {
 /// A reply that is not a correct answer to the request (another function, a wrong length or byte
 /// count, a write echoed with other values) gives ModbusError::Other with a message that starts with
 /// "Malformed reply: ", and never a value. A reply with another transaction id is the late answer to
-/// an earlier request: it is skipped. A reply with another unit id is accepted (some devices always
-/// answer with their own).
+/// an earlier request: it is skipped. Some simple devices do not follow the standard closely: a reply
+/// with another unit id or with a wrong length field in its header is accepted (its size is known
+/// from its function code).
 class ModbusConnection
 {
 public:

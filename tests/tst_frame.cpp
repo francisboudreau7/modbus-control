@@ -243,6 +243,10 @@ private slots:
                  start + QStringLiteral("exception 02: illegal data address"));
         QCOMPARE(frameSummary(record(request, ModbusError::Timeout, 0, {}, "timed out"), 1),
                  start + QStringLiteral("no reply"));
+        FrameRecord foreign = record(request, ModbusError::Timeout, 0, {}, "timed out");
+        foreign.skippedReplies = 2;
+        QCOMPARE(frameSummary(foreign, 1),
+                 start + QStringLiteral("only replies with another transaction id"));
         QCOMPARE(frameSummary(record(request, ModbusError::ConnectionLost, 0, {}, "reset"), 1),
                  start + QStringLiteral("reset"));
         QCOMPARE(frameSummary(record(request, ModbusError::Other, 0, hex("00"), "Malformed reply: x"), 1),

@@ -363,7 +363,9 @@ QString frameSummary(const FrameRecord &record, int addressBase)
                      .arg(twoDigits(result.exceptionCode), exceptionText(result.exceptionCode));
     } else if (record.reply.isEmpty()
                && (result.error == ModbusError::Timeout || result.message.isEmpty())) {
-        reason = QCoreApplication::translate("mb::Frame", "no reply");
+        reason = record.skippedReplies > 0
+            ? QCoreApplication::translate("mb::Frame", "only replies with another transaction id")
+            : QCoreApplication::translate("mb::Frame", "no reply");
     } else if (!result.message.isEmpty()) {
         reason = result.message;
     } else {

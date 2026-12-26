@@ -5,8 +5,8 @@
 // and the next good request (or poll) recovers. A mutated reply can still be a valid reply (other
 // data, a flipped data bit): the test computes that from the bytes sent and then expects exactly
 // the values of those bytes. A valid reply has protocol id 0, the request's transaction id and
-// function code, any unit id, an MBAP length that fits it exactly and the right byte count (or the
-// echo of a write). Well-formed replies with another transaction id before it are skipped.
+// function code, any unit id and any MBAP length (the size follows from the function code), and
+// the right byte count (or the echo of a write). Well-formed replies with another transaction id before it are skipped.
 
 #include "FakeModbusDevice.h"
 #include "PollWorker.h"
@@ -218,15 +218,21 @@ Verdict judge(const QByteArray &request, const FakeReply &reply, int count)
     // The first frame with the request's transaction id; a frame with a broken header ends it all.
     QByteArray s = reply.bytes;
     for (;;) {
-        if (s.size() < 6 || be(s, 2) != 0 || be(s, 4) < 2 || be(s, 4) > 254 || s.size() < 6 + be(s, 4))
+        if (s.size() < 9 || be(s, 2) != 0)
             return v;
-        if (s.left(2) == request.left(2))
+        const int function = static_cast<quint8>(s[7]);
+        const int size = function & 0x80                      ? 9
+            : function >= 1 && function <= 4                  ? 9 + static_cast<quint8>(s[8])
+            : function == 5 || function == 6 || function == 15 || function == 16 ? 12
+                                                                                 : 0;
+        if (size == 0 || s.size() < size)
+            return v;
+        if (s.left(2) == request.left(2)) {
+            s.truncate(size);
             break;
-        s.remove(0, 6 + be(s, 4));
+        }
+        s.remove(0, size);
     }
-    s.truncate(6 + be(s, 4));
-    if (s.size() < 9)
-        return v;
     const int fc = static_cast<quint8>(request[7]);
     const int got = static_cast<quint8>(s[7]);
     if (got == (fc | 0x80)) {

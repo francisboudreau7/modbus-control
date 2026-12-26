@@ -59,8 +59,9 @@ foreach ($run in $runs) {
 # A source file appears once per module (executable) that contains it: merge by file, a line is
 # covered when any module ran it.
 $files = @{}
+$prefix = '^' + [regex]::Escape(($repo -replace '^[A-Za-z]:\\', '') + '\')
 foreach ($class in $xml.coverage.packages.package.classes.class) {
-    $name = $class.filename -replace '^.*?modbus-control[\\/]', ''
+    $name = $class.filename -replace $prefix, ''
     if (-not $files.ContainsKey($name)) { $files[$name] = @{} }
     foreach ($line in @($class.lines.line)) {
         $n = [int]$line.number

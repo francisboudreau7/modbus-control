@@ -24,6 +24,8 @@ struct FakeDevice {
     QSet<int> pairs; ///< first register of each strict 32-bit pair
     int maxRead = 2000;
     Bad bad = Bad::Exception;
+    int holeCode = 2;   ///< exception for a missing address
+    int refuseAll = 0;  ///< exception for every request; 0 = none
     int loseAt = -1; ///< the connection is lost at this request (0 = the first)
     QList<std::pair<int, int>> log;
 
@@ -34,6 +36,8 @@ struct FakeDevice {
         log.append({address, count});
         if (loseAt >= 0 && log.size() > loseAt)
             return failure(ModbusError::ConnectionLost);
+        if (refuseAll != 0)
+            return failure(ModbusError::Exception, refuseAll);
         if (count > maxRead)
             return failure(ModbusError::Exception, 3);
         bool hole = false;
@@ -42,7 +46,7 @@ struct FakeDevice {
         if (hole && bad == Bad::Silent)
             return failure(ModbusError::Timeout);
         if (hole && bad == Bad::Exception)
-            return failure(ModbusError::Exception, 2);
+            return failure(ModbusError::Exception, holeCode);
         if (pairs.contains(address - 1) || pairs.contains(address + count - 1))
             return failure(ModbusError::Exception, 2);
         for (int a = address; a < address + count; ++a) {
@@ -280,6 +284,66 @@ private slots:
         result = device.scan(0, 500, {0, 2});
         QCOMPARE(result.requests, 0);
         QVERIFY(device.log.isEmpty() && !result.complete);
+    }
+
+    // Exceptions that do not depend on the address: no hundreds of useless requests.
+    void refusedWhateverTheAddress()
+    {
+        FakeDevice device;
+        device.refuseAll = 1; // the device does not know this function
+        ScanResult result = device.scan(0, 2000, {}, Area::InputRegister);
+        QCOMPARE(result.requests, 16);
+        QVERIFY(result.complete);
+        QCOMPARE(countOf(result, State::Refused), 2000);
+        QCOMPARE(result.cells.at(1999).exceptionCode, 1);
+
+        device.refuseAll = 11; // a gateway: the device behind it does not answer
+        result = device.scan(0, 2000);
+        QCOMPARE(result.requests, 2);
+        QCOMPARE(result.timeouts, 2);
+        QVERIFY(!result.complete);
+        QCOMPARE(countOf(result, State::Refused), 250);
+        QCOMPARE(result.cells.at(0).exceptionCode, 11);
+        QCOMPARE(result.cells.at(250).exceptionCode, 0);
+
+        // Everything is missing: the budget ends first, but the reason is known.
+        device.refuseAll = 2;
+        result = device.scan(0, 2000);
+        QCOMPARE(countOf(result, State::NotTried), 2000);
+        for (const ScanCell &cell : result.cells)
+            QCOMPARE(cell.exceptionCode, 2);
+    }
+
+    // Exception 1 for a missing address, once something was read, is split like the others.
+    void illegalFunctionForAMissingAddress()
+    {
+        FakeDevice device;
+        device.holes = {130};
+        device.holeCode = 1;
+        const ScanResult result = device.scan(0, 200);
+        QCOMPARE(countOf(result, State::Value), 199);
+        QCOMPARE(countOf(result, State::Refused), 1);
+    }
+
+    // A device that says 3 for a missing address is not taken for one with a short read limit.
+    void illegalValueForAMissingAddress()
+    {
+        FakeDevice device;
+        device.holes = {0};
+        device.holeCode = 3;
+        ScanResult result = device.scan(0, 100);
+        QVERIFY(result.complete);
+        QCOMPARE(countOf(result, State::Value), 99);
+        QCOMPARE(result.cells.at(0).exceptionCode, 3);
+        QCOMPARE(result.learnedMaxCount, 0);
+        QCOMPARE(result.requests, 8); // 100, 50, 25, 12, 6, 3, 1, then 1-99 at once
+
+        device.holes = {0, 60};
+        result = device.scan(0, 100);
+        QVERIFY(result.complete);
+        QCOMPARE(countOf(result, State::Value), 98);
+        QCOMPARE(result.learnedMaxCount, 0);
+        QVERIFY2(result.requests < 30, QByteArray::number(result.requests));
     }
 
     void stepByStep()

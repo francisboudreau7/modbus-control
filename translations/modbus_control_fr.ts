@@ -3197,6 +3197,10 @@ Le fichier a été conservé sous «&#xa0;%2&#xa0;».</translation>
         <translation>exception %1&#xa0;: %2</translation>
     </message>
     <message>
+        <source>only replies with another transaction id</source>
+        <translation>seulement des réponses avec un autre numéro de transaction</translation>
+    </message>
+    <message>
         <source>no reply</source>
         <translation>aucune réponse</translation>
     </message>
@@ -3660,12 +3664,12 @@ Le fichier a été conservé sous «&#xa0;%2&#xa0;».</translation>
         <translation>l&apos;écho ne correspond pas à la requête</translation>
     </message>
     <message>
-        <source>wrong protocol id</source>
-        <translation>numéro de protocole incorrect</translation>
+        <source>Only replies with another transaction id came</source>
+        <translation>Seules des réponses avec un autre numéro de transaction sont arrivées</translation>
     </message>
     <message>
-        <source>invalid length field</source>
-        <translation>champ de longueur invalide</translation>
+        <source>wrong protocol id</source>
+        <translation>numéro de protocole incorrect</translation>
     </message>
     <message>
         <source>Host must not be empty</source>
@@ -4166,6 +4170,11 @@ Le fichier a été conservé sous «&#xa0;%2&#xa0;».</translation>
     <message>
         <source>not tried</source>
         <translation>non essayé</translation>
+    </message>
+    <message>
+        <source>not tried alone (its group was refused: %1 %2)</source>
+        <extracomment>the address was not asked for on its own; %1 %2 = exception code and its meaning</extracomment>
+        <translation>non essayé seul (son groupe a été refusé&#xa0;: %1 %2)</translation>
     </message>
     <message>
         <source>Address</source>
