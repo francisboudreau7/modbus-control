@@ -91,9 +91,18 @@ public:
     void setOrigin(FrameOrigin origin);
 
 private:
-    _modbus *m_ctx = nullptr;
+    /// Sends the request `pdu` (function code and data) in a Modbus TCP frame, receives and checks
+    /// the reply and tells the observer. On success `replyPdu` holds the reply's PDU.
+    ModbusResult exchange(const QByteArray &pdu, QByteArray &replyPdu);
+
+    _modbus *m_ctx = nullptr; ///< creates, connects and closes the socket; the frames are ours
     FrameObserver m_observer;
     FrameOrigin m_origin{};
+    int m_unitId = 1;                ///< of the open connection
+    int m_timeoutMs = 1000;          ///< of the open connection
+    quint16 m_transactionId = 0;     ///< of the last request sent
+    quint64 m_seq = 0;               ///< exchanges so far
+    friend struct ModbusConnectionTestAccess; ///< unit tests: reach the transaction id wrap-around
 };
 
 } // namespace mb

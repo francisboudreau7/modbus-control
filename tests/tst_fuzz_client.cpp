@@ -3,10 +3,10 @@
 //
 // Checks: a bad reply gives an error and no data, a write with a bad reply is never reported OK,
 // and the next good request (or poll) recovers. A mutated reply can still be a valid reply (other
-// data, a flipped bit outside the checked fields): the test computes that from the bytes sent and
-// then expects exactly the values of those bytes. As in libmodbus, the fields that make a reply
-// valid are the transaction id, the protocol id, the function code and the byte count (or the echo
-// of a write); the MBAP length and the unit id of a reply are not checked.
+// data, a flipped data bit): the test computes that from the bytes sent and then expects exactly
+// the values of those bytes. A valid reply has protocol id 0, the request's transaction id, unit
+// id and function code, an MBAP length that fits it exactly and the right byte count (or the echo
+// of a write). Well-formed replies with another transaction id before it are skipped.
 
 #include "FakeModbusDevice.h"
 #include "PollWorker.h"
@@ -213,14 +213,25 @@ struct Verdict {
 Verdict judge(const QByteArray &request, const FakeReply &reply, int count)
 {
     Verdict v;
-    const QByteArray &s = reply.bytes;
-    if (reply.delayMs >= kTimeoutMs || s.size() < 9 || s.left(4) != request.left(4))
+    if (reply.delayMs >= kTimeoutMs)
+        return v;
+    // The first frame with the request's transaction id; a frame with a broken header ends it all.
+    QByteArray s = reply.bytes;
+    for (;;) {
+        if (s.size() < 6 || be(s, 2) != 0 || be(s, 4) < 2 || be(s, 4) > 254 || s.size() < 6 + be(s, 4))
+            return v;
+        if (s.left(2) == request.left(2))
+            break;
+        s.remove(0, 6 + be(s, 4));
+    }
+    s.truncate(6 + be(s, 4));
+    if (s.size() < 9 || s[6] != request[6])
         return v;
     const int fc = static_cast<quint8>(request[7]);
     const int got = static_cast<quint8>(s[7]);
     if (got == (fc | 0x80)) {
         const int code = static_cast<quint8>(s[8]);
-        if (code >= 1 && code <= 11)
+        if (s.size() == 9 && code >= 1 && code <= 11)
             v.exception = code;
         return v;
     }
@@ -228,7 +239,7 @@ Verdict judge(const QByteArray &request, const FakeReply &reply, int count)
         return v;
     if (fc <= 4) {
         const int bytes = fc <= 2 ? (count + 7) / 8 : count * 2;
-        if (s.size() < 9 + bytes || static_cast<quint8>(s[8]) != bytes)
+        if (s.size() != 9 + bytes || static_cast<quint8>(s[8]) != bytes)
             return v;
         for (int i = 0; i < count; ++i) {
             v.values.append(fc <= 2 ? quint16((static_cast<quint8>(s[9 + i / 8]) >> (i % 8)) & 1)
@@ -236,7 +247,7 @@ Verdict judge(const QByteArray &request, const FakeReply &reply, int count)
         }
         v.valid = true;
     } else {
-        v.valid = s.size() >= 12 && s.mid(7, 5) == request.mid(7, 5);
+        v.valid = s.size() == 12 && s.mid(7, 5) == request.mid(7, 5);
     }
     return v;
 }

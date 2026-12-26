@@ -154,6 +154,7 @@ set_tests_properties(tst_physicsrules PROPERTIES LABELS rules)
 
 mc_add_qtest(tst_fuzz_servers LIBS mbloop mbsim mctestsupport)
 mc_add_qtest(tst_fuzz_client LIBS mbcore mctestsupport)
+mc_add_qtest(tst_modbusconnection LIBS mbcore mctestsupport)
 mc_add_qtest(tst_fuzz_files LIBS mbcore mbloop mbsim mctestsupport)
 target_compile_definitions(tst_fuzz_files PRIVATE
   MC_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples"
